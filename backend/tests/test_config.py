@@ -1,0 +1,31 @@
+"""
+Configuration unit tests — verify Settings loads correctly.
+"""
+
+from app.config import Settings
+
+
+def test_default_app_env() -> None:
+    s = Settings()
+    assert s.app_env == "development"
+
+
+def test_cors_origins_parsed() -> None:
+    s = Settings(cors_origins_raw="http://localhost:3000,http://localhost:3001")
+    assert "http://localhost:3000" in s.cors_origins
+    assert "http://localhost:3001" in s.cors_origins
+
+
+def test_cors_origins_single() -> None:
+    s = Settings(cors_origins_raw="http://localhost:3000")
+    assert s.cors_origins == ["http://localhost:3000"]
+
+
+def test_database_url_has_asyncpg_driver() -> None:
+    s = Settings()
+    assert "asyncpg" in s.database_url
+
+
+def test_debug_default_false() -> None:
+    s = Settings()
+    assert s.debug is False

@@ -1,0 +1,5 @@
+# OWL's Nest — root-level gitignore
+.DS_Store
+Thumbs.db
+*.local
+.env

@@ -1,0 +1,145 @@
+# PROMPT_LOG.md — OWL's Nest
+
+> Record of significant prompts given to AI assistants, their purpose, notable outputs, and resulting decisions.
+> Log entries that meaningfully shaped the project — routine implementation prompts do not need to be recorded.
+> Append entries. Never edit past entries.
+
+Format per entry:
+```
+## [DATE] — [PL-NNN] [Short title]
+### Prompt summary
+### AI session / model
+### Key outputs
+### Resulting decisions or actions
+### Notes
+```
+
+---
+
+## 2026-11-26 — PL-001 — Architecture Planning and Technology Selection
+
+### Prompt summary
+
+Full architecture planning prompt requesting:
+- Repository inspection.
+- Evaluation of proposed technology stack against developer background and product requirements.
+- Final technology stack recommendation with alternatives and reasoning.
+- System architecture design with Mermaid diagrams.
+- Frontend and backend folder structures.
+- Initial PostgreSQL schema.
+- Barcode-to-product lookup workflow.
+- Open Food Facts integration strategy.
+- External dependencies, API limitations, and security concerns.
+- 14-week development roadmap for a solo developer.
+- Learning requirements per milestone.
+
+Developer background provided: React, Next.js, TypeScript, Tailwind, Astro, Python, FastAPI, Flask, Node.js, PostgreSQL, Supabase, SQLite, MongoDB, ML, RAG, LangChain, FAISS, Gemini API, Git, Docker, AWS, Vercel, Cloudflare.
+
+Product: OWL's Nest — global nutrition intelligence, initial product: barcode-based packaged food scanner.
+
+Explicit constraint: planning only — no implementation, no code, no installs.
+
+### AI session / model
+
+Antigravity — Claude Sonnet 4.6 (Thinking)
+Conversation: 2026-11-26
+
+### Key outputs
+
+1. **Repository audit:** Clean slate confirmed — single initial commit, README.md only.
+2. **Technology evaluations:** Nine technology assessments with alternatives, pros/cons, and final reasoning.
+3. **One technology revision:** Original "ZXing" proposal clarified to its JavaScript port. Recommended two-tier approach: native `BarcodeDetector` API (primary) + `@zxing/browser` (fallback).
+4. **Final stack confirmed:** Next.js 15, shadcn/ui, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, PostgreSQL/Supabase, Open Food Facts API v2, Render, Vercel, Docker.
+5. **Explicitly rejected:** Redis, FAISS, LangChain, GraphQL, Celery, microservices.
+6. **System architecture:** Component diagram, request lifecycle sequence diagram, scoring engine design diagram.
+7. **Folder structures:** Full frontend and backend directory trees with file-level descriptions.
+8. **PostgreSQL schema:** Six tables with SQL DDL — products, nutrition_facts, ingredients, allergens, scoring_results, data_provenance_log.
+9. **Barcode-to-product workflow:** Flowchart with error branches, cache logic, stale-while-revalidate.
+10. **Open Food Facts integration:** Field list, response handling rules, normalisation strategy, rate limiting, licence obligations.
+11. **Security requirements:** Seven identified concerns with mitigations.
+12. **Roadmap:** Five milestones with task lists, completion criteria, and learning requirements.
+13. **Non-negotiable rules identified:** NULL ≠ 0 for nutrition, AI must not invent facts, scores are versioned.
+
+### Resulting decisions or actions
+
+- Architecture document created as Antigravity artifact (`owls-nest-architecture.md`).
+- 15 decision records created in `docs/DECISIONS.md` (D-001 to D-015).
+- One open decision: scoring algorithm formula (D-015, TBD).
+- Architecture status: Proposed — awaiting developer approval.
+
+### Notes
+
+The developer's existing stack largely matched the recommendation. The main clarification was the barcode library. No major disagreements with the proposed stack.
+
+---
+
+## 2026-11-26 — PL-002 — Project Documentation and AI Memory System
+
+### Prompt summary
+
+Documentation-only task requesting creation of a permanent project memory system in the repository:
+
+- `README.md` — project introduction and documentation index.
+- `AI_CONTEXT.md` — primary context file and AI session entry point.
+- `docs/PROJECT_BRIEF.md` — product vision, scope, MVP boundaries.
+- `docs/ARCHITECTURE.md` — technology stack and architecture (from PL-001 output).
+- `docs/ROADMAP.md` — milestones, tasks, completion criteria.
+- `docs/PROJECT_STATUS.md` — current phase, completed work, blockers, next task.
+- `docs/DECISIONS.md` — decision records with alternatives and reasoning.
+- `docs/WORK_LOG.md` — chronological implementation log.
+- `docs/PROMPT_LOG.md` — this file.
+
+Explicit constraints:
+- Do not create application code.
+- Do not install packages.
+- Do not create migrations.
+- Do not deploy anything.
+- Do not commit to Git.
+- Mark unknown decisions as TBD.
+
+### AI session / model
+
+Antigravity — Claude Sonnet 4.6 (Thinking)
+Conversation: 2026-11-26 (same session as PL-001)
+
+### Key outputs
+
+Nine documentation files created in the repository. Architecture not yet approved — documented as proposed.
+
+### Resulting decisions or actions
+
+- Documentation system established.
+- Handoff protocol defined in `AI_CONTEXT.md`.
+- Architecture remains in "Proposed — awaiting developer approval" state.
+- Six open questions identified and recorded.
+
+### Notes
+
+No application code, packages, migrations, deployments, or Git commits were made. Developer must review documentation and explicitly approve the architecture before implementation begins.
+
+---
+
+## 2026-12-03 — PL-003 — Debug & Align M0 Health Endpoint Contract
+
+### Prompt summary
+
+Two follow-up debugging prompts addressing `http://localhost:8000/health` returning `{"status": "healthy", "timestamp": ..., "last_event_timestamps": {"STORE_BLR_002": ...}, "warnings": []}` while the frontend expected `{status: "ok", service: "owls-nest-backend", version: "0.1.0"}`:
+1. Investigate why the frontend initially rendered `Disconnected` with blank `Service` / `Version` and `Status: healthy`.
+2. Align both backend and frontend to the authoritative M0 `/health` contract without weakening response validation, add strict backend and frontend schema tests, run all checks, and update documentation without committing.
+
+### AI session / model
+
+Antigravity — Gemini 4 Hydrogen (High)
+Conversation: 2026-12-03
+
+### Key outputs
+
+1. **Port 8000 collision diagnosed:** Confirmed via `netstat`, `Win32_Process`, `docker ps`, and `Invoke-WebRequest http://localhost:8000/openapi.json` that an unrelated Docker container (`shri-backend-1`, `"Purplle Store Intelligence API"`) is bound to `0.0.0.0:8000` and `[::]:8000`, intercepting `localhost:8000` ahead of OWL's Nest `uvicorn`.
+2. **Authoritative contract enforced:** Confirmed `{status: "ok", service: "owls-nest-backend", version: "0.1.0"}` as the authoritative M0 contract in `backend/app/main.py` (`HealthResponse` Pydantic model) and `frontend/lib/api.ts` (`parseHealthResponse` strict validator).
+3. **Verification:** Ruff, Pytest (12/12 passed including live PostgreSQL `test_database_connection` against `owls_nest_db`), ESLint, `tsc --noEmit`, Node `node:test` (7/7 passed), and `next build` all passed.
+
+### Resulting decisions or actions
+
+- Kept OWL's Nest `/health` minimal (`status`, `service`, `version`); did not adopt `shri-backend-1` fields (`timestamp`, `last_event_timestamps`, `warnings`).
+- Enforced strict frontend validation so foreign HTTP 200 services on port `8000` are rejected rather than shown as `Connected (200 OK)`.
+- Documented remaining host port-8000 cleanup required before browser CORS verification against OWL's Nest FastAPI.

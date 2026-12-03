@@ -1,0 +1,318 @@
+# WORK_LOG.md — OWL's Nest
+
+> Chronological record of actual implementation work.
+> Append entries to this file. Never edit past entries.
+> Never invent test results, commits, or deployment confirmations.
+
+Format per entry:
+```
+## [DATE] — [Session summary]
+### Work done
+### Files created / modified
+### Commands run
+### Test results
+### Git commits
+### Issues and notes
+```
+
+---
+
+## 2026-11-26 — Architecture Planning and Documentation System
+
+### Work done
+
+**Session 1 — Architecture Planning**
+- Inspected existing repository: single initial commit, `README.md` only. Clean slate confirmed.
+- Evaluated all nine proposed technologies against developer background and product requirements.
+- Produced full architecture and technology recommendation document.
+- Designed system architecture with component and sequence diagrams.
+- Designed frontend and backend folder structures.
+- Designed PostgreSQL schema (six tables).
+- Documented barcode-to-product lookup workflow.
+- Documented Open Food Facts integration strategy.
+- Identified external dependencies, API limitations, and security concerns.
+- Produced 14-week development roadmap for a solo developer.
+- Identified learning requirements per milestone.
+
+**Session 2 — Documentation System**
+- Created permanent project documentation structure in the repository.
+- Created `AI_CONTEXT.md` as the AI session entry point.
+- Created `docs/` directory with seven documentation files.
+- Rewrote `README.md` with documentation index and project overview.
+
+### Files created / modified
+
+| File | Action |
+|---|---|
+| `README.md` | Modified — replaced placeholder with full project README |
+| `AI_CONTEXT.md` | Created — master context file for AI session handoff |
+| `docs/PROJECT_BRIEF.md` | Created |
+| `docs/ARCHITECTURE.md` | Created — from architecture planning artifact |
+| `docs/ROADMAP.md` | Created |
+| `docs/PROJECT_STATUS.md` | Created |
+| `docs/DECISIONS.md` | Created — 15 decision records (D-001 to D-015) |
+| `docs/WORK_LOG.md` | Created — this file |
+| `docs/PROMPT_LOG.md` | Created |
+
+### Application code created
+None. This session was documentation-only.
+
+### Packages installed
+None.
+
+### Migrations run
+None.
+
+### Git commits
+None in this session. Files are untracked / unstaged. Developer should review and commit.
+
+Suggested commit message:
+```
+docs: establish project documentation and AI memory system
+
+- Add AI_CONTEXT.md as session entry point
+- Add docs/: PROJECT_BRIEF, ARCHITECTURE, ROADMAP, PROJECT_STATUS,
+  DECISIONS, WORK_LOG, PROMPT_LOG
+- Rewrite README.md with project overview and doc index
+```
+
+### Issues and notes
+
+- Architecture has been proposed but **not yet approved** by the developer. No implementation should begin until approval is explicit.
+- Scoring algorithm formula (D-015) is TBD. This blocks Milestone 3 entirely.
+- Six open questions identified in `AI_CONTEXT.md` section 9. All should be resolved before or during M0.
+- Supabase project has not been created. Connection string is not yet available.
+- Vercel and Render projects have not been connected.
+
+---
+
+## 2026-11-26 — Architecture Revisions (Pre-implementation)
+
+### Work done
+
+Developer reviewed the proposed architecture and requested seven specific revisions. All revisions applied to documentation only. No application code, packages, or Git commits created.
+
+### Revisions applied
+
+| # | Revision | Documents updated |
+|---|---|---|
+| 1 | Scoring immutability: added `input_hash` (SHA-256) to `scoring_results`; unique constraint changed from `(product_id, engine_version)` to `(product_id, engine_version, input_hash)` | ARCHITECTURE.md, DECISIONS.md D-014, AI_CONTEXT.md |
+| 2 | Caching strategy: replaced stale-while-revalidate-with-background-job with synchronous-refresh-with-fallback; stale data returned with `freshness_warning: true` flag when OFF unavailable | ARCHITECTURE.md, DECISIONS.md D-011 |
+| 3 | Offline support: removed claim that DB caching provides offline capability; added explicit note that offline requires PWA and is deferred to M5 | ARCHITECTURE.md, DECISIONS.md D-018 (new) |
+| 4 | Database migrations: M0 initialises Alembic only; first migration (products, nutrition_facts, ingredients, data_provenance_log) created in M1; allergens in a second M1 migration; scoring_results in M3 | ARCHITECTURE.md, DECISIONS.md D-017 (new), ROADMAP.md |
+| 5 | Hosting: removed Render-specific paid plan commitment from M0; hosting provider and tier selection deferred to deployment time with pricing comparison | DECISIONS.md D-010 (revised), ROADMAP.md M0 and M4 |
+| 6 | Allergen safety: `unknown` status added as fourth allergen status; strict rule that missing allergen data = unknown, never free_from; source field enforced | ARCHITECTURE.md, DECISIONS.md D-016 (new), AI_CONTEXT.md |
+| 7 | Milestone 0 scope: narrowed to project setup, local DB connectivity, env config, linting, basic tests, health endpoint, and frontend-backend communication confirmation | ROADMAP.md M0 |
+
+### Files modified
+
+| File | Change |
+|---|---|
+| `docs/ARCHITECTURE.md` | 6 edits: caching, allergen status, schema constraints, migration phasing, cache TTL note, allergen security row |
+| `docs/DECISIONS.md` | 3 entries updated (D-010, D-011, D-014); 3 new entries appended (D-016, D-017, D-018) |
+| `docs/ROADMAP.md` | M0 completion criteria, migration task, infrastructure tasks, M4 hosting task |
+| `AI_CONTEXT.md` | Rules 3 and 4 updated (scoring + allergen safety) |
+| `docs/WORK_LOG.md` | This entry |
+
+### Application code created
+None.
+
+### Git commits
+None. All files remain unstaged.
+
+### Status after this session
+Architecture revisions complete. Awaiting developer approval before any implementation begins.
+
+---
+
+## 2026-11-26 — Final Pre-implementation Adjustments
+
+### Work done
+
+Two developer-requested adjustments applied to documentation before Milestone 0 approval. No application code, packages, or Git commits created.
+
+### Adjustments applied
+
+| # | Adjustment | Documents updated |
+|---|---|---|
+| 1 | M0 frontend-backend communication changed from public Vercel→Render to local Next.js dev server→local FastAPI. Vercel deployment deferred until a deployment milestone is defined. | ROADMAP.md M0, AI_CONTEXT.md |
+| 2 | Database environment split: local dev uses Docker Compose Postgres; production uses Supabase, provisioned only at deployment time. Supabase no longer required during M0/M1. M4 infrastructure tasks updated. | ROADMAP.md M0 and M4, ARCHITECTURE.md stack table and diagram, AI_CONTEXT.md, DECISIONS.md D-019 (new) |
+
+### Files modified
+
+| File | Change |
+|---|---|
+| `docs/ROADMAP.md` | M0 completion criteria, M0 infrastructure tasks, M4 infrastructure tasks |
+| `docs/ARCHITECTURE.md` | Stack table (DB rows, deploy rows), architecture diagram DB label |
+| `AI_CONTEXT.md` | Stack table (DB rows, deploy rows) |
+| `docs/DECISIONS.md` | D-019 appended |
+| `docs/WORK_LOG.md` | This entry |
+
+### Application code created
+None.
+
+### Git commits
+None. All files remain unstaged.
+
+### Status after this session
+All documentation revisions complete. Architecture approved. Milestone 0 implementation ready to begin on developer's explicit instruction.
+
+---
+
+## 2026-11-26 — Milestone 0: Foundation Implementation
+
+### Work done
+
+Implemented Milestone 0 following the approved checklist:
+1. **Backend scaffolded:**
+   - FastAPI application configured with `/health` endpoint (`app/main.py`).
+   - Pydantic Settings configured with `.env` file support (`app/config.py`).
+   - Async SQLAlchemy 2.0 engine and session factory (`app/db/session.py`, `app/dependencies.py`).
+   - Declarative base (`app/db/base.py`).
+   - API v1 router structure (`app/api/v1/router.py`).
+   - Alembic initialized with async template (`alembic/env.py` linked to `Base.metadata` and `settings.database_url`). No migrations created per M0 boundaries.
+   - Test suite with 12 tests covering health endpoint, OpenAPI docs, configuration, engine setup, and DB connectivity check.
+   - Standalone DB check script (`scripts/check_db.py`).
+   - Ruff linting and formatting configured and passing.
+2. **Frontend scaffolded:**
+   - Next.js 15 App Router scaffolded with TypeScript strict mode and Tailwind CSS v4.
+   - shadcn/ui initialized (`components.json`, `components/ui/button.tsx`, `lib/utils.ts`).
+   - Typed API client placeholder (`lib/api.ts`) calling `GET /health`.
+   - Home page (`app/page.tsx`) rendering system status and connecting to local FastAPI `/health`.
+   - Environment variables configured (`.env.example`, `.env.local`).
+   - ESLint and TypeScript compilation verified with zero errors.
+3. **Infrastructure:**
+   - `docker-compose.yml` for local PostgreSQL 16 + FastAPI service.
+   - Dockerfile for backend service.
+   - GitHub Actions CI workflow (`.github/workflows/ci.yml`) for lint and test on both backend and frontend.
+4. **Verification:**
+   - FastAPI `/health` returned `200 OK` (`{"status": "ok", "service": "owls-nest-backend", "version": "0.1.0"}`).
+   - Frontend API client verified by executing TypeScript client against running FastAPI server (returned matching 200 payload).
+   - Backend tests: 11 passed, 1 skipped cleanly (PostgreSQL service not running on host).
+   - Frontend tests: linting and type-check passed with 0 errors.
+
+### Files created / modified
+
+| Path | Action |
+|---|---|
+| `backend/pyproject.toml` | Created — dependencies and tool configurations |
+| `backend/app/main.py` | Created — FastAPI app and `/health` route |
+| `backend/app/config.py` | Created — Pydantic Settings |
+| `backend/app/dependencies.py` | Created — DB session dependency |
+| `backend/app/db/session.py` | Created — SQLAlchemy async engine |
+| `backend/app/db/base.py` | Created — DeclarativeBase |
+| `backend/app/api/v1/router.py` | Created — API v1 router |
+| `backend/alembic.ini`, `backend/alembic/*` | Created — Alembic async configuration |
+| `backend/tests/*` | Created — 12 unit and integration tests |
+| `backend/scripts/check_db.py` | Created — DB verification script |
+| `backend/.env.example`, `backend/.env` | Created |
+| `backend/Dockerfile`, `backend/.gitignore` | Created |
+| `frontend/package.json` | Created — Next.js 15 scripts and dependencies |
+| `frontend/app/page.tsx` | Created — Home landing with health status |
+| `frontend/app/layout.tsx`, `globals.css` | Created |
+| `frontend/lib/api.ts` | Created — Typed health fetch wrapper |
+| `frontend/lib/utils.ts`, `components/ui/button.tsx` | Created — shadcn/ui |
+| `frontend/.env.example`, `frontend/.env.local` | Created |
+| `docker-compose.yml` | Created — Local Postgres and FastAPI |
+| `.github/workflows/ci.yml` | Created — CI pipeline |
+| `.gitignore` | Created — Root gitignore |
+| `docs/ROADMAP.md` | Updated — M0 tasks marked complete |
+| `docs/PROJECT_STATUS.md` | Updated — M0 status updated |
+| `AI_CONTEXT.md` | Updated — Current state updated |
+
+### Git commits
+None (per instruction 8: do not commit or push).
+
+---
+
+## 2026-11-26 — Approved Version Alignment & Manifest Deliberate Constraints
+
+### Work done
+1. Developer approved retaining Next.js 16.4.6 + React 19.3.0 and SQLAlchemy 2.1.9.
+2. In `backend/pyproject.toml`, changed SQLAlchemy dependency constraint from uncontrolled range `>=2.0.36` to deliberately bounded constraint `"sqlalchemy[asyncio]>=2.1.0,<2.2.0"`.
+3. Verified and confirmed Git ignore status: `backend/.env`, `frontend/.env.local`, and root `.env` are strictly ignored by `.gitignore` rules and not tracked.
+4. Updated `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` (D-002, D-006), `AI_CONTEXT.md`, and `docs/ROADMAP.md` to formally document and explain these approved versions.
+5. Preserved existing code and verification tests (12 backend tests, frontend type-check, and Next.js build pass).
+6. Remained within M0 boundaries (no new features, no migrations, no git commits or pushes).
+
+---
+
+## 2026-12-03 — Debug: Frontend Disconnected Status on HTTP 200 `/health`
+
+### Root cause identified
+Two separate issues combined to produce `Backend Status: Disconnected` with blank `Service` / `Version` and `Status: healthy`:
+1. **Frontend validation and state bug (`frontend/lib/api.ts`, `frontend/app/page.tsx`):**
+   - `frontend/lib/api.ts` assumed `HealthResponse` always contained `service: string` and `version: string` and returned `res.json()` without runtime validation.
+   - `frontend/app/page.tsx` only matched `health?.status === "ok"` for `"Connected (200 OK)"`. Any other HTTP 200 status (e.g. `"healthy"`) fell through to the `else` branch labeled `"Disconnected"` while still rendering `{health && ...}`, showing blank `Service:` / `Version:` rows alongside `Status: healthy`.
+2. **Host port 8000 collision (environment):**
+   - `backend/app/main.py` itself returns `{"status": "ok", "service": "owls-nest-backend", "version": "0.1.0"}` and was not broken.
+   - However, an unrelated Docker container (`shri-backend-1`, OpenAPI title `"Purplle Store Intelligence API"`) was bound to `0.0.0.0:8000` and `[::]:8000`, intercepting `http://localhost:8000/health` and `http://127.0.0.1:8000/health` ahead of OWL's Nest `uvicorn` (PID 26064) and returning `{"status":"healthy","timestamp":...,"last_event_timestamps":{"STORE_BLR_002":...},"warnings":[]}`.
+
+### Work done
+1. Updated `frontend/lib/api.ts`:
+   - Added `parseHealthResponse()` to validate HTTP 200 JSON payloads at runtime and preserve only fields actually returned (`status`, optional `service`, `version`, `timestamp`, `warnings`, `raw`) without inventing metadata.
+   - Added `getHealthConnectionState()` to separate `"loading"`, `"connected"` (`"ok"` or `"healthy"`), `"degraded"` (non-healthy HTTP 200), and `"disconnected"` (network/HTTP/parse errors), and to surface an explicit warning when `service` metadata is missing or does not match `"owls-nest-backend"`.
+   - Updated `checkBackendHealth()` to handle HTTP errors, JSON parse failures, and schema validation cleanly, with optional `fetchImpl` injection for deterministic unit testing.
+2. Updated `frontend/app/page.tsx`:
+   - Used `getHealthConnectionState()` for badge styling and labels.
+   - Conditionally rendered `Service`, `Version`, `Timestamp`, and `Warnings` only when present (eliminating blank rows), plus a warning notice on service mismatch and an expandable raw JSON response view.
+3. Added unit tests in `frontend/tests/api.test.ts` and test runner `frontend/scripts/run-tests.mjs` (wired to `npm test` in `frontend/package.json`) using built-in `node:test` and `tsc` with zero new dependencies.
+4. Left `backend/app/main.py` unchanged.
+
+### Files created / modified
+- `frontend/lib/api.ts` (modified)
+- `frontend/app/page.tsx` (modified)
+- `frontend/package.json` (modified — updated `"test"` script)
+- `frontend/tests/api.test.ts` (created — 7 unit tests)
+- `frontend/scripts/run-tests.mjs` (created — compiles and runs `node:test`)
+- `AI_CONTEXT.md`, `docs/PROJECT_STATUS.md`, `docs/WORK_LOG.md` (updated)
+
+### Test results
+- `npm run lint`: passed (0 errors, 0 warnings)
+- `npm run type-check`: passed (`tsc --noEmit` exited 0)
+- `npm test`: 7 passed, 0 failed (`parseHealthResponse`, `getHealthConnectionState`, `checkBackendHealth`)
+- `npm run build`: passed (`next build` compiled and prerendered `/` cleanly)
+- Backend code was not modified; backend tests were not re-run.
+
+### Remaining issues
+- `shri-backend-1` Docker container is still bound to port `8000` (`0.0.0.0:8000` / `[::]:8000`), intercepting `http://localhost:8000` traffic on the host. Stop/move that container (or run OWL's Nest `uvicorn` on another port during local testing) to verify the browser against OWL's Nest's own FastAPI `/health`.
+- Live PostgreSQL connectivity test against `owls_nest_db` (`tests/test_db.py`) remains to be re-run before final M0 sign-off.
+
+---
+
+## 2026-12-03 — Align M0 Health Endpoint Contract & Restore Strict Validation
+
+### Root cause
+- The authoritative M0 `/health` contract defined by `backend/app/main.py` and `backend/tests/test_health.py` is `{"status": "ok", "service": "owls-nest-backend", "version": "0.1.0"}`.
+- The `status: "healthy"`, `timestamp`, `last_event_timestamps` (`STORE_BLR_002`), and `warnings` payload observed on `http://localhost:8000/health` does **not** come from OWL's Nest; it comes from an unrelated Docker container (`shri-backend-1`, `"Purplle Store Intelligence API"`) bound to `0.0.0.0:8000` and `[::]:8000`, which intercepts `localhost:8000` ahead of OWL's Nest's `uvicorn`.
+- In the prior debug pass, `frontend/lib/api.ts` made `service` and `version` optional and accepted `status: "healthy"` as `"Connected (200 OK)"` with a warning, which weakened contract validation.
+
+### Work done
+1. **Backend (`backend/app/main.py`, `backend/tests/test_health.py`):**
+   - Added explicit Pydantic `HealthResponse` schema (`status: Literal["ok"]`, `service: Literal["owls-nest-backend"]`, `version: str`) and `response_model=HealthResponse` on `GET /health`.
+   - Updated `test_health_response_exact_schema` and `test_openapi_schema` to assert exact key/value equality and OpenAPI `HealthResponse` required fields.
+   - Did not add `timestamp`, `last_event_timestamps`, or `warnings` because those belong to the unrelated `shri-backend-1` container on port `8000`, not OWL's Nest.
+2. **Frontend (`frontend/lib/api.ts`, `frontend/app/page.tsx`, `frontend/tests/api.test.ts`):**
+   - Tightened `parseHealthResponse()` to enforce the authoritative contract (`status === "ok"`, `service === "owls-nest-backend"`, non-empty `version` string), rejecting foreign payloads (such as `shri-backend-1`'s `status: "healthy"` response) with an explicit error listing received keys.
+   - Simplified `getHealthConnectionState()` and `Home` in `frontend/app/page.tsx` to display `Service`, `Version`, and `Status` cleanly when valid, and `Disconnected` with the validation error when mismatched.
+   - Updated `frontend/tests/api.test.ts` (7 unit tests covering valid contract, foreign payload rejection, wrong service/status, malformed JSON/shapes, HTTP errors, and network failures).
+
+### Files changed
+- `backend/app/main.py`
+- `backend/tests/test_health.py`
+- `frontend/lib/api.ts`
+- `frontend/app/page.tsx`
+- `frontend/tests/api.test.ts`
+- `AI_CONTEXT.md`, `docs/PROJECT_STATUS.md`, `docs/WORK_LOG.md`, `docs/PROMPT_LOG.md`
+
+### Test results
+- `ruff check .`: All checks passed
+- `ruff format --check .`: 17 files already formatted
+- `pytest -v`: **12 passed** in 5.41s (including live `tests/test_db.py::test_database_connection` against `owls_nest_db` PostgreSQL 16)
+- `npm run lint`: passed (0 errors)
+- `npm run type-check`: passed (`tsc --noEmit`)
+- `npm test`: **7 passed**, 0 failed
+- `npm run build`: passed (`next build`)
+
+### Remaining issues
+- `shri-backend-1` Docker container is still bound to port `8000` (`0.0.0.0:8000`, `[::]:8000`). Until stopped (`docker stop shri-backend-1`) or moved to another port, requests to `http://localhost:8000/health` hit `shri-backend-1` and the frontend will rightly report `Disconnected` with a service-mismatch error.
