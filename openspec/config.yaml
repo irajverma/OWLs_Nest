@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  Authoritative project context lives in AI_CONTEXT.md and docs/DECISIONS.md.
+  Read AI_CONTEXT.md, docs/DECISIONS.md, and docs/ARCHITECTURE.md before creating
+  or modifying specs; do not duplicate ADRs, full DDL, or ROADMAP.md inside openspec/.
+  OpenSpec tracks verified implemented system behaviour (openspec/specs/),
+  active feature deltas (openspec/changes/), and granular implementation tasks.
+
+  Non-negotiable engineering constraints:
+  - Current baseline: Milestone 0 (M0) complete; M1 is split into M1-Backend followed
+    by M1-Frontend (D-M1-05). Keep OpenSpec changes scoped cleanly per deliverable.
+  - Barcode rules (D-M1-03): GS1 check-digit validation for 8, 12, 13, and 14 digits
+    only; interpret 8-digit inputs as EAN-8; UPC-E is unsupported in M1; use GTIN-14
+    as internal canonical identity while preserving the original input for external lookups.
+  - Nutrition and allergen integrity (D-M1-02): Separate source, value_origin, and
+    data_state; never overwrite source values with derived values; preserve conflicts;
+    default missing nutrition/allergen facts to unknown; defer not_applicable in M1.
+  - External API and concurrency rules (D-M1-01, D-M1-04): Validate every OFF redirect
+    hop manually (HTTPS, exact allowed hosts, no IP literals/private CIDRs/credentials,
+    max 2 hops); enforce single-process bounded locks plus PostgreSQL refresh_claim_id
+    lease fencing (45s lease, 15-minute failure cooldown).
+  - Never record unapproved numeric tolerances, architecture changes, or scope expansions
+    as settled requirements without explicit user approval in docs/DECISIONS.md.
+
+rules:
+  proposal:
+    - Reference existing decisions (D-001..D-M1-05) instead of redefining project architecture
+    - State explicit in-scope and out-of-scope boundaries matching docs/ROADMAP.md
+  specs:
+    - openspec/specs/ must reflect only verified implemented and tested behaviour
+    - Delta specs must use shallow behavioural requirements and Given/When/Then scenarios
+  design:
+    - Keep design.md brief and point to docs/ARCHITECTURE.md and docs/DECISIONS.md instead of copying full schema DDL or ADR history
+    - Highlight only implementation boundaries, module interfaces, and open items needing approval
+  tasks:
+    - Organize tasks by the active ROADMAP.md phase (e.g., M1-A through M1-E)
+    - Include concrete test and migration verification steps before archiving any change
