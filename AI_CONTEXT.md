@@ -18,12 +18,12 @@ This is a **long-term product**. Development happens across multiple AI sessions
 
 | Item | Value |
 |---|---|
-| **Current phase** | Milestone 0 — Implementation Complete (Final Sign-Off Pending) |
-| **Last updated** | 2026-12-03 |
-| **Architecture status** | Approved by developer |
-| **Implementation status** | M0 complete and verified: backend (`12/12` pytest, Ruff, live PostgreSQL 16, Alembic initialised with 0 migrations), frontend (ESLint, `tsc --noEmit`, `7/7` `node:test`, `next build`), live `/health` returning `{"status":"ok","service":"owls-nest-backend","version":"0.1.0"}` and browser `Connected (200 OK)` verified |
-| **Active milestone** | Milestone 0 — implementation complete, awaiting final sign-off |
-| **Next approved task** | Developer M0 sign-off & Git commit; await explicit approval before starting Milestone 1 |
+| **Current phase** | Milestone 0 Complete (`0196d36`) — M1-Backend Architecture Approved (Implementation Not Started) |
+| **Last updated** | 2026-12-05 |
+| **Architecture status** | M0 & M1-Backend approved (`D-M1-01`–`D-M1-05`) |
+| **Implementation status** | M0 implemented, verified, and locally committed at `0196d36` (`12/12` backend pytest, Ruff, live PostgreSQL 16, Alembic initialised with 0 migrations, ESLint, `tsc --noEmit`, `7/7` `node:test`, `next build`, browser `/health` verified). **M1 implementation has NOT started.** |
+| **Active milestone** | M1-Backend (`⏳ Approved for planning & docs — implementation not started`) |
+| **Next approved task** | Await explicit developer authorization to begin Phase M1-A (ORM models + reviewed initial Alembic migration `0001_m1_product_foundation`) |
 
 ---
 
@@ -34,8 +34,8 @@ This is a **long-term product**. Development happens across multiple AI sessions
 | Local path | `A:\Money\OWL's Nest\OWLs_Nest` |
 | Remote | `https://github.com/irajverma/OWLs_Nest.git` |
 | Branch | `main` |
-| Commits at last session | `275d486` (Initial commit; M0 implementation & docs uncommitted in working tree) |
-| Application code | M0 scaffold implemented in `backend/` and `frontend/` (no M1+ features) |
+| Commits at last session | `0196d36` (`chore: complete milestone 0 foundation`), `275d486` (`Initial commit`) — local only, not pushed |
+| Application code | M0 scaffold implemented in `backend/` and `frontend/` (no M1+ code or migrations yet) |
 
 **Always verify the actual Git state at session start:**
 ```bash
@@ -63,13 +63,15 @@ All documents are in `docs/`.
 
 These rules are **non-negotiable**. They must be enforced in code, documentation, and AI behaviour:
 
-1. **Missing nutrition data is never treated as zero.** NULL means unknown. The scoring engine must reject or flag incomplete profiles.
-2. **AI must never invent nutrition facts.** AI may summarise, explain, or contextualise but must never generate or fill in nutrition numbers.
-3. **Scoring results are immutable and fully reproducible.** Every `scoring_result` row stores both `engine_version` and `input_hash` (SHA-256 of the normalised nutrition input). A new row is created when either the algorithm version or the input data changes. Old rows are never overwritten or deleted.
-4. **Missing allergen information is never interpreted as allergen-free.** When allergen presence cannot be determined, status must be stored and surfaced as `unknown`, never `free_from`. Declared, inferred, may-contain, and unknown statuses are strictly distinguished.
-4. **No major decision proceeds without developer approval.** Present options, reasoning, and trade-offs. Wait for explicit approval before implementing.
-5. **Never mark a task complete unless implementation and verification have actually succeeded.** Do not invent test results, deployment confirmations, or Git commits.
-6. **Record failed approaches.** If an approach fails, document it in `WORK_LOG.md` before trying alternatives.
+1. **Missing nutrition data is never treated as zero.** NULL means unknown (`not_declared` requires explicit verified evidence; `not_applicable` is deferred in M1 ingestion).
+2. **Nutrition values from Open Food Facts are not automatically label-verified.** Separate `source_name`, `value_origin` (`declared`, `inferred`, `derived`, `none`), `data_state` (`known`, `unknown`, `not_declared`, `not_applicable`, `invalid`, `conflicting`), and `source_completeness_score`; preserve conflicting values in DB without exposing them as trustworthy `known` API `value`s.
+3. **AI must never invent nutrition facts.** AI may summarise, explain, or contextualise but must never generate or fill in nutrition numbers.
+4. **Scoring results are immutable and fully reproducible.** Every `scoring_result` row stores both `engine_version` and `input_hash` (SHA-256 of the normalised nutrition input). Old rows are never overwritten or deleted.
+5. **Missing allergen information is never interpreted as allergen-free.** Absent allergen info must be stored and surfaced as `unknown`, never `free_from`; `free_from` requires explicit supporting declaration.
+6. **M1 scope boundaries are strict.** Product health scoring, ratings, ingredient health assessments, recommendations, camera scanning, and AI evaluation remain outside M1 (`M1-Backend` precedes `M1-Frontend`).
+7. **No major decision proceeds without developer approval.** Present options, reasoning, and trade-offs. Wait for explicit approval before implementing.
+8. **Never mark a task complete unless implementation and verification have actually succeeded.** Do not invent test results, deployment confirmations, or Git commits.
+9. **Record failed approaches.** If an approach fails, document it in `WORK_LOG.md` before trying alternatives.
 
 ---
 
@@ -86,7 +88,7 @@ These rules are **non-negotiable**. They must be enforced in code, documentation
 | Migrations | Alembic (1.20.1 — initialised, zero migrations) | Approved & implemented (M0) |
 | Database (local dev) | PostgreSQL 16 via Docker Compose (`owls_nest_db`) | Approved & verified (M0) |
 | Database (production) | PostgreSQL 16 via Supabase | Approved — provisioned at deployment time |
-| Product data | Open Food Facts API v2 | Approved (M1 planned) |
+| Product data | Open Food Facts API v3 (`/api/v3/product/{code}`) | Approved (`D-M1-01`; M1-Backend planned) |
 | HTTP client | httpx (async) | Approved & installed (M0) |
 | Frontend deploy | Vercel (Hobby) | Approved — deferred until deployment milestone |
 | Backend deploy | TBD (Docker-based; provider compared at deployment time) | Approved — see D-010 |
@@ -123,8 +125,9 @@ Detailed sub-structures: see `docs/ARCHITECTURE.md` sections 5 and 6.
 
 | Milestone | Scope | Est. duration | Status |
 |---|---|---|---|
-| M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | 🟡 Implementation complete (sign-off pending) |
-| M1 — Product Lookup Core | Manual barcode → product page | Week 3–5 | ⏳ Not started |
+| M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | ✅ Complete (`0196d36`) |
+| M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | ⏳ Approved (implementation not started) |
+| M1-Frontend | Manual barcode & SSR product UI | Week 5 | ⏳ Not started (depends on M1-Backend) |
 | M2 — Camera Scanning | Live barcode detection | Week 6–7 | ⏳ Not started |
 | M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | ⏳ Not started |
 | M4 — Public MVP | Polish, security, SEO, deploy | Week 11–14 | ⏳ Not started |

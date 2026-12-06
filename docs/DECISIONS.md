@@ -105,10 +105,7 @@
 
 | Field | Value |
 |---|---|
-| **Status** | Proposed |
-| **Date proposed** | 2026-11-26 |
-| **Date approved** | Pending |
-| **Decision** | Open Food Facts API v2 as the primary (and sole) product data source for the initial release. |
+| **Status** | Superseded by D-M1-01 (2026-12-05) |
 | **Alternatives considered** | USDA FoodData Central (US only), Edamam (paid), Nutritionix (paid) |
 | **Reasoning** | Free, open, global (3M+ products, 200+ countries). No API key required. The only practical free global food database. Missing and inconsistent data is handled as a first-class design constraint, not an afterthought. Attribution required (ODbL 1.0). |
 
@@ -145,7 +142,7 @@
 
 | Field | Value |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Refined by D-M1-04 (2026-12-05) |
 | **Date proposed** | 2026-11-26 |
 | **Date revised** | 2026-11-26 |
 | **Date approved** | Pending |
@@ -216,7 +213,7 @@
 
 | Field | Value |
 |---|---|
-| **Status** | Approved |
+| **Status** | Refined by D-M1-02 (2026-12-05) |
 | **Date** | 2026-11-26 |
 | **Decision** | Alembic migrations are created and reviewed incrementally, one per milestone, covering only the tables needed for that milestone's features. Milestone 0: no application tables (Alembic initialised only). Milestone 1 migration: `products`, `nutrition_facts`, `ingredients`, `data_provenance_log`. Milestone 1 (allergen feature): `allergens`. Milestone 3: `scoring_results`. Each migration file is reviewed before running. |
 | **Reasoning** | Creating all six tables in Milestone 0 means writing schema for features that will not be implemented for weeks or months. Incremental migrations reduce the risk of premature schema commitments, make each migration smaller and easier to review, and allow the schema to evolve naturally as implementation details become clear. |
@@ -243,3 +240,63 @@
 | **Decision** | Use two distinct PostgreSQL environments separated by configuration, not code. **Local development:** PostgreSQL 16 running in Docker Compose — no external service account or network dependency required. **Production/staging:** PostgreSQL 16 on Supabase — provisioned only when a deployment environment is selected (after D-010 is resolved). SQLAlchemy connects to both using the same `DATABASE_URL` environment variable; the value changes per environment. The Supabase JS SDK is never used in the backend. |
 | **Alternatives considered** | Use Supabase for local development too (rejected — requires external account and network during dev); use a separate local Postgres install without Docker (rejected — not reproducible across machines); use SQLite for local dev (rejected — behaviour divergence from production Postgres) |
 | **Reasoning** | Requiring a Supabase account and project during Milestone 0 adds unnecessary setup friction and an external dependency before any application code exists. Docker Compose Postgres is fully self-contained, reproducible, and matches the production engine version. The environment-variable-based approach means zero code changes are needed when switching from local to production — only the connection string changes. Supabase is provisioned at the point it is actually needed: deployment. |
+
+---
+
+## D-M1-01 — Open Food Facts API v3 Integration & Hardened Redirect Validation
+
+| Field | Value |
+|---|---|
+| **Status** | Approved *(supersedes D-008)* |
+| **Date** | 2026-12-05 |
+| **Decision** | Use Open Food Facts **API v3** (`GET https://world.openfoodfacts.org/api/v3/product/{lookup_barcode}?fields=...`) via direct `httpx.AsyncClient` (`10s` total timeout, `2 MB` body cap, mandatory `User-Agent`, max 1 retry on timeout/`502`/`503`/`504` only, never retrying `400`/`404`/`429`). Disable automatic redirects (`follow_redirects=False`) and validate every redirect hop (max 2 hops): `https` only, no URL credentials, port `443`, exact/label-bounded OFF host allow-list, expected `/api/v3` product path regex, and non-private destination (async `loop.getaddrinfo` if DNS IP check is enabled). Inspect `status` (`success`, `success_with_warnings`, `success_with_errors`, `failure`), `result`, `errors`, `warnings`, and `product`; accept usable food products with non-fatal warnings/errors, verify `to_gtin14(product.code) == expected_gtin14`, and keep external OFF Pydantic models strictly separated from internal/public schemas. |
+| **Alternatives considered** | Keep deprecated OFF API v2 (D-008); use `openfoodfacts` Python SDK; enable `follow_redirects=True` |
+| **Reasoning** | Official OFF docs mark API v2 deprecated and recommend API v3 (v3.6 removed `*_hierarchy` / `*_lc` fields and introduced `tags_sources`, structured `errors`/`warnings`, and `product_type`). Official read rate limits are `15 req/min` per IP (`10 req/min` search). Explicit redirect inspection prevents SSRF and avoids treating cosmetics/pet-food redirects as human food or misclassifying untrusted redirects as `non_food`. |
+
+---
+
+## D-M1-02 — Six-Table M1 Schema, Nutrition Provenance, Conflict Preservation & Missing-Data Rules
+
+| Field | Value |
+|---|---|
+| **Status** | Approved *(refines D-017 migration phasing and replaces `nutrition_facts` draft)* |
+| **Date** | 2026-12-05 |
+| **Decision** | Implement 6 normalized PostgreSQL tables in M1-Backend (`0001_m1_product_foundation`): `products`, `product_nutrition`, `product_ingredients`, `product_allergens`, `product_source_records`, `data_provenance_log` (`scoring_results` stays deferred to M3). In `product_nutrition`, separate `source_name`, `value_origin` (`declared`, `inferred`, `derived`, `none`), and `data_state` (`known`, `unknown`, `not_declared`, `not_applicable`, `invalid`, `conflicting`) with DB `CHECK` invariants (`value_origin = 'none'` only when `value_numeric IS NULL`). Do not auto-label crowd-sourced OFF values as `declared` — require explicit label-declaration evidence and default unverified OFF values to `inferred`, preserving raw OFF fields/metadata. Guard energy (`kcal` ↔ `kJ`) and salt/sodium derivations so they never overwrite source values or mask `invalid`/`conflicting` entries. Preserve parsed `value_numeric` + `value_origin` on `conflicting` rows while returning `value: null` + `reported_value` + `issue` in the API. Require explicit evidence for `not_declared` (OFF's unverified `no_nutrition_data` alone defaults to `unknown`), defer emitting `not_applicable` in M1 ingestion (missing measurements default to `unknown`), store OFF `completeness` solely as `source_completeness_score`, and replace stale child rows (`__all__` unknown allergens, nutrition, ingredients) transactionally on refresh. |
+| **Alternatives considered** | Wide `nutrition_facts` table; generic `field_provenance` EAV table; global `ingredients` master dictionary in M1; nulling conflicting numbers in DB |
+| **Reasoning** | Normalized `product_nutrition` rows capture per-nutrient provenance, units, invalid/conflicting states, and global micronutrients without DDL churn or premature EAV complexity. Preserving source numbers in `conflicting` rows avoids destroying audit evidence while `value: null` prevents downstream callers from consuming untrustworthy figures. |
+
+---
+
+## D-M1-03 — Strict GS1 Barcode Validation & Canonical vs. External Identity Separation
+
+| Field | Value |
+|---|---|
+| **Status** | Approved |
+| **Date** | 2026-12-05 |
+| **Decision** | Accept only explicitly supported GTIN digit lengths **`{8, 12, 13, 14}`** (rejecting 9–11 digit strings and bad GS1 Mod-10 check digits with `422 INVALID_BARCODE`). Interpret all 8-digit inputs strictly as **`EAN-8`**; **UPC-E recognition is unsupported in M1** (deferred until camera metadata provides an explicit `UPC_E` format indicator). Use `gtin14` (`CHAR(14) UNIQUE`) exclusively as the internal canonical PostgreSQL identity, while sending unpadded `submitted_barcode` (on cache miss) or `product_source_records.source_product_id` (on stale refresh) to OFF — never blindly sending zero-padded `gtin14`. Preserve every exact submitted barcode in `data_provenance_log.barcode`. |
+| **Alternatives considered** | Permissive `8–14` digit regex allowing 9–11 digits; heuristic UPC-E guessing; sending zero-padded `gtin14` to OFF |
+| **Reasoning** | Separating internal `gtin14` deduplication from external retail barcode lookup prevents duplicate DB rows across equivalent UPC-A/EAN-13 scans without causing false `404` misses on OFF. |
+
+---
+
+## D-M1-04 — Single-Process Concurrency, Fenced Atomic Cooldown & Cache Invalidation
+
+| Field | Value |
+|---|---|
+| **Status** | Approved *(refines D-011)* |
+| **Date** | 2026-12-05 |
+| **Decision** | Explicitly assume a **single-process deployment** in M1. Coordinate concurrent in-process requests with a bounded process-local `asyncio.Lock` registry (evicting idle locks), backed by PostgreSQL `UNIQUE (gtin14)` / `INSERT ... ON CONFLICT` transactional upserts. Before calling OFF for stale (`> 30 days`) or invalidated records, claim refresh ownership via atomic PostgreSQL `UPDATE ... WHERE ... RETURNING id` with a **`45-second` `'in_progress'` lease** (exceeding the `20.5s` max HTTP retry budget), a **`15-minute` failure cooldown** (`last_refresh_attempt_at`), and a **`refresh_claim_id` (`UUID`) fencing token** so stalled refreshes outliving the lease update `0` rows on completion. Permit stale fallback (`200` + `freshness_warning: true`) **only** for transient errors (`timeout`, `429`, `5xx`, corrupt transient payload); on definitive OFF `404` or confirmed `non_food`, invalidate `product_source_records.source_status` (`invalidated_not_found` / `invalidated_non_food`) and return `404`. |
+| **Alternatives considered** | Redis distributed locks; unguarded timestamp checks; serving stale data on definitive `404` |
+| **Reasoning** | Delivers safe concurrency, crash recovery, and `15 req/min` OFF quota protection with zero extra infrastructure (no Redis or background workers), while refusing to serve withdrawn or non-food records as valid. |
+
+---
+
+## D-M1-05 — Backend-First M1 Scope Split (`M1-Backend` → `M1-Frontend`)
+
+| Field | Value |
+|---|---|
+| **Status** | Approved |
+| **Date** | 2026-12-05 |
+| **Decision** | Split Milestone 1 into **M1-Backend** (product data foundation, OFF v3 integration, 6-table PostgreSQL schema, normalization/provenance, `GET /api/v1/products/{barcode}`, and automated unit/DB tests) followed by **M1-Frontend** (manual barcode entry and SSR product UI). Nutrition scoring, product ratings, ingredient health assessments, recommendations, camera scanning, user accounts, and AI features remain outside M1. |
+| **Alternatives considered** | Combined M1 backend + frontend delivery in one phase |
+| **Reasoning** | Locking down data integrity, provenance, and cache contracts in `M1-Backend` first prevents UI rework and keeps scope practical for a solo developer. |

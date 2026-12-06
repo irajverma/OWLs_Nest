@@ -316,3 +316,35 @@ Two separate issues combined to produce `Backend Status: Disconnected` with blan
 
 ### Remaining issues
 - `shri-backend-1` Docker container is still bound to port `8000` (`0.0.0.0:8000`, `[::]:8000`). Until stopped (`docker stop shri-backend-1`) or moved to another port, requests to `http://localhost:8000/health` hit `shri-backend-1` and the frontend will rightly report `Disconnected` with a service-mismatch error.
+
+---
+
+## 2026-12-03 (late) — Milestone 0 Local Commit (`0196d36`)
+
+### Work done
+- Verified all M0 checks cleanly (`ruff check .`, `ruff format --check .`, `pytest -v` 12/12 passed incl. live PostgreSQL 16, `npm run lint`, `npm run type-check`, `npm test` 7/7 passed, `npm run build`, live `/health` `{"status":"ok","service":"owls-nest-backend","version":"0.1.0"}`, and browser `Connected (200 OK)`).
+- Confirmed `.env`, `.env.local`, `.venv`, `node_modules`, and `.next` ignored by Git.
+- Created local commit `0196d36` (`chore: complete milestone 0 foundation`, 59 files). Not pushed to GitHub.
+
+---
+
+## 2026-12-05 — M1 Architecture Research, Final Review & Documentation Alignment
+
+### Work done
+- Researched official Open Food Facts API v3 (v3.6 / schema 1004), deprecated API v2, rate limits (`15 req/min` read, `10 req/min` search), redirects (`openbeautyfacts`, `openpetfoodfacts`, `openproductsfacts`), and ODbL/DbCL/CC-BY-SA terms of use.
+- Completed iterative M1 backend architecture design and senior technical review (0 blockers; 5 `IMPORTANT` safeguards identified).
+- Recorded developer-approved decisions `D-M1-01` through `D-M1-05` in `docs/DECISIONS.md` (preserving existing decisions `D-001`–`D-019` history).
+- Aligned `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `AI_CONTEXT.md`, `docs/PROJECT_STATUS.md`, `docs/WORK_LOG.md`, and `docs/PROMPT_LOG.md` to reflect M0 completion (`0196d36`), M1-Backend approval, and M1 scope boundaries.
+- **No application code, ORM models, migrations, dependencies, configuration, or tests were modified.** M1 implementation has not started.
+
+### Files modified (documentation only)
+- `docs/DECISIONS.md` (`D-008`, `D-011`, `D-017` cross-referenced; `D-M1-01`–`D-M1-05` appended)
+- `docs/ARCHITECTURE.md`
+- `docs/ROADMAP.md`
+- `AI_CONTEXT.md`
+- `docs/PROJECT_STATUS.md`
+- `docs/WORK_LOG.md`
+- `docs/PROMPT_LOG.md`
+
+### Git commits
+None in this step (uncommitted documentation alignment only, awaiting review).

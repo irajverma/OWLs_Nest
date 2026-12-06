@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Architecture approved. Milestone 0 implementation is complete (final sign-off pending). Milestones 1–4 are planned; Milestone 5 is deferred.
+> **Status:** Milestone 0 complete and locally committed (`0196d36`). Milestone 1 (`M1-Backend`) architecture is approved for planning/documentation; implementation has **not** started. M1-Frontend and M2–M4 are planned; M5 is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -10,7 +10,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 0 — Foundation
 **Goal:** Working development environment. No user-facing features.
 **Estimated duration:** Week 1–2
-**Status:** 🟡 Implementation complete (final sign-off pending)
+**Status:** ✅ Complete & committed locally (`0196d36` — `chore: complete milestone 0 foundation`)
 
 **Completion criteria:** `GET /health` returns HTTP 200 (`{"status":"ok","service":"owls-nest-backend","version":"0.1.0"}`) on the locally running FastAPI server. The Next.js dev server successfully calls the local FastAPI `/health` endpoint and displays `Connected (200 OK)`. Local PostgreSQL 16 (Docker Compose) connection confirmed. Linting, type checks, tests, and production build pass. No broken imports. No public deployment required.
 
@@ -50,51 +50,71 @@ Estimated pace: solo developer, ~10–15 hours/week.
 
 ---
 
-## Milestone 1 — Product Lookup Core
-**Goal:** Enter a barcode manually → see a product page with nutrition data.
-**Estimated duration:** Week 3–5
-**Status:** ⏳ Not started — depends on M0
+## Milestone 1A (M1-Backend) — Product Data Foundation
+**Goal:** Reliable backend lookup (`GET /api/v1/products/{barcode}`), OFF API v3 integration, normalized PostgreSQL storage, provenance, and cache/concurrency semantics. No frontend UI, scoring, camera scanning, or AI in this phase.
+**Estimated duration:** Week 3–4
+**Status:** ⏳ Approved for planning & docs — implementation **not started** (depends on M0)
 
-**Completion criteria:** Manual barcode entry resolves to a product page showing nutrition facts, ingredients, allergens, and clear missing-data indicators. Product is cached in DB on second lookup.
+**Completion criteria:** `GET /api/v1/products/{barcode}` validates `{8,12,13,14}` GS1 barcodes, resolves via `gtin14` cache-first lookup, fetches OFF v3 using unpadded `submitted_barcode`/`source_product_id`, stores 6 normalized tables via reviewed Alembic migration `0001_m1_product_foundation`, enforces origin/state/allergen/conflict invariants, and passes mocked OFF v3 + PostgreSQL 16 tests and Ruff.
 
-### Backend tasks
-- [ ] Open Food Facts httpx client (`client.py`): async, retry, User-Agent, timeout
-- [ ] OFF response mapper (`mapper.py`): raw JSON → `OFFProductRaw` Pydantic model
-- [ ] Normalisation service: `OFFProductRaw` → `ProductData`
-- [ ] Nutrition processor: per-100g extraction, unit conversion, missing-field detection
-- [ ] Allergen processor: tag extraction and standardisation
-- [ ] Scoring engine stub (returns `scoreable=False` until M3)
-- [ ] `product_lookup.py` orchestration: cache check → OFF → normalise → score → persist
-- [ ] DB persistence: products, nutrition_facts, ingredients, allergens, provenance_log
-- [ ] `GET /api/v1/products/{barcode}` endpoint
-- [ ] Error responses: 404, 503, 422 with structured error schema
-- [ ] Barcode format validation (regex)
-- [ ] Unit tests: normalisation, nutrition processor, allergen processor (with fixture JSON)
+### Phase M1-A — Schema & Migration
+- [ ] SQLAlchemy 2.1 ORM models (`products`, `product_nutrition`, `product_ingredients`, `product_allergens`, `product_source_records`, `data_provenance_log`) with `CHECK` invariants and `refresh_claim_id`
+- [ ] Reviewed Alembic migration `0001_m1_product_foundation` (`upgrade` + `downgrade` verified on local PostgreSQL 16)
 
-### Frontend tasks
-- [ ] Manual barcode entry form (validation: 8–14 digits)
-- [ ] `lib/types.ts`: `Product`, `NutritionFacts`, `Score`, `Allergen` TypeScript types
-- [ ] `lib/api.ts`: typed fetch to `GET /api/v1/products/{barcode}`
-- [ ] `useProduct` hook
-- [ ] Product detail page (SSR): name, brand, image, nutrition table
-- [ ] `MissingDataWarning` component: surfaced when fields are absent
-- [ ] `IngredientList` component
-- [ ] `AllergenBadges` component (status badges: contains / may contain)
-- [ ] `NutritionScore` component (placeholder pending M3)
-- [ ] Error states: product not found, service unavailable
+### Phase M1-B — Barcode & OFF API v3 Integration
+- [ ] Barcode validator (`services/barcode.py`): `{8,12,13,14}` digits, GS1 Mod-10 check digit, 8-digit = `EAN-8` (UPC-E unsupported), internal `gtin14` key
+- [ ] OFF API v3 `httpx.AsyncClient` (`integrations/open_food_facts/`): `follow_redirects=False` (max 2 hops, HTTPS/port `443`/no-creds/exact-bounded host allow-list/path regex/async `loop.getaddrinfo` non-private check), `10s` timeout, `2 MB` cap, User-Agent, 1 retry on transient error only
+- [ ] Isolated `OFFApiV3Response` mapper: handles `success`/`success_with_warnings`/`success_with_errors`/`failure`, `to_gtin14(product.code) == expected_gtin14` check, non-food separation
+- [ ] Mocked `httpx.MockTransport` unit tests for all OFF response, redirect, and error cases
+
+### Phase M1-C — Normalization & Domain Processors
+- [ ] `nutrition_processor.py`: separated `source_name`/`value_origin`/`data_state`, `inferred` default for unverified OFF values, guarded energy (`kcal` ↔ `kJ`) & salt/sodium conversions (never overwrite source or mask `invalid`/`conflicting`), conflict preservation (`value_numeric` kept in DB; API sets `value: null` + `reported_value`), `unknown` default (`not_applicable` deferred)
+- [ ] `ingredient_processor.py`: preserves `raw_text` per language, optional parsed items, `parse_status`
+- [ ] `allergen_processor.py`: `contains`/`may_contain`/`free_from`/`unknown` (`D-016`), absent tags → `unknown` (`__all__`)
+- [ ] `normalisation.py` + parameterized unit tests
+
+### Phase M1-D — Cache-First Lookup & API Contract
+- [ ] `product_lookup.py`: bounded process-local `asyncio.Lock` (evicts idle locks), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food`, `data_provenance_log` preserving `submitted_barcode`
+- [ ] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`) + `GET /api/v1/products/{barcode}`
+- [ ] PostgreSQL 16 integration & concurrency tests
+
+### Phase M1-E — Verification & Documentation
+- [ ] Ruff (`check` + `format --check`) and full `pytest` suite passing
+- [ ] Update `PROJECT_STATUS.md`, `WORK_LOG.md`, `ROADMAP.md`, `AI_CONTEXT.md`
 
 ### Dependencies to learn
 - Pydantic v2 validators (~2–3 hrs)
 - FastAPI async endpoints and dependency injection (~2–3 hrs)
-- httpx async client (~1 hr)
-- PostgreSQL JSONB queries (~2 hrs)
+- httpx async client & `MockTransport` (~1–2 hrs)
+- PostgreSQL JSONB, CHECK constraints & atomic `UPDATE ... RETURNING` (~2–3 hrs)
+
+---
+
+## Milestone 1B (M1-Frontend) — Manual Barcode & Product UI
+**Goal:** Enter a barcode manually in Next.js → see a product detail page with nutrition, ingredients, allergens, and honest missing/conflicting/stale indicators.
+**Estimated duration:** Week 5
+**Status:** ⏳ Not started — depends on M1-Backend
+
+**Completion criteria:** Manual barcode entry resolves to an SSR product page backed by `GET /api/v1/products/{barcode}`.
+
+### Frontend tasks
+- [ ] Manual barcode entry form (validation: 8, 12, 13, 14 digits)
+- [ ] `lib/types.ts`: `ProductResponse`, `NutritionValue`, `AllergenItem`, `ProvenanceInfo` TypeScript types
+- [ ] `lib/api.ts`: typed fetch to `GET /api/v1/products/{barcode}`
+- [ ] `useProduct` hook
+- [ ] Product detail page (SSR): name, brand, image, nutrition table (handling `value: null` + `reported_value` conflicts)
+- [ ] `MissingDataWarning` & `FreshnessWarning` components
+- [ ] `IngredientList` component
+- [ ] `AllergenBadges` component (`contains` / `may_contain` / `free_from` / `unknown` + disclaimer)
+- [ ] Error states: invalid barcode (`422`), product not found (`404`), external unavailable (`503`)
+- [ ] Note: Nutrition scoring remains excluded until Milestone 3 (`NutritionScore` not in M1).
 
 ---
 
 ## Milestone 2 — Camera Barcode Scanning
 **Goal:** Scan real product barcodes with the device camera.
 **Estimated duration:** Week 6–7
-**Status:** ⏳ Not started — depends on M1
+**Status:** ⏳ Not started — depends on M1-Frontend
 
 **Completion criteria:** Point a phone camera at a food product's barcode and reach the product page automatically.
 
@@ -115,7 +135,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 3 — Scoring Engine v1
 **Goal:** Every product receives a transparent, versioned nutrition score.
 **Estimated duration:** Week 8–10
-**Status:** ⏳ Not started — depends on M1
+**Status:** ⏳ Not started — depends on M1-Backend
 **Blocker:** Scoring algorithm formula not yet designed. Developer approval required before implementation.
 
 **Completion criteria:** Products display a grade and confidence score. The methodology is documented publicly. Products with insufficient data display an honest "unscoreable" state.
@@ -151,10 +171,10 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ### Backend tasks
 - [ ] slowapi rate limiting middleware
 - [ ] CORS restricted to production Vercel domain (no wildcard)
-- [ ] Stale-while-revalidate: products older than 30 days re-fetched in background
+- [ ] Verify 30-day synchronous refresh & 15-minute cooldown metrics/logging in production (D-M1-04)
 
 ### Frontend tasks
-- [ ] Allergen badges refined: `contains` / `may_contain` / `free_from` with legal disclaimer
+- [ ] Allergen badges refined: `contains` / `may_contain` / `free_from` / `unknown` with legal disclaimer (D-016)
 - [ ] Open Food Facts attribution in footer (ODbL 1.0 compliance)
 - [ ] Error boundary pages
 - [ ] Next.js `metadata` API: page titles, `og:` tags for shareable product pages

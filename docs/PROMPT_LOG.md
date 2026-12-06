@@ -143,3 +143,27 @@ Conversation: 2026-12-03
 - Kept OWL's Nest `/health` minimal (`status`, `service`, `version`); did not adopt `shri-backend-1` fields (`timestamp`, `last_event_timestamps`, `warnings`).
 - Enforced strict frontend validation so foreign HTTP 200 services on port `8000` are rejected rather than shown as `Connected (200 OK)`.
 - Documented remaining host port-8000 cleanup required before browser CORS verification against OWL's Nest FastAPI.
+
+---
+
+## 2026-12-05 — PL-004 — Milestone 1 Planning, Architecture Review & Documentation Approval
+
+### Prompt summary
+
+Multi-step Milestone 1 planning and architecture review covering:
+1. Official Open Food Facts API v3 (v3.6) vs. deprecated API v2 comparison, rate limits (`15 req/min` read), redirects, staging vs. production, and ODbL/DbCL/CC-BY-SA licensing.
+2. Normalized 6-table PostgreSQL schema (`products`, `product_nutrition`, `product_ingredients`, `product_allergens`, `product_source_records`, `data_provenance_log`) with strict `gtin14` internal canonicalization vs. unpadded external barcode lookups, `{8,12,13,14}` GS1 validation, EAN-8 only (UPC-E unsupported in M1), three-axis nutrition provenance (`source_name`, `value_origin`, `data_state`), conflict preservation (`value_numeric` retained in DB; `value: null` + `reported_value` in API), and conservative `unknown` defaults (`not_applicable` deferred).
+3. Hardened `follow_redirects=False` 2-hop validation, cache invalidation on definitive `404`/`non_food`, single-process `asyncio.Lock` + atomic PostgreSQL `45s`/`15m` fenced cooldown (`refresh_claim_id`), and `source_completeness_score` isolation.
+4. Final architecture audit identifying 0 blockers and 5 `IMPORTANT` implementation safeguards, followed by developer approval of `D-M1-01`–`D-M1-05` for documentation-only alignment.
+
+### AI session / model
+
+Antigravity — Gemini 4 Hydrogen (High)
+Conversation: 2026-12-03 – 2026-12-05
+
+### Resulting decisions or actions
+
+- Approved and recorded `D-M1-01` through `D-M1-05` in `docs/DECISIONS.md` (with `D-008`, `D-011`, `D-017` preserved and cross-referenced).
+- Split Milestone 1 in `docs/ROADMAP.md` into `M1-Backend` (approved for docs, implementation not started) followed by `M1-Frontend`.
+- Captured the 5 `IMPORTANT` safeguards in `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md`.
+- Stopped before Phase M1-A implementation pending explicit authorization.
