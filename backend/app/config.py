@@ -42,5 +42,20 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.cors_origins_raw.split(",") if o.strip()]
 
+    # ------------------------------------------------------------------
+    # Open Food Facts API v3 Integration (M1-B)
+    # ------------------------------------------------------------------
+    off_base_url: str = "https://world.openfoodfacts.org"
+    off_user_agent: str = "OWLsNest/0.1.0 (https://github.com/irajverma/OWLs_Nest)"
+    off_connect_timeout_seconds: float = 3.0
+    off_read_timeout_seconds: float = 8.0
+    off_request_deadline_seconds: float = 10.0
+    off_max_response_bytes: int = 2 * 1024 * 1024
+    off_read_rate_limit_per_minute: int = 15
+    off_max_redirect_hops: int = 2
+    off_max_retries: int = 1
+    off_retry_jitter_max_seconds: float = 0.5
+    off_allow_staging: bool = False
+
 
 settings = Settings()

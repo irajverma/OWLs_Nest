@@ -29,3 +29,16 @@ def test_database_url_has_asyncpg_driver() -> None:
 def test_debug_default_false() -> None:
     s = Settings()
     assert s.debug is False
+
+
+def test_off_defaults() -> None:
+    s = Settings()
+    assert s.off_base_url == "https://world.openfoodfacts.org"
+    assert s.off_connect_timeout_seconds == 3.0
+    assert s.off_read_timeout_seconds == 8.0
+    assert s.off_request_deadline_seconds == 10.0
+    assert s.off_max_response_bytes == 2 * 1024 * 1024
+    assert s.off_read_rate_limit_per_minute == 15
+    assert s.off_max_redirect_hops == 2
+    assert s.off_max_retries == 1
+    assert s.off_allow_staging is False
