@@ -6,22 +6,38 @@ Defines Milestone 1 Open Food Facts API v3 client transport constraints, timeout
 
 ## ADDED Requirements
 
-### Requirement: Open Food Facts API v3 transport, timeout, and body limits
+### Requirement: Open Food Facts API v3 timeout, body cap, and retry bounds
 
-The Open Food Facts client MUST target API v3, enforce `10s` total (`3s` connect, `8s` read) request timeouts, enforce a `2 MB` maximum response body cap, and apply the approved outbound rate-limit budgets (`15 req/min` read, `10 req/min` search) with `User-Agent` identification.
+The Open Food Facts client MUST target API v3 with the configured `User-Agent`, enforce a `3s` connect timeout, `8s` read timeout, a `10s` overall request deadline enforced separately via `asyncio.timeout(10.0)`, and a `2 MB` body cap (`D-M1-01`), and retry at most once strictly on timeout or HTTP `502`/`503`/`504`.
 
 #### Scenario: Oversized or timed-out upstream response fails cleanly
-- **WHEN** an Open Food Facts API v3 response exceeds the `2 MB` body cap or the configured connect/read/total timeout
-- **THEN** the client aborts the transfer cleanly and surfaces an upstream failure eligible for stale fallback or cooldown handling
+- **WHEN** an Open Food Facts API v3 response exceeds the `2 MB` body cap or timeout bounds
+- **THEN** the client aborts cleanly with `OFFMalformedResponseError` (`> 2 MB`) or `OFFUpstreamError` without retrying `HTTP 400`, `404`, or oversized responses
 
-### Requirement: Manual per-hop HTTPS redirect and destination security validation
+### Requirement: Open Food Facts read rate limit and Retry-After preservation
 
-The Open Food Facts client MUST disable automatic redirects and manually validate the initial target and every redirect hop up to a maximum of `2` hops: requiring `https`, exact allowed Open Food Facts hostnames (or explicitly bounded allowed subdomains rather than loose suffix matches), expected API path/port, absence of embedded URL credentials, and rejection of IP literals and private/internal network destinations including DNS-resolved targets.
+The client MUST enforce a process-local sliding-window limiter for the `15 req/min` read budget that fails fast with `OFFRateLimitError` without sleeping (no search limiter in M1), MUST NEVER automatically retry `HTTP 429`, and MUST preserve `Retry-After` metadata on `OFFRateLimitError` when returned.
+
+#### Scenario: Local budget exhaustion or HTTP 429 fails fast without retrying
+- **WHEN** outbound reads exceed `15 req/min` locally or Open Food Facts returns `HTTP 429` (with or without `Retry-After`)
+- **THEN** the client immediately raises `OFFRateLimitError` (preserving parsed `Retry-After` if present) and issues zero automatic retries
+
+### Requirement: Manual per-hop HTTPS redirect allow-list and path validation
+
+The client MUST disable automatic redirects (`follow_redirects=False`) and validate the initial URL and up to `2` redirect hops per request attempt: requiring `https`, port `443`, no URL credentials, expected `/api/v3` product path, and exact or label-bounded OFF hostnames (`world.openfoodfacts.net` only when `off_allow_staging=True`, default `False`).
 
 #### Scenario: Valid bounded HTTPS redirect within hop limit is followed
-- **WHEN** Open Food Facts responds with a redirect (`<= 2` hops) whose resolved target satisfies HTTPS, allowed host, allowed port/path, no URL credentials, and public non-internal destination rules
-- **THEN** the client performs the next request after full revalidation of the redirect target
+- **WHEN** Open Food Facts returns a redirect (`<= 2` hops in one attempt) targeting an allowed `https` food host and valid API v3 product path
+- **THEN** the client revalidates and follows the hop
 
-#### Scenario: Unsafe redirect, third hop, or private network target is blocked
-- **WHEN** a redirect uses HTTP, embeds URL credentials, targets an unapproved host or disallowed path/port, resolves to a private/loopback/link-local IP address, or exceeds `2` redirect hops
-- **THEN** the client blocks the request immediately without following the unsafe hop
+#### Scenario: Unsafe redirect, third hop, or disallowed staging host is blocked
+- **WHEN** a redirect uses `http`, embeds credentials, targets a non-`443` port, invalid path, unapproved host (or `.net` when `off_allow_staging=False`), or exceeds `2` hops in one attempt
+- **THEN** the client aborts with `OFFUpstreamError` (or `OFFNonFoodProductError` only for allow-listed non-food OFF sister product URLs)
+
+### Requirement: Defense-in-depth destination and DNS IP validation
+
+The client MUST reject IP literals and `localhost` targets and perform non-blocking `loop.getaddrinfo` checks rejecting private, loopback, and link-local resolved IPs as defense-in-depth, acknowledging that pre-request DNS checks do not prevent TOCTOU DNS rebinding without socket-level pinning.
+
+#### Scenario: IP literal or private DNS target is rejected
+- **WHEN** a URL targets an IP literal, `localhost`, or a hostname resolving to a private, loopback, or link-local address
+- **THEN** the client rejects the request immediately with `OFFUpstreamError` before dispatching the HTTP request

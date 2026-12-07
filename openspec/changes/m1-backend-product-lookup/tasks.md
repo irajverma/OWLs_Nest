@@ -8,19 +8,19 @@ Alignment note: Organized by `docs/ROADMAP.md` phases `M1-A` through `M1-E` and 
 - [x] 1.2 Create the initial Alembic migration for the M1 schema and verify upgrade/downgrade paths against PostgreSQL.
 - [x] 1.3 Add schema and constraint tests covering provenance invariants, conflict storage, and source-record preservation.
 
-## 2. M1-B: GS1 Barcode Validation & Canonical Identity
+## 2. M1-B: Barcode Validation & Open Food Facts API v3 Integration
 
-- [ ] 2.1 Implement strict GS1 validation accepting only `8`, `12`, `13`, and `14` digit inputs with valid check digits, rejecting `9`–`11` digit and malformed inputs.
-- [ ] 2.2 Interpret `8`-digit inputs strictly as EAN-8 (with UPC-E unsupported in M1), derive canonical internal `gtin14`, and preserve the original lookup barcode separately for provenance and OFF queries.
-- [ ] 2.3 Add unit tests verifying valid lengths, check-digit failures, EAN-8 handling, and original-vs-GTIN-14 separation.
+- [ ] 2.1 Implement strict GS1 barcode validation (`services/barcode.py`) accepting only `8`, `12`, `13`, and `14` digit numeric inputs with valid Mod-10 check digits, rejecting `9`–`11` digit inputs, malformed inputs, and all-zero barcodes even when mathematically check-digit valid.
+- [ ] 2.2 Interpret `8`-digit inputs strictly as `EAN_8` (with UPC-E unsupported in M1), derive canonical internal `gtin14`, and preserve the original unpadded lookup barcode separately for provenance and OFF requests.
+- [ ] 2.3 Implement the hardened OFF API v3 HTTP client (`integrations/open_food_facts/client.py`) enforcing `3s` connect timeout, `8s` read timeout, and a separate `10s` overall request deadline via `asyncio.timeout(10.0)`, `2 MB` streaming response body cap, `User-Agent`, `off_allow_staging: bool = False` gating for `world.openfoodfacts.net`, a process-local `15 req/min` read sliding-window limiter failing fast with `OFFRateLimitError` (no search limiter in M1), `Retry-After` preservation without retrying `HTTP 429`, max `1` retry on timeout/`502`/`503`/`504` only, and `follow_redirects=False` (`<= 2` hops per attempt, HTTPS, port `443`, exact/bounded host allow-list, expected `/api/v3` product path, no URL credentials, IP-literal rejection, and non-blocking `loop.getaddrinfo` defense-in-depth check).
+- [ ] 2.4 Implement isolated OFF API v3 response schemas, envelope mapper, and explicit exception hierarchy (`integrations/open_food_facts/{schemas,mapper,exceptions}.py`) handling `success`/`success_with_warnings`/`success_with_errors`/`failure`, `to_gtin14(product.code) == expected_gtin14` verification, and non-food separation.
+- [ ] 2.5 Add offline unit and `httpx.MockTransport` tests covering valid GS1 lengths, check-digit and all-zero rejections, EAN-8 and GTIN-14 separation, OFF envelopes, `Retry-After` / `429` no-retry / sliding-window fail-fast rate limiting, transient-only retry, redirect blocking (`<= 2` hops per attempt), `2 MB` body cap, and mocked DNS private-IP defense-in-depth checks.
 
-## 3. M1-C: Open Food Facts Client & Product Normalization
+## 3. M1-C: Product Normalization & Domain Processors
 
-- [ ] 3.1 Implement the hardened OFF API v3 HTTP client with `10s` total (`3s` connect / `8s` read) timeouts, `2 MB` body cap, `User-Agent`, rate-limit budgeting (`15 req/min` read / `10 req/min` search), and automatic redirects disabled.
-- [ ] 3.2 Implement manual per-hop redirect validation (`<= 2` hops, HTTPS, exact allowed host/bounded subdomain, expected path/port, no embedded credentials, DNS/IP-literal/private-CIDR protections enforced at transport/connection level).
-- [ ] 3.3 Confirm exact numeric consistency tolerances for `energy` (`kcal`/`kJ`) and `salt`/`sodium` conflict detection with the user in `docs/DECISIONS.md` prior to finalizing normalization conflict rules.
-- [ ] 3.4 Implement product, nutrition, ingredient, and allergen normalizers separating `source`, `value_origin`, and `data_state`, preserving source/conflicting numeric values, explicitly disclosing contradictory allergen claims without silent precedence resolution, computing `source_completeness_score`, and defaulting missing fields to `unknown`.
-- [ ] 3.5 Add unit/mocked-HTTP tests covering redirect blocking, private-network protection, body-size overflow, provenance classification, and conflict preservation.
+- [ ] 3.1 Confirm exact numeric consistency tolerances for `energy` (`kcal`/`kJ`) and `salt`/`sodium` conflict detection with the user in `docs/DECISIONS.md` prior to finalizing normalization conflict rules.
+- [ ] 3.2 Implement product, nutrition, ingredient, and allergen normalizers (`nutrition_processor.py`, `ingredient_processor.py`, `allergen_processor.py`, `normalisation.py`) separating `source`, `value_origin`, and `data_state`, preserving source/conflicting numeric values, explicitly disclosing contradictory allergen claims without silent precedence resolution, computing `source_completeness_score`, and defaulting missing fields to `unknown`.
+- [ ] 3.3 Add parameterized unit tests verifying provenance classification, guarded energy and salt/sodium conversions, nutrition conflict preservation, raw/parsed ingredient handling, and conservative allergen `unknown`/`free_from` defaults.
 
 ## 4. M1-D: Concurrency Locks, Lease Fencing & Lookup Service
 

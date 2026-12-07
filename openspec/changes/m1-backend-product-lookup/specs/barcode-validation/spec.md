@@ -8,14 +8,14 @@ Defines Milestone 1 backend barcode parsing, GS1 check-digit validation, interna
 
 ### Requirement: Strict GS1 barcode format and check-digit validation
 
-The backend MUST accept only valid GS1 numeric barcodes of length `8`, `12`, `13`, or `14` digits with a valid GS1 check digit, and MUST reject non-digit inputs, invalid lengths (such as `9` to `11` digits), and invalid check digits.
+The backend MUST accept only valid GS1 numeric barcodes of length `8`, `12`, `13`, or `14` digits with a valid GS1 check digit, MUST reject all-zero barcodes even when their GS1 check digit is mathematically valid, and MUST reject non-digit inputs, invalid lengths (such as `9` to `11` digits), and invalid check digits.
 
 #### Scenario: Supported GS1 barcode length with valid check digit is accepted
-- **WHEN** a client supplies an `8`, `12`, `13`, or `14` digit numeric barcode whose GS1 check digit matches the calculated check digit
+- **WHEN** a client supplies a non-zero `8`, `12`, `13`, or `14` digit numeric barcode whose GS1 check digit matches the calculated check digit
 - **THEN** validation succeeds and classifies the identifier without error
 
-#### Scenario: Unsupported length or bad check digit is rejected
-- **WHEN** a client supplies an input of invalid length (such as `9`–`11` digits), non-numeric characters, or an invalid GS1 check digit
+#### Scenario: Unsupported length, all-zero input, or bad check digit is rejected
+- **WHEN** a client supplies an input of invalid length (such as `9`–`11` digits), non-numeric characters, an all-zero barcode, or an invalid GS1 check digit
 - **THEN** validation fails deterministically with a client-facing validation error before any external lookup occurs
 
 ### Requirement: Eight-digit barcodes treated as EAN-8 without UPC-E expansion
