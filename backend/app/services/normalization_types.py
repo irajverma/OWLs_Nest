@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from decimal import Decimal
+
+    from app.services.barcode import BarcodeFormat
 
 NutritionBasis = Literal["100g", "100ml", "serving"]
 NutritionDataState = Literal[
@@ -149,3 +153,54 @@ class AllergenProcessingResult:
     conflicts: tuple[AllergenConflict, ...] = ()
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizedProduct:
+    """Deeply immutable unified product normalization bundle ready for M1-D persistence."""
+
+    gtin14: str
+    barcode: str
+    barcode_format: BarcodeFormat
+    source_product_id: str
+    product_type: Literal["food"] = "food"
+    source_name: str = "open_food_facts"
+    source_api_version: str = "v3"
+    name: str | None = None
+    brand: str | None = None
+    generic_name: str | None = None
+    quantity_text: str | None = None
+    serving_size_text: str | None = None
+    serving_quantity: Decimal | None = None
+    serving_quantity_unit: str | None = None
+    image_url: str | None = None
+    image_thumb_url: str | None = None
+    primary_lang: str | None = None
+    countries_tags: tuple[str, ...] = ()
+    languages_tags: tuple[str, ...] = ()
+    source_completeness_score: Decimal | None = None
+    source_completeness_origin: str | None = None
+    nutrition_facts: tuple[NormalizedNutritionItem, ...] = ()
+    ingredients: tuple[NormalizedIngredientItem, ...] = ()
+    allergens: tuple[NormalizedAllergenItem, ...] = ()
+    allergen_conflicts: tuple[AllergenConflict, ...] = ()
+    data_quality_errors: tuple[str, ...] = ()
+    data_quality_warnings: tuple[str, ...] = ()
+    field_states: tuple[tuple[str, str], ...] = ()
+    source_schema_version: int | None = None
+    source_language: str | None = None
+    source_last_modified_at: datetime | None = None
+    source_warnings_json: str = "[]"
+    raw_payload_json: str = "{}"
+
+    def field_states_dict(self) -> dict[str, str]:
+        """Return a fresh mutable dictionary copy of normalized product field states."""
+        return dict(self.field_states)
+
+    def source_warnings_list(self) -> list[dict[str, Any]]:
+        """Return a fresh mutable list copy of source envelope warnings."""
+        return json.loads(self.source_warnings_json)
+
+    def raw_payload_dict(self) -> dict[str, Any]:
+        """Return a fresh mutable dictionary copy of the canonical raw source snapshot."""
+        return json.loads(self.raw_payload_json)

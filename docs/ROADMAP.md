@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 complete and locally committed (`0196d36`). Milestone 1 (`M1-Backend`) architecture is approved for planning/documentation; implementation has **not** started. M1-Frontend and M2–M4 are planned; M5 is deferred.
+> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), and `M1-C` Stages 1–2 (`3ecaac9`, `056ed62`) committed locally; `M1-C` Stage 3 reviewed `PASS` and awaiting commit (`HEAD` remains `056ed62`). `M1-D`, `M1-E`, `M1-Frontend`, and `M2`–`M4` have **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -53,25 +53,25 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1A (M1-Backend) — Product Data Foundation
 **Goal:** Reliable backend lookup (`GET /api/v1/products/{barcode}`), OFF API v3 integration, normalized PostgreSQL storage, provenance, and cache/concurrency semantics. No frontend UI, scoring, camera scanning, or AI in this phase.
 **Estimated duration:** Week 3–4
-**Status:** ⏳ Approved for planning & docs — implementation **not started** (depends on M0)
+**Status:** 🟡 In progress — `M1-A`, `M1-B`, and `M1-C` complete (`M1-C` Stage 3 reviewed `PASS`, pending commit); `M1-D` and `M1-E` **not started**
 
 **Completion criteria:** `GET /api/v1/products/{barcode}` validates `{8,12,13,14}` GS1 barcodes, resolves via `gtin14` cache-first lookup, fetches OFF v3 using unpadded `submitted_barcode`/`source_product_id`, stores 6 normalized tables via reviewed Alembic migration `0001_m1_product_foundation`, enforces origin/state/allergen/conflict invariants, and passes mocked OFF v3 + PostgreSQL 16 tests and Ruff.
 
-### Phase M1-A — Schema & Migration
-- [ ] SQLAlchemy 2.1 ORM models (`products`, `product_nutrition`, `product_ingredients`, `product_allergens`, `product_source_records`, `data_provenance_log`) with `CHECK` invariants and `refresh_claim_id`
-- [ ] Reviewed Alembic migration `0001_m1_product_foundation` (`upgrade` + `downgrade` verified on local PostgreSQL 16)
+### Phase M1-A — Schema & Migration (`8eb07b8`)
+- [x] SQLAlchemy 2.1 ORM models (`products`, `product_nutrition`, `product_ingredients`, `product_allergens`, `product_source_records`, `data_provenance_log`) with `CHECK` invariants and `refresh_claim_id`
+- [x] Reviewed Alembic migration `0001_m1_product_foundation` (`upgrade` + `downgrade` verified on local PostgreSQL 16)
 
-### Phase M1-B — Barcode & OFF API v3 Integration
-- [ ] Barcode validator (`services/barcode.py`): `{8,12,13,14}` digits, GS1 Mod-10 check digit, 8-digit = `EAN-8` (UPC-E unsupported), internal `gtin14` key
-- [ ] OFF API v3 `httpx.AsyncClient` (`integrations/open_food_facts/`): `follow_redirects=False` (max 2 hops, HTTPS/port `443`/no-creds/exact-bounded host allow-list/path regex/async `loop.getaddrinfo` non-private check), `10s` timeout, `2 MB` cap, User-Agent, 1 retry on transient error only
-- [ ] Isolated `OFFApiV3Response` mapper: handles `success`/`success_with_warnings`/`success_with_errors`/`failure`, `to_gtin14(product.code) == expected_gtin14` check, non-food separation
-- [ ] Mocked `httpx.MockTransport` unit tests for all OFF response, redirect, and error cases
+### Phase M1-B — Barcode & OFF API v3 Integration (`a5c2a87`)
+- [x] Barcode validator (`services/barcode.py`): `{8,12,13,14}` digits, GS1 Mod-10 check digit, 8-digit = `EAN-8` (UPC-E unsupported), internal `gtin14` key
+- [x] OFF API v3 `httpx.AsyncClient` (`integrations/open_food_facts/`): `follow_redirects=False` (max 2 hops, HTTPS/port `443`/no-creds/exact-bounded host allow-list/path regex/async `loop.getaddrinfo` non-private check), `10s` timeout, `2 MB` cap, User-Agent, 1 retry on transient error only
+- [x] Isolated `OFFApiV3Response` mapper: handles `success`/`success_with_warnings`/`success_with_errors`/`failure`, `to_gtin14(product.code) == expected_gtin14` check, non-food separation
+- [x] Mocked `httpx.MockTransport` unit tests for all OFF response, redirect, and error cases
 
-### Phase M1-C — Normalization & Domain Processors
-- [ ] `nutrition_processor.py`: separated `source_name`/`value_origin`/`data_state`, `inferred` default for unverified OFF values, guarded energy (`kcal` ↔ `kJ`) & salt/sodium conversions (never overwrite source or mask `invalid`/`conflicting`), conflict preservation (`value_numeric` kept in DB; API sets `value: null` + `reported_value`), `unknown` default (`not_applicable` deferred)
-- [ ] `ingredient_processor.py`: preserves `raw_text` per language, optional parsed items, `parse_status`
-- [ ] `allergen_processor.py`: `contains`/`may_contain`/`free_from`/`unknown` (`D-016`), absent tags → `unknown` (`__all__`)
-- [ ] `normalisation.py` + parameterized unit tests
+### Phase M1-C — Normalization & Domain Processors (Stages 1–2 committed; Stage 3 reviewed `PASS`, pending commit)
+- [x] `nutrition_processor.py`: separated `source_name`/`value_origin`/`data_state`, `inferred` default for unverified OFF values, guarded energy (`kcal` ↔ `kJ`) & salt/sodium conversions (never overwrite source or mask `invalid`/`conflicting`), conflict preservation (`value_numeric` kept in DB; API sets `value: null` + `reported_value`), `unknown` default (`not_applicable` deferred)
+- [x] `ingredient_processor.py`: preserves `raw_text` per language, optional parsed items, `parse_status`
+- [x] `allergen_processor.py`: `contains`/`may_contain`/`free_from`/`unknown` (`D-016`), absent tags → `unknown` (`__all__`)
+- [x] `normalisation.py` + parameterized unit tests
 
 ### Phase M1-D — Cache-First Lookup & API Contract
 - [ ] `product_lookup.py`: bounded process-local `asyncio.Lock` (evicts idle locks), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food`, `data_provenance_log` preserving `submitted_barcode`

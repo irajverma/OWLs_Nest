@@ -348,3 +348,33 @@ Two separate issues combined to produce `Backend Status: Disconnected` with blan
 
 ### Git commits
 None in this step (uncommitted documentation alignment only, awaiting review).
+
+---
+
+## 2026-12-09 — Milestone 1C Stage 3: Product Normalization Composition & Independent Review (`PASS`)
+
+### Work done
+- Completed M1-C Stage 3 (`backend/app/services/normalisation.py`, `NormalizedProduct` in `backend/app/services/normalization_types.py`, and `backend/tests/test_normalisation.py`) composing Stage 1 (`normalize_nutrition`) and Stage 2 (`normalize_ingredients`, `normalize_allergens`) under `D-M1-02`, `D-M1-03`, and `D-M1-06`.
+- Implemented corrective fixes following the first independent Stage 3 review:
+  1. Revalidated `ValidatedBarcode.submitted` via `validate_barcode()` and verified equality across `submitted`, `barcode_format`, `validated_barcode.gtin14`, and canonical `gtin14` while preserving valid UPC-A / zero-prefixed EAN-13 equivalence.
+  2. Enforced `list` / `tuple` container checks and element-wise `Mapping` checks on `OFFFetchedProduct.source_warnings`, alongside strict canonical JSON validation and fresh mutable copy accessors (`source_warnings_list()`, `raw_payload_dict()`, `field_states_dict()`).
+- Completed second independent read-only review with verdict **PASS** (0 Critical, High, Medium, or Low findings).
+- Verified `M1-D` and `M1-E` remain unstarted; application code and tests were not touched during this documentation update.
+
+### Files modified / pending
+- Authorized pending Stage 3 code/test files (unchanged from reviewed state):
+  - `backend/app/services/normalization_types.py` (modified)
+  - `backend/app/services/normalisation.py` (created, untracked)
+  - `backend/tests/test_normalisation.py` (created, untracked)
+- Tracking documentation updated in this step:
+  - `docs/PROJECT_STATUS.md`, `AI_CONTEXT.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`, `openspec/changes/m1-backend-product-lookup/tasks.md`
+
+### Verification results
+- `uv run pytest -v`: **179 passed, 0 skipped, 0 failed** in `21.41s` (`96%` overall coverage), including all **13 PostgreSQL-backed tests** (`test_database_connection`, `test_live_postgres_schema_matches_models`, and 11 live DB tests in `test_models.py`).
+- `uv run ruff check app tests alembic`: passed (`All checks passed!`).
+- `uv run ruff format --check app tests alembic`: passed (`45 files already formatted`).
+- `openspec validate --all`: passed (`2 passed, 0 failed`).
+- `git diff --check`: passed (`exit code 0`).
+
+### Git commits
+- No commit or push has occurred; `HEAD` remains at `056ed62` (`feat: complete milestone 1C ingredient and allergen normalization`).
