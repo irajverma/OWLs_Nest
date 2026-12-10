@@ -378,3 +378,28 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git commits
 - No commit or push has occurred; `HEAD` remains at `056ed62` (`feat: complete milestone 1C ingredient and allergen normalization`).
+
+---
+
+## 2026-12-10 — Milestone 1D: Cache-First Product Lookup & Concurrency Orchestration (`f586456`)
+
+### Completed
+- Prior local commit recorded: `2a1a264` (`feat: complete milestone 1C product normalization`).
+- Implemented M1-D Stage 1 and Stage 2 in `backend/app/config.py`, `backend/app/services/product_lookup.py`, `backend/tests/test_config.py`, `backend/tests/test_product_lookup_unit.py`, and `backend/tests/test_product_lookup_db.py`:
+  - `KeyedLockRegistry` with waiter-aware idle-only LRU eviction and single-flight per-GTIN locking.
+  - Cache-first lookup orchestration (`ProductLookupService`) with short-lived async SQLAlchemy sessions and HTTP I/O kept outside database transactions.
+  - Option B stale refresh concurrency (short lock around claim acquisition, release before OFF I/O; cache misses retain the per-GTIN lock across fetch and persistence).
+  - PostgreSQL atomic `UPDATE ... RETURNING` refresh claim with `45`-second lease recovery, `refresh_claim_id` UUID fencing on every durable refresh write, `30`-day TTL freshness check, and `15`-minute cooldown on upstream transient failures and post-cooldown invalidated retries.
+  - Option B2 local rate-limit exhaustion persistence (`last_refresh_status = 'failed_rate_limit'`, `refresh_claim_id = NULL`, `last_refresh_attempt_at = NULL`, detailed `DataProvenanceLog` entry).
+  - Definitive `404`/`non_food` invalidation (`invalidated_not_found`, `invalidated_non_food`) with `ProductNotFoundError` / `ProductNonFoodError`, plus `ProductUpstreamUnavailableError` when a previously invalidated product hits a transient upstream failure (preserving invalidated state and never serving old product data).
+  - Transactional child-row replacement for nutrition, ingredients, and allergens with deterministic `AllergenConflict` reconstruction.
+
+### Verification
+- Independent read-only review verdict: **PASS — READY TO COMMIT** (`0` Critical/High/Medium/Low findings).
+- Live PostgreSQL suite (`uv run pytest -v tests/test_db.py tests/test_migrations.py tests/test_models.py tests/test_product_lookup_db.py`): **25 passed, 0 failed, 0 skipped** (`postgres:16-alpine`, Alembic `0001 (head)`).
+- Full backend test suite (`uv run pytest -v`): **194 passed, 0 failed, 0 skipped**; **97%** total coverage (`app/services/product_lookup.py` **99%**, `app/config.py` **100%**).
+- `uv run ruff check app tests alembic`, `uv run ruff format --check app tests alembic`, `openspec validate --all`, and `git diff --check`: all passed.
+
+### Git & Milestone Boundaries
+- Local commit created: `f586456` (`feat: implement milestone 1D product lookup service`), containing strictly the 5 approved M1-D implementation/test files (not pushed).
+- `M1-E` (FastAPI dependency/lifespan wiring in `app/dependencies.py`/`app/main.py`, public Pydantic schemas, and `GET /api/v1/products/{barcode}`) has **not** started.

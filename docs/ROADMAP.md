@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), and `M1-C` Stages 1–2 (`3ecaac9`, `056ed62`) committed locally; `M1-C` Stage 3 reviewed `PASS` and awaiting commit (`HEAD` remains `056ed62`). `M1-D`, `M1-E`, `M1-Frontend`, and `M2`–`M4` have **not** started; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), and `M1-D` (`f586456`) committed locally. `M1-E` is the next pending phase and has **not** started; `M1-Frontend` and `M2`–`M4` have **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -53,7 +53,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1A (M1-Backend) — Product Data Foundation
 **Goal:** Reliable backend lookup (`GET /api/v1/products/{barcode}`), OFF API v3 integration, normalized PostgreSQL storage, provenance, and cache/concurrency semantics. No frontend UI, scoring, camera scanning, or AI in this phase.
 **Estimated duration:** Week 3–4
-**Status:** 🟡 In progress — `M1-A`, `M1-B`, and `M1-C` complete (`M1-C` Stage 3 reviewed `PASS`, pending commit); `M1-D` and `M1-E` **not started**
+**Status:** 🟡 In progress — `M1-A`, `M1-B`, `M1-C`, and `M1-D` complete; `M1-E` **not started**
 
 **Completion criteria:** `GET /api/v1/products/{barcode}` validates `{8,12,13,14}` GS1 barcodes, resolves via `gtin14` cache-first lookup, fetches OFF v3 using unpadded `submitted_barcode`/`source_product_id`, stores 6 normalized tables via reviewed Alembic migration `0001_m1_product_foundation`, enforces origin/state/allergen/conflict invariants, and passes mocked OFF v3 + PostgreSQL 16 tests and Ruff.
 
@@ -67,16 +67,18 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] Isolated `OFFApiV3Response` mapper: handles `success`/`success_with_warnings`/`success_with_errors`/`failure`, `to_gtin14(product.code) == expected_gtin14` check, non-food separation
 - [x] Mocked `httpx.MockTransport` unit tests for all OFF response, redirect, and error cases
 
-### Phase M1-C — Normalization & Domain Processors (Stages 1–2 committed; Stage 3 reviewed `PASS`, pending commit)
+### Phase M1-C — Normalization & Domain Processors (`3ecaac9`, `056ed62`, `2a1a264`)
 - [x] `nutrition_processor.py`: separated `source_name`/`value_origin`/`data_state`, `inferred` default for unverified OFF values, guarded energy (`kcal` ↔ `kJ`) & salt/sodium conversions (never overwrite source or mask `invalid`/`conflicting`), conflict preservation (`value_numeric` kept in DB; API sets `value: null` + `reported_value`), `unknown` default (`not_applicable` deferred)
 - [x] `ingredient_processor.py`: preserves `raw_text` per language, optional parsed items, `parse_status`
 - [x] `allergen_processor.py`: `contains`/`may_contain`/`free_from`/`unknown` (`D-016`), absent tags → `unknown` (`__all__`)
 - [x] `normalisation.py` + parameterized unit tests
 
-### Phase M1-D — Cache-First Lookup & API Contract
-- [ ] `product_lookup.py`: bounded process-local `asyncio.Lock` (evicts idle locks), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food`, `data_provenance_log` preserving `submitted_barcode`
-- [ ] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`) + `GET /api/v1/products/{barcode}`
-- [ ] PostgreSQL 16 integration & concurrency tests
+### Phase M1-D — Cache-First Lookup & Concurrency Orchestration (`f586456`)
+- [x] `product_lookup.py`: bounded process-local `KeyedLockRegistry` (idle-only eviction), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, Option B2 local rate-limit state (`failed_rate_limit`), stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food` (and post-cooldown re-lookup), `data_provenance_log` preserving `submitted_barcode`
+- [x] PostgreSQL 16 integration, lease-fencing & concurrency tests (`test_product_lookup_db.py`, `test_product_lookup_unit.py`)
+
+### Phase M1-E — API Contract & Dependency Wiring (Not Started)
+- [ ] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`), `app/dependencies.py` / `app/main.py` lifespan shared `OFFClient` wiring, and `GET /api/v1/products/{barcode}` integration tests
 
 ### Phase M1-E — Verification & Documentation
 - [ ] Ruff (`check` + `format --check`) and full `pytest` suite passing

@@ -24,9 +24,9 @@ Alignment note: Organized by `docs/ROADMAP.md` phases `M1-A` through `M1-E` and 
 
 ## 4. M1-D: Concurrency Locks, Lease Fencing & Lookup Service
 
-- [ ] 4.1 Implement bounded process-local locking paired with PostgreSQL atomic refresh claim (`refresh_claim_id`, `45`-second lease, `30`-day TTL, `15`-minute failure cooldown), sharing one process-wide `SlidingWindowRateLimiter` (or shared `OFFClient`) across incoming API requests to enforce the `15 req/min` OFF read budget.
-- [ ] 4.2 Enforce fencing-token verification on every durable refresh write, explicitly set `updated_at = NOW()` on Core SQL `UPDATE` / `INSERT ... ON CONFLICT DO UPDATE` statements, and implement stale-if-error fallback response metadata.
-- [ ] 4.3 Add concurrency and lease-expiry tests verifying coalesced requests, cooldown enforcement, stale fallback, and rejection of late writes with expired `refresh_claim_id`.
+- [x] 4.1 Implement bounded process-local locking paired with PostgreSQL atomic refresh claim (`refresh_claim_id`, `45`-second lease, `30`-day TTL, `15`-minute failure cooldown), accepting an injected shared `OFFClient` (and shared `SlidingWindowRateLimiter`) in `ProductLookupService` to enforce the `15 req/min` OFF read budget (FastAPI `app/dependencies.py` and `app/main.py` lifespan request wiring belongs to `5.1` M1-E).
+- [x] 4.2 Enforce fencing-token verification on every durable refresh write, explicitly set `updated_at = NOW()` on Core SQL `UPDATE` / `INSERT ... ON CONFLICT DO UPDATE` statements, and implement stale-if-error fallback response metadata.
+- [x] 4.3 Add concurrency and lease-expiry tests verifying coalesced requests, cooldown enforcement, stale fallback, and rejection of late writes with expired `refresh_claim_id`.
 
 ## 5. M1-E: Backend API Endpoints & Integration Verification
 

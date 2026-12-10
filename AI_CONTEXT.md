@@ -18,12 +18,12 @@ This is a **long-term product**. Development happens across multiple AI sessions
 
 | Item | Value |
 |---|---|
-| **Current phase** | M1-Backend Phases `M1-A`, `M1-B`, and `M1-C` Complete (Stage 3 Reviewed `PASS` — Pending Commit) |
-| **Last updated** | 2026-12-09 |
+| **Current phase** | M1-Backend Phases `M1-A`, `M1-B`, `M1-C`, and `M1-D` Complete (`M1-D` Committed Locally as `f586456`; `M1-E` Pending) |
+| **Last updated** | 2026-12-10 |
 | **Architecture status** | M0 & M1-Backend approved (`D-M1-01`–`D-M1-06`) |
-| **Implementation status** | M0 (`0196d36`), `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` docs (`1c3d89c`), Stage 1 nutrition (`3ecaac9`), and Stage 2 ingredients/allergens (`056ed62`) committed locally. `M1-C` Stage 3 (`normalisation.py`, `NormalizedProduct`, `test_normalisation.py`) & fixes passed independent review (`PASS`: **179/179** backend pytest incl. all **13** PostgreSQL-backed tests, Ruff, OpenSpec, `git diff --check`). **`M1-D` and `M1-E` have NOT started.** |
-| **Active milestone** | M1-Backend (`M1-A`/`M1-B`/`M1-C` complete pending Stage 3 commit; `M1-D` & `M1-E` not started) |
-| **Next approved task** | Await Stage 3 commit approval and explicit developer authorization to begin Phase `M1-D` (lookup orchestration, locking, and lease fencing) |
+| **Implementation status** | M0 (`0196d36`), `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` docs (`1c3d89c`), Stage 1 nutrition (`3ecaac9`), Stage 2 ingredients/allergens (`056ed62`), Stage 3 normalization composition (`2a1a264`), and `M1-D` lookup/concurrency orchestration (`f586456`) committed locally. `M1-D` verification passed (**194/194** backend pytest incl. **25/25** live PostgreSQL tests, **97%** coverage, Ruff, OpenSpec, `git diff --check`; independent review `PASS`). **`M1-E` has NOT started.** |
+| **Active milestone** | M1-Backend (`M1-A`–`M1-D` complete; `M1-E` is the next pending phase and has not started) |
+| **Next approved task** | Await explicit developer authorization to begin Phase `M1-E` (FastAPI dependency/lifespan wiring, Pydantic response schemas, and `GET /api/v1/products/{barcode}`) |
 
 ---
 
@@ -34,8 +34,8 @@ This is a **long-term product**. Development happens across multiple AI sessions
 | Local path | `A:\Money\OWL's Nest\OWLs_Nest` |
 | Remote | `https://github.com/irajverma/OWLs_Nest.git` |
 | Branch | `main` |
-| Commits at last session | `056ed62` (`feat: complete milestone 1C ingredient and allergen normalization`, HEAD — local only, not pushed); earlier local commits: `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
-| Application code | M0 scaffold (`frontend/` & `backend/`), M1-A schema/migration, M1-B barcode & OFF v3 integration, M1-C Stages 1–2 committed; Stage 3 (`normalisation.py`, `normalization_types.py`, `test_normalisation.py`) reviewed & awaiting commit (no `M1-D`/`M1-E` code) |
+| Commits at last session | `f586456` (`feat: implement milestone 1D product lookup service` — local only, not pushed); earlier local commits: `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
+| Application code | M0 scaffold (`frontend/` & `backend/`), M1-A schema/migration, M1-B barcode & OFF v3 integration, M1-C product normalization, and M1-D `ProductLookupService` committed locally (no `M1-E` routes, schemas, or lifespan wiring yet) |
 
 **Always verify the actual Git state at session start:**
 ```bash
@@ -126,7 +126,7 @@ Detailed sub-structures: see `docs/ARCHITECTURE.md` sections 5 and 6.
 | Milestone | Scope | Est. duration | Status |
 |---|---|---|---|
 | M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | ✅ Complete (`0196d36`) |
-| M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | 🟡 In Progress (`M1-A`, `M1-B`, `M1-C` complete — Stage 3 reviewed `PASS`, pending commit; `M1-D`/`M1-E` not started) |
+| M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | 🟡 In Progress (`M1-A`–`M1-D` complete and committed locally; `M1-E` pending / not started) |
 | M1-Frontend | Manual barcode & SSR product UI | Week 5 | ⏳ Not started (depends on M1-Backend) |
 | M2 — Camera Scanning | Live barcode detection | Week 6–7 | ⏳ Not started |
 | M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | ⏳ Not started |
