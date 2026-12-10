@@ -42,3 +42,11 @@ def test_off_defaults() -> None:
     assert s.off_max_redirect_hops == 2
     assert s.off_max_retries == 1
     assert s.off_allow_staging is False
+
+
+def test_lookup_cache_defaults() -> None:
+    s = Settings()
+    assert s.product_cache_ttl_days == 30
+    assert s.refresh_lease_seconds == 45
+    assert s.refresh_failure_cooldown_minutes == 15
+    assert s.lookup_lock_max_entries == 1024

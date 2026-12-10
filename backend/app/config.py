@@ -57,5 +57,13 @@ class Settings(BaseSettings):
     off_retry_jitter_max_seconds: float = 0.5
     off_allow_staging: bool = False
 
+    # ------------------------------------------------------------------
+    # Cache, Concurrency & Refresh Lease Orchestration (M1-D)
+    # ------------------------------------------------------------------
+    product_cache_ttl_days: int = 30
+    refresh_lease_seconds: int = 45
+    refresh_failure_cooldown_minutes: int = 15
+    lookup_lock_max_entries: int = 1024
+
 
 settings = Settings()
