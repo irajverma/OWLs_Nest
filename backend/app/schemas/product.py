@@ -1,0 +1,427 @@
+"""Public Pydantic v2 product response schemas for M1-E."""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING, Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+if TYPE_CHECKING:
+    from app.services.product_lookup import ProductLookupResult
+
+BarcodeFormatLiteral = Literal["EAN_8", "UPC_A", "EAN_13", "GTIN_14"]
+NutritionBasisLiteral = Literal["100g", "100ml", "serving"]
+NutritionDataStateLiteral = Literal[
+    "known",
+    "unknown",
+    "not_declared",
+    "not_applicable",
+    "invalid",
+    "conflicting",
+]
+NutritionValueOriginLiteral = Literal["declared", "inferred", "derived", "none"]
+IngredientParseStatusLiteral = Literal[
+    "parsed",
+    "raw_only",
+    "unknown",
+    "not_declared",
+    "unparseable",
+]
+AllergenStatusLiteral = Literal["contains", "may_contain", "free_from", "unknown"]
+AllergenSourceLiteral = Literal["declared", "inferred", "off_tag"]
+SourceRecordStatusLiteral = Literal["active", "invalidated_not_found", "invalidated_non_food"]
+SourceRefreshStatusLiteral = Literal[
+    "in_progress",
+    "success",
+    "failed_timeout",
+    "failed_rate_limit",
+    "failed_upstream",
+    "failed_malformed",
+    "not_found",
+    "non_food",
+]
+LookupCacheStatusLiteral = Literal[
+    "fresh_hit",
+    "cache_miss_fetched",
+    "refreshed",
+    "stale_fallback",
+]
+
+FiniteDecimal = Annotated[Decimal, Field(allow_inf_nan=False)]
+NonNegativeDecimal = Annotated[Decimal, Field(ge=Decimal("0"), allow_inf_nan=False)]
+
+DEFAULT_OFF_ATTRIBUTION = (
+    "Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; images CC-BY-SA)."
+)
+DEFAULT_LEGAL_DISCLAIMER = (
+    "Crowdsourced product information is not automatically manufacturer-verified. "
+    "Unknown or conflicting nutrition and allergen entries must not be treated as safe or zero."
+)
+
+
+class _StrictResponseSchema(BaseModel):
+    """Base schema rejecting unexpected properties to prevent accidental internal leakage."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProductIdentityResponse(_StrictResponseSchema):
+    """Normalized descriptive product metadata and display media links."""
+
+    name: str | None = None
+    brand: str | None = None
+    generic_name: str | None = None
+    quantity_text: str | None = None
+    serving_size_text: str | None = None
+    serving_quantity: NonNegativeDecimal | None = None
+    serving_quantity_unit: str | None = None
+    image_url: str | None = None
+    image_thumb_url: str | None = None
+    primary_lang: str | None = None
+    countries_tags: list[str] = Field(default_factory=list)
+    languages_tags: list[str] = Field(default_factory=list)
+
+
+class NutritionValueResponse(_StrictResponseSchema):
+    """Normalized nutrient reading preserving provenance, uncertainty, and conflicts."""
+
+    nutrient_key: str = Field(..., min_length=1, max_length=64)
+    basis: NutritionBasisLiteral
+    value: NonNegativeDecimal | None = None
+    reported_value: NonNegativeDecimal | None = None
+    unit: str | None = None
+    data_state: NutritionDataStateLiteral
+    value_origin: NutritionValueOriginLiteral
+    source_name: str = "open_food_facts"
+    raw_value_text: str | None = None
+    raw_unit: str | None = None
+    issue: str | None = None
+
+    @model_validator(mode="after")
+    def _enforce_state_origin_and_conflict_rules(self) -> Self:
+        if self.value is not None and self.value == Decimal("0") and self.value.is_signed():
+            self.value = Decimal("0.0000")
+        if (
+            self.reported_value is not None
+            and self.reported_value == Decimal("0")
+            and self.reported_value.is_signed()
+        ):
+            self.reported_value = Decimal("0.0000")
+
+        if self.data_state == "known":
+            if self.value is None:
+                raise ValueError("Known nutrition entries must include a non-null numeric value.")
+            if self.reported_value is not None:
+                raise ValueError("Known nutrition entries must not set reported_value.")
+            if self.value_origin not in ("declared", "inferred", "derived"):
+                raise ValueError(
+                    "Known nutrition entries must have declared/inferred/derived origin."
+                )
+        elif self.data_state == "conflicting":
+            if self.value is not None:
+                raise ValueError("Conflicting nutrition entries must set value to null.")
+            if self.reported_value is None:
+                raise ValueError("Conflicting nutrition entries must disclose reported_value.")
+            if self.value_origin not in ("declared", "inferred"):
+                raise ValueError(
+                    "Conflicting nutrition entries must have declared or inferred value_origin."
+                )
+        elif self.data_state == "invalid":
+            if self.value is not None or self.reported_value is not None:
+                raise ValueError(
+                    "Invalid nutrition entries must set value and reported_value to null."
+                )
+            if self.value_origin not in ("declared", "inferred"):
+                raise ValueError(
+                    "Invalid nutrition entries must preserve declared or inferred value_origin."
+                )
+        else:
+            # unknown, not_declared, not_applicable
+            if self.value is not None or self.reported_value is not None:
+                raise ValueError(
+                    f"Nutrition entries with state {self.data_state!r} must not have numeric values."
+                )
+            if self.value_origin != "none":
+                raise ValueError(
+                    f"Nutrition entries with state {self.data_state!r} must use value_origin='none'."
+                )
+        return self
+
+
+class ProductNutritionResponse(_StrictResponseSchema):
+    """Normalized nutrition facts paired with explicit qualified missing-field keys."""
+
+    facts: list[NutritionValueResponse] = Field(default_factory=list)
+    missing_fields: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _enforce_qualified_missing_fields(self) -> Self:
+        valid_prefixes = ("100g:", "100ml:", "serving:")
+        for field_key in self.missing_fields:
+            if not field_key.startswith(valid_prefixes) or len(field_key.split(":", 1)[1]) == 0:
+                raise ValueError(
+                    f"Missing nutrient identifier {field_key!r} must be qualified by basis "
+                    "(e.g. '100g:fiber' or 'serving:protein')."
+                )
+        return self
+
+
+class IngredientNodeResponse(_StrictResponseSchema):
+    """Structured ingredient node preserving hierarchy and raw percentage text."""
+
+    position: int = Field(..., ge=1)
+    id: str | None = None
+    text: str | None = None
+    percent: FiniteDecimal | None = None
+    percent_estimate: FiniteDecimal | None = None
+    percent_min: FiniteDecimal | None = None
+    percent_max: FiniteDecimal | None = None
+    raw_percentages: dict[str, str] = Field(default_factory=dict)
+    vegan: str | None = None
+    vegetarian: str | None = None
+    from_palm_oil: str | None = None
+    sub_ingredients: list["IngredientNodeResponse"] = Field(default_factory=list)
+
+    @classmethod
+    def from_domain(cls, node: object) -> Self:
+        """Construct from a Stage 2/3 NormalizedIngredientNode instance."""
+        from app.services.normalization_types import NormalizedIngredientNode
+
+        if not isinstance(node, NormalizedIngredientNode):
+            raise TypeError(f"Expected NormalizedIngredientNode, got {type(node).__name__}.")
+        return cls(
+            position=node.position,
+            id=node.id,
+            text=node.text,
+            percent=node.percent,
+            percent_estimate=node.percent_estimate,
+            percent_min=node.percent_min,
+            percent_max=node.percent_max,
+            raw_percentages=dict(node.raw_percentages),
+            vegan=node.vegan,
+            vegetarian=node.vegetarian,
+            from_palm_oil=node.from_palm_oil,
+            sub_ingredients=[cls.from_domain(child) for child in node.sub_ingredients],
+        )
+
+
+IngredientNodeResponse.model_rebuild()
+
+
+class ProductIngredientResponse(_StrictResponseSchema):
+    """Normalized ingredient statement per language with raw text preserved."""
+
+    language: str = Field(..., min_length=1, max_length=10)
+    raw_text: str | None = None
+    parse_status: IngredientParseStatusLiteral
+    source_name: str = "open_food_facts"
+    parsed_items: list[IngredientNodeResponse] | None = None
+
+
+class AllergenItemResponse(_StrictResponseSchema):
+    """Standardized allergen claim retaining conservative status and source provenance."""
+
+    allergen_tag: str = Field(..., min_length=1, max_length=100)
+    allergen_name: str = Field(..., min_length=1, max_length=100)
+    status: AllergenStatusLiteral
+    source: AllergenSourceLiteral
+    raw_tag: str | None = None
+
+    @model_validator(mode="after")
+    def _enforce_free_from_requires_declared(self) -> Self:
+        if self.status == "free_from" and self.source != "declared":
+            raise ValueError("Allergen status 'free_from' requires source='declared'.")
+        return self
+
+
+class AllergenConflictResponse(_StrictResponseSchema):
+    """Explicit disclosure when one allergen_tag holds multiple distinct statuses."""
+
+    allergen_tag: str = Field(..., min_length=1, max_length=100)
+    allergen_name: str = Field(..., min_length=1, max_length=100)
+    statuses: list[AllergenStatusLiteral] = Field(..., min_length=2)
+    sources: list[AllergenSourceLiteral] = Field(default_factory=list)
+
+
+class ProductAllergensResponse(_StrictResponseSchema):
+    """Allergen claims and conflict disclosures without silent status suppression."""
+
+    items: list[AllergenItemResponse] = Field(default_factory=list)
+    conflicts: list[AllergenConflictResponse] = Field(default_factory=list)
+
+
+class DataQualityResponse(_StrictResponseSchema):
+    """Data-quality diagnostics and upstream Open Food Facts completeness checklist metric."""
+
+    source_completeness_score: FiniteDecimal | None = Field(
+        default=None,
+        ge=Decimal("0"),
+        le=Decimal("1"),
+        description=(
+            "Upstream Open Food Facts checklist completeness ratio (0-1); "
+            "this is source completeness metadata only, not OWL's Nest trust or nutrition score."
+        ),
+    )
+    source_completeness_origin: str | None = None
+    field_states: dict[str, str] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+
+
+class ProvenanceResponse(_StrictResponseSchema):
+    """Source attribution, freshness status, and legal disclaimer metadata."""
+
+    source_name: str
+    source_api_version: str
+    source_product_id: str
+    source_schema_version: int | None = None
+    source_language: str | None = None
+    source_last_modified_at: datetime | None = None
+    retrieved_at: datetime
+    normalized_at: datetime
+    expires_at: datetime
+    source_status: SourceRecordStatusLiteral
+    last_refresh_status: SourceRefreshStatusLiteral
+    cache_status: LookupCacheStatusLiteral
+    freshness_warning: bool
+    stale_reason: str | None = None
+    attribution: str = DEFAULT_OFF_ATTRIBUTION
+    disclaimer: str = DEFAULT_LEGAL_DISCLAIMER
+
+
+class ProductResponse(_StrictResponseSchema):
+    """Public API v1 product lookup response envelope (isolated from ORM & OFF schemas)."""
+
+    gtin14: str = Field(..., min_length=14, max_length=14)
+    barcode: str = Field(..., min_length=8, max_length=14)
+    barcode_format: BarcodeFormatLiteral | None = None
+    product_type: Literal["food"] = "food"
+    identity: ProductIdentityResponse
+    nutrition: ProductNutritionResponse
+    ingredients: list[ProductIngredientResponse] = Field(default_factory=list)
+    allergens: ProductAllergensResponse
+    data_quality: DataQualityResponse
+    provenance: ProvenanceResponse
+
+    @classmethod
+    def from_lookup_result(cls, result: "ProductLookupResult") -> Self:
+        """Project an immutable M1-D ProductLookupResult into the public API contract."""
+        nutrition_facts: list[NutritionValueResponse] = []
+        missing_fields: list[str] = []
+
+        for item in result.nutrition_facts:
+            if item.data_state == "known":
+                api_value = item.value_numeric
+                api_reported = None
+            elif item.data_state == "conflicting":
+                api_value = None
+                api_reported = item.value_numeric
+            else:
+                api_value = None
+                api_reported = None
+
+            if item.data_state == "unknown":
+                missing_fields.append(f"{item.basis}:{item.nutrient_key}")
+
+            nutrition_facts.append(
+                NutritionValueResponse(
+                    nutrient_key=item.nutrient_key,
+                    basis=item.basis,
+                    value=api_value,
+                    reported_value=api_reported,
+                    unit=item.unit,
+                    data_state=item.data_state,
+                    value_origin=item.value_origin,
+                    source_name=item.source_name,
+                    raw_value_text=item.raw_value_text,
+                    raw_unit=item.raw_unit,
+                    issue=item.notes,
+                )
+            )
+
+        ingredients = [
+            ProductIngredientResponse(
+                language=ing.language,
+                raw_text=ing.raw_text,
+                parse_status=ing.parse_status,
+                source_name=ing.source_name,
+                parsed_items=(
+                    None
+                    if ing.parsed_items is None
+                    else [IngredientNodeResponse.from_domain(node) for node in ing.parsed_items]
+                ),
+            )
+            for ing in result.ingredients
+        ]
+
+        allergens = ProductAllergensResponse(
+            items=[
+                AllergenItemResponse(
+                    allergen_tag=al.allergen_tag,
+                    allergen_name=al.allergen_name,
+                    status=al.status,
+                    source=al.source,
+                    raw_tag=al.raw_tag,
+                )
+                for al in result.allergens
+            ],
+            conflicts=[
+                AllergenConflictResponse(
+                    allergen_tag=conflict.allergen_tag,
+                    allergen_name=conflict.allergen_name,
+                    statuses=list(conflict.statuses),
+                    sources=list(conflict.sources),
+                )
+                for conflict in result.allergen_conflicts
+            ],
+        )
+
+        return cls(
+            gtin14=result.gtin14,
+            barcode=result.barcode,
+            barcode_format=result.barcode_format,
+            product_type=result.product_type,
+            identity=ProductIdentityResponse(
+                name=result.name,
+                brand=result.brand,
+                generic_name=result.generic_name,
+                quantity_text=result.quantity_text,
+                serving_size_text=result.serving_size_text,
+                serving_quantity=result.serving_quantity,
+                serving_quantity_unit=result.serving_quantity_unit,
+                image_url=result.image_url,
+                image_thumb_url=result.image_thumb_url,
+                primary_lang=result.primary_lang,
+                countries_tags=list(result.countries_tags),
+                languages_tags=list(result.languages_tags),
+            ),
+            nutrition=ProductNutritionResponse(
+                facts=nutrition_facts,
+                missing_fields=missing_fields,
+            ),
+            ingredients=ingredients,
+            allergens=allergens,
+            data_quality=DataQualityResponse(
+                source_completeness_score=result.source_completeness_score,
+                source_completeness_origin=result.source_completeness_origin,
+                field_states=result.field_states_dict(),
+                warnings=list(result.data_quality_warnings),
+                errors=list(result.data_quality_errors),
+            ),
+            provenance=ProvenanceResponse(
+                source_name=result.source_name,
+                source_api_version=result.source_api_version,
+                source_product_id=result.source_product_id,
+                source_schema_version=result.source_schema_version,
+                source_language=result.source_language,
+                source_last_modified_at=result.source_last_modified_at,
+                retrieved_at=result.retrieved_at,
+                normalized_at=result.normalized_at,
+                expires_at=result.expires_at,
+                source_status=result.source_status,
+                last_refresh_status=result.last_refresh_status,
+                cache_status=result.cache_status,
+                freshness_warning=result.freshness_warning,
+                stale_reason=result.stale_reason,
+            ),
+        )

@@ -403,3 +403,24 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 ### Git & Milestone Boundaries
 - Local commit created: `f586456` (`feat: implement milestone 1D product lookup service`), containing strictly the 5 approved M1-D implementation/test files (not pushed).
 - `M1-E` (FastAPI dependency/lifespan wiring in `app/dependencies.py`/`app/main.py`, public Pydantic schemas, and `GET /api/v1/products/{barcode}`) has **not** started.
+
+---
+
+## 2026-12-11 — Milestone 1E: FastAPI API Integration, Public Schemas & Lifespan Verification (Pending Commit)
+
+### Completed
+- Recorded M1-D documentation commit `d14b3f9` (`docs: record milestone 1D completion and verification`).
+- Implemented M1-E Stages 1–3 and synchronized `D-M1-01` (`3s` connect / `8s` read / `10s` deadline) + `D-M1-07` in `docs/DECISIONS.md`:
+  - `backend/app/schemas/{__init__,errors,product}.py`: strict Pydantic v2 response contracts (`ConfigDict(extra="forbid")`), `Decimal` JSON strings (preserving `"0.0000"`, excluding negative zero), `value: null` + `reported_value` conflict disclosure, basis-qualified `missing_fields` (`100g:fiber`, `serving:protein`), `__all__` unknown allergens & `AllergenConflict`, and strict omission of raw OFF payloads, raw OFF `source_warnings` dicts, internal DB UUIDs, and `refresh_claim_id`.
+  - `backend/app/main.py` & `backend/app/dependencies.py`: app-scoped FastAPI `lifespan` initializing one shared `SlidingWindowRateLimiter`, `OFFClient`, `KeyedLockRegistry`, and `ProductLookupService` with fault-tolerant cleanup (`await off_client.aclose()` + `await engine.dispose()`), plus explicit `RuntimeError` when lifespan has not initialized `app.state`.
+  - `backend/app/api/v1/{products,router}.py`: `GET /api/v1/products/{barcode}` only (no search endpoint in M1), sanitized error responses (`422 INVALID_BARCODE`, `404 PRODUCT_NOT_FOUND` / `NON_FOOD_PRODUCT`, `503 LOCAL_RATE_LIMITED` / `UPSTREAM_RATE_LIMITED` with preserved `Retry-After` only when present, `503 UPSTREAM_TIMEOUT` / `UPSTREAM_UNAVAILABLE`, `502 UPSTREAM_MALFORMED_RESPONSE`, `500 INTERNAL_ERROR`), keeping `/health` untouched.
+  - Added `backend/tests/test_product_schemas.py` (9 tests), `backend/tests/test_products_api.py` (14 tests), and `backend/tests/test_products_integration_db.py` (3 live PostgreSQL 16 + lifespan tests).
+
+### Verification
+- Independent implementation review verdict: **PASS** (zero public leaks, verified zero-vs-unknown, allergen guards, Decimal serialization, lifecycle disposal, and M1-D immutability).
+- Full backend test suite (`uv run pytest -v`): **220 passed, 0 failed, 0 skipped** in `29.10s` (including all **28** live PostgreSQL 16 tests against `owls_nest_db`); **97%** total coverage (**100%** on `app/schemas/*`, `app/api/v1/products.py`, `app/api/v1/router.py`, and `app/main.py`).
+- `uv run ruff check app tests alembic`, `uv run ruff format --check app tests alembic`, OpenAPI schema inspection, `openspec validate --all`, and `git diff --check`: all passed.
+
+### Git & Milestone Boundaries
+- No commit or push has occurred; `HEAD` remains at `d14b3f9`.
+- `M1-Frontend` has **not** started.

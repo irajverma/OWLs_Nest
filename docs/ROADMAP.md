@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), and `M1-D` (`f586456`) committed locally. `M1-E` is the next pending phase and has **not** started; `M1-Frontend` and `M2`–`M4` have **not** started; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), and `M1-D` (`f586456`, docs `d14b3f9`) committed locally; `M1-E` is implemented, tested against PostgreSQL 16 (`220/220` passing), independently reviewed (`PASS`), and awaiting local commit. `M1-Frontend` and `M2`–`M4` have **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -53,7 +53,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1A (M1-Backend) — Product Data Foundation
 **Goal:** Reliable backend lookup (`GET /api/v1/products/{barcode}`), OFF API v3 integration, normalized PostgreSQL storage, provenance, and cache/concurrency semantics. No frontend UI, scoring, camera scanning, or AI in this phase.
 **Estimated duration:** Week 3–4
-**Status:** 🟡 In progress — `M1-A`, `M1-B`, `M1-C`, and `M1-D` complete; `M1-E` **not started**
+**Status:** ✅ Implemented & verified (`M1-A`–`M1-E` complete; `M1-E` pending local commit)
 
 **Completion criteria:** `GET /api/v1/products/{barcode}` validates `{8,12,13,14}` GS1 barcodes, resolves via `gtin14` cache-first lookup, fetches OFF v3 using unpadded `submitted_barcode`/`source_product_id`, stores 6 normalized tables via reviewed Alembic migration `0001_m1_product_foundation`, enforces origin/state/allergen/conflict invariants, and passes mocked OFF v3 + PostgreSQL 16 tests and Ruff.
 
@@ -77,12 +77,12 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] `product_lookup.py`: bounded process-local `KeyedLockRegistry` (idle-only eviction), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, Option B2 local rate-limit state (`failed_rate_limit`), stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food` (and post-cooldown re-lookup), `data_provenance_log` preserving `submitted_barcode`
 - [x] PostgreSQL 16 integration, lease-fencing & concurrency tests (`test_product_lookup_db.py`, `test_product_lookup_unit.py`)
 
-### Phase M1-E — API Contract & Dependency Wiring (Not Started)
-- [ ] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`), `app/dependencies.py` / `app/main.py` lifespan shared `OFFClient` wiring, and `GET /api/v1/products/{barcode}` integration tests
+### Phase M1-E — API Contract & Dependency Wiring (Verified, Pending Commit)
+- [x] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`, basis-qualified `missing_fields`, exact `Decimal` strings, raw payload/warning exclusion), `app/dependencies.py` / `app/main.py` lifespan shared `OFFClient` + resilient disposal wiring, `GET /api/v1/products/{barcode}` (lookup only; no search endpoint), and unit/API/PostgreSQL 16 integration tests (`220/220` passed)
 
 ### Phase M1-E — Verification & Documentation
-- [ ] Ruff (`check` + `format --check`) and full `pytest` suite passing
-- [ ] Update `PROJECT_STATUS.md`, `WORK_LOG.md`, `ROADMAP.md`, `AI_CONTEXT.md`
+- [x] Ruff (`check` + `format --check`) and full `pytest` suite passing (`220 passed, 0 skipped`)
+- [x] Update `DECISIONS.md`, `PROJECT_STATUS.md`, `WORK_LOG.md`, `ROADMAP.md`, `AI_CONTEXT.md`, and OpenSpec `tasks.md`
 
 ### Dependencies to learn
 - Pydantic v2 validators (~2–3 hrs)

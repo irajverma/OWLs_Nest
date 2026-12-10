@@ -1,8 +1,9 @@
 """
 OWL's Nest Backend — FastAPI application entry point.
-Milestone 0: health check only. No product, nutrition, or scoring logic yet.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
@@ -11,6 +12,54 @@ from pydantic import BaseModel
 
 from app.api.v1.router import router as v1_router
 from app.config import settings
+from app.db.session import async_session_factory, engine
+from app.integrations.open_food_facts.client import OFFClient, SlidingWindowRateLimiter
+from app.services.product_lookup import KeyedLockRegistry, ProductLookupService
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialize app-scoped OFF client, limiter, lock registry, and lookup service."""
+    rate_limiter = SlidingWindowRateLimiter(
+        max_requests=settings.off_read_rate_limit_per_minute,
+        window_seconds=60.0,
+    )
+    off_client = OFFClient(rate_limiter=rate_limiter)
+    lock_registry = KeyedLockRegistry(max_entries=settings.lookup_lock_max_entries)
+    product_lookup_service = ProductLookupService(
+        session_factory=async_session_factory,
+        off_client=off_client,
+        lock_registry=lock_registry,
+    )
+    app.state.rate_limiter = rate_limiter
+    app.state.off_client = off_client
+    app.state.lock_registry = lock_registry
+    app.state.product_lookup_service = product_lookup_service
+    try:
+        yield
+    finally:
+        cleanup_errors: list[Exception] = []
+        try:
+            await off_client.aclose()
+        except Exception as exc:
+            cleanup_errors.append(exc)
+        finally:
+            try:
+                await engine.dispose()
+            except Exception as exc:
+                cleanup_errors.append(exc)
+        for attr in (
+            "product_lookup_service",
+            "lock_registry",
+            "off_client",
+            "rate_limiter",
+        ):
+            if hasattr(app.state, attr):
+                delattr(app.state, attr)
+        if len(cleanup_errors) == 1:
+            raise cleanup_errors[0]
+        if len(cleanup_errors) > 1:
+            raise ExceptionGroup("Lifespan shutdown cleanup errors", cleanup_errors)
 
 
 class HealthResponse(BaseModel):
@@ -27,6 +76,7 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # ---------------------------------------------------------------------------

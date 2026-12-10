@@ -6,16 +6,16 @@
 
 ---
 
-## Current State (as of 2026-12-10)
+## Current State (as of 2026-12-11)
 
 | Item | Value |
 |---|---|
-| **Phase** | M1-Backend Phases `M1-A`, `M1-B`, `M1-C`, and `M1-D` Complete (`M1-E` Pending) |
-| **Active milestone** | M1-Backend (`M1-A`–`M1-D` complete; `M1-E` NOT started) |
-| **Last session date** | 2026-12-10 |
-| **Last verified Git commit** | `f586456` (`feat: implement milestone 1D product lookup service` — local only, not pushed) |
+| **Phase** | M1-Backend Complete (`M1-A`–`M1-E` implemented & verified; `M1-E` pending commit) |
+| **Active milestone** | M1-Backend complete pending `M1-E` commit (`M1-Frontend` NOT started) |
+| **Last session date** | 2026-12-11 |
+| **Last verified Git commit** | `d14b3f9` (`docs: record milestone 1D completion and verification` — local only, not pushed) |
 | **Branch** | `main` |
-| **Uncommitted changes** | Tracking documentation update only (no uncommitted code or test changes) |
+| **Uncommitted changes** | Approved `M1-E` implementation, schemas, tests (`schemas/`, `api/v1/products.py`, `api/v1/router.py`, `dependencies.py`, `main.py`, `tests/test_product_schemas.py`, `tests/test_products_api.py`, `tests/test_products_integration_db.py`), and synchronized documentation/OpenSpec tasks (`HEAD` remains `d14b3f9`) |
 
 ---
 
@@ -31,7 +31,8 @@
 | 2026-12-07 | Phase M1-B implemented and locally committed (`a5c2a87`): GS1 barcode validator (`services/barcode.py`), hardened async OFF API v3 client, schemas/mapper/exceptions, unit & `MockTransport` tests | Full suite (117 tests incl. 13 live PostgreSQL), Ruff, OpenSpec, `git diff --check` passed |
 | 2026-12-08 | Phase M1-C normalization decisions `D-M1-06` finalized (`1c3d89c`); Stage 1 nutrition normalizer (`3ecaac9`) and Stage 2 ingredient/allergen normalizers (`056ed62`) implemented, reviewed, and committed | Offline + PostgreSQL tests, Ruff, OpenSpec, `git diff --check` passed |
 | 2026-12-09 | Phase M1-C Stage 3 (`normalisation.py`, `NormalizedProduct`, `test_normalisation.py`) completed, independently reviewed, and committed (`2a1a264`) | Independent review: **PASS**. Full verification: **179 passed, 0 skipped, 0 failed** (incl. **13** live PostgreSQL tests); Ruff, OpenSpec, `git diff --check` passed |
-| 2026-12-10 | Phase M1-D implemented and locally committed (`f586456`): `KeyedLockRegistry`, atomic `UPDATE ... RETURNING` `45s` lease + `refresh_claim_id` fencing, `15`-min transient failure cooldown, Option B2 local rate-limit persistence (`failed_rate_limit`), stale fallback, `404`/`non_food` invalidation + recovery, transactional child-row replacement, `DataProvenanceLog` | Independent review: **PASS**. Live DB subset: **25/25 passed** (`0` skipped). Full suite: **194 passed, 0 skipped, 0 failed** (**97%** coverage; `product_lookup.py` **99%**); Ruff, `openspec validate --all`, `git diff --check` passed |
+| 2026-12-10 | Phase M1-D implemented and locally committed (`f586456` / docs `d14b3f9`): `KeyedLockRegistry`, atomic `UPDATE ... RETURNING` `45s` lease + `refresh_claim_id` fencing, `15`-min transient failure cooldown, Option B2 local rate-limit persistence (`failed_rate_limit`), stale fallback, `404`/`non_food` invalidation + recovery, transactional child-row replacement, `DataProvenanceLog` | Independent review: **PASS**. Live DB subset: **25/25 passed** (`0` skipped). Full suite: **194 passed, 0 skipped, 0 failed** (**97%** coverage; `product_lookup.py` **99%**); Ruff, `openspec validate --all`, `git diff --check` passed |
+| 2026-12-11 | Phase M1-E Stages 1–3 completed (`HEAD` remains `d14b3f9`, pending commit): strict Pydantic v2 `schemas/` (`ProductResponse`, `ErrorResponse`), `GET /api/v1/products/{barcode}` with `422`/`404`/`502`/`503` sanitization & `Retry-After` preservation, FastAPI `lifespan` shared `OFFClient`/`ProductLookupService` + resilient cleanup, unit/API/PostgreSQL integration tests | Independent review: **PASS**. Full suite: **220 passed, 0 failed, 0 skipped** (incl. **28** live PostgreSQL tests; **97%** total coverage, **100%** on `schemas/*`, `products.py`, `router.py`, `main.py`); Ruff (`check` + `format --check`), OpenAPI inspection, `openspec validate --all`, `git diff --check` passed |
 
 ---
 
@@ -39,7 +40,8 @@
 
 | Item | Status | Notes |
 |---|---|---|
-| M1-E API Routes, Schemas & Lifespan Wiring | ⏳ Not started | Next pending M1-Backend phase (`app/dependencies.py`, `app/main.py` lifespan, response schemas, `GET /api/v1/products/{barcode}`) |
+| M1-E Commit & Verification Wrap-Up | ✅ Verified (`PASS`) — awaiting commit | `M1-E` implementation, PostgreSQL integration tests, independent review, and docs sync complete locally; awaiting explicit commit approval |
+| M1-Frontend Manual Barcode & Product UI | ⏳ Not started | Next milestone after `M1-E` commit; depends on finalized `GET /api/v1/products/{barcode}` contract |
 
 ---
 
@@ -47,7 +49,7 @@
 
 | Item | Blocked task | Resolution needed |
 |---|---|---|
-| M1-E authorization | Phase M1-E (`GET /api/v1/products/{barcode}`, public Pydantic schemas, FastAPI app dependency/lifespan wiring) | Explicit developer authorization to plan/start `M1-E` |
+| M1-E commit & M1-Frontend authorization | Commit `M1-E` locally (`HEAD` at `d14b3f9`) and start `M1-Frontend` | Developer approval to commit `M1-E` and authorize `M1-Frontend` |
 | Scoring algorithm formula undefined | Milestone 3 | Developer designs and approves scoring formula before M3 begins |
 | Launch market undecided | Localisation decisions | Developer decides initial target market |
 
@@ -71,8 +73,8 @@
 | M1-Backend — `M1-A` Schema & Migrations | ✅ Complete (`8eb07b8`) | 100% |
 | M1-Backend — `M1-B` Barcode & OFF v3 Client | ✅ Complete (`a5c2a87`) | 100% |
 | M1-Backend — `M1-C` Product Normalization | ✅ Complete (`3ecaac9`, `056ed62`, `2a1a264`) | 100% |
-| M1-Backend — `M1-D` Lookup & Concurrency | ✅ Complete (`f586456`) | 100% |
-| M1-Backend — `M1-E` API & Integration | ⏳ Not started | 0% |
+| M1-Backend — `M1-D` Lookup & Concurrency | ✅ Complete (`f586456`, docs `d14b3f9`) | 100% |
+| M1-Backend — `M1-E` API & Integration | ✅ Complete (verified, pending commit) | 100% |
 | M1-Frontend — Manual Barcode & Product UI | ⏳ Not started (depends on M1-Backend) | 0% |
 | M2 — Camera Scanning | ⏳ Not started | 0% |
 | M3 — Scoring Engine v1 | ⏳ Not started | 0% |

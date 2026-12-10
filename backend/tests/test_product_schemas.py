@@ -1,0 +1,619 @@
+"""Offline unit tests for M1-E Stage 1 public Pydantic v2 API schemas."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from app.schemas import (
+    DEFAULT_LEGAL_DISCLAIMER,
+    DEFAULT_OFF_ATTRIBUTION,
+    AllergenConflictResponse,
+    AllergenItemResponse,
+    DataQualityResponse,
+    ErrorDetail,
+    ErrorResponse,
+    IngredientNodeResponse,
+    NutritionValueResponse,
+    ProductAllergensResponse,
+    ProductIdentityResponse,
+    ProductIngredientResponse,
+    ProductNutritionResponse,
+    ProductResponse,
+    ProvenanceResponse,
+)
+from app.services.normalization_types import (
+    AllergenConflict,
+    NormalizedAllergenItem,
+    NormalizedIngredientItem,
+    NormalizedIngredientNode,
+    NormalizedNutritionItem,
+)
+from app.services.product_lookup import ProductLookupResult
+
+
+def _build_lookup_result(**overrides: Any) -> ProductLookupResult:
+    now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+    defaults: dict[str, Any] = {
+        "gtin14": "03017620422003",
+        "barcode": "3017620422003",
+        "barcode_format": "EAN_13",
+        "product_type": "food",
+        "source_name": "open_food_facts",
+        "source_api_version": "v3",
+        "name": "Hazelnut Spread",
+        "brand": "Ferrero",
+        "generic_name": None,
+        "quantity_text": "400 g",
+        "serving_size_text": "15 g",
+        "serving_quantity": Decimal("15.000"),
+        "serving_quantity_unit": "g",
+        "image_url": "https://images.openfoodfacts.org/product.jpg",
+        "image_thumb_url": "https://images.openfoodfacts.org/thumb.jpg",
+        "primary_lang": "en",
+        "countries_tags": ("en:france",),
+        "languages_tags": ("en:english",),
+        "source_completeness_score": Decimal("0.8750"),
+        "source_completeness_origin": "open_food_facts_checklist",
+        "nutrition_facts": (
+            NormalizedNutritionItem(
+                nutrient_key="energy_kcal",
+                basis="100g",
+                value_numeric=Decimal("539.0000"),
+                unit="kcal",
+                data_state="known",
+                value_origin="inferred",
+                raw_value_text="539",
+                raw_unit="kcal",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="fiber",
+                basis="100g",
+                value_numeric=None,
+                unit=None,
+                data_state="unknown",
+                value_origin="none",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="salt",
+                basis="100g",
+                value_numeric=Decimal("0.0000"),
+                unit="g",
+                data_state="known",
+                value_origin="inferred",
+                raw_value_text="0",
+                raw_unit="g",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="sugars",
+                basis="100g",
+                value_numeric=Decimal("58.0000"),
+                unit="g",
+                data_state="conflicting",
+                value_origin="inferred",
+                raw_value_text="58",
+                raw_unit="g",
+                notes="sugars exceeds carbohydrates beyond 0.5 g tolerance",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="proteins",
+                basis="serving",
+                value_numeric=None,
+                unit=None,
+                data_state="unknown",
+                value_origin="none",
+            ),
+        ),
+        "ingredients": (
+            NormalizedIngredientItem(
+                language="en",
+                raw_text="Sugar, Hazelnuts (13%)",
+                parsed_items=(
+                    NormalizedIngredientNode(position=1, id="en:sugar", text="Sugar"),
+                    NormalizedIngredientNode(
+                        position=2,
+                        id="en:hazelnuts",
+                        text="Hazelnuts",
+                        percent=Decimal("13"),
+                        raw_percentages=(("percent", "13"),),
+                        vegan="yes",
+                        vegetarian="yes",
+                        from_palm_oil="no",
+                        sub_ingredients=(
+                            NormalizedIngredientNode(
+                                position=1,
+                                id="en:roasted-hazelnuts",
+                                text="Roasted Hazelnuts",
+                            ),
+                        ),
+                    ),
+                ),
+                parse_status="parsed",
+            ),
+        ),
+        "allergens": (
+            NormalizedAllergenItem(
+                allergen_tag="__all__",
+                allergen_name="Allergen information unknown",
+                status="unknown",
+                source="off_tag",
+                raw_tag=None,
+            ),
+        ),
+        "allergen_conflicts": (),
+        "data_quality_errors": (),
+        "data_quality_warnings": ("conflicting_macros",),
+        "field_states": (
+            ("allergens", "unknown"),
+            ("brand", "known"),
+            ("ingredients", "parsed"),
+            ("name", "known"),
+            ("nutrition", "conflicting"),
+        ),
+        "source_product_id": "3017620422003",
+        "source_schema_version": 1004,
+        "source_language": "en",
+        "source_last_modified_at": datetime(2026, 11, 1, 10, 30, 0, tzinfo=UTC),
+        "source_warnings_json": json.dumps(
+            [{"field": {"id": "energy-kcal_100g"}, "message": {"en": "raw off warning"}}]
+        ),
+        "retrieved_at": now,
+        "normalized_at": now,
+        "expires_at": now + timedelta(days=30),
+        "source_status": "active",
+        "last_refresh_status": "success",
+        "freshness_warning": False,
+        "cache_status": "cache_miss_fetched",
+        "stale_reason": None,
+    }
+    defaults.update(overrides)
+    return ProductLookupResult(**defaults)
+
+
+def test_explicit_zero_vs_unknown_null_and_decimal_string_precision() -> None:
+    """Explicit zero must remain '0.0000' while missing nutrients remain null."""
+    result = _build_lookup_result()
+    response = ProductResponse.from_lookup_result(result)
+    payload = json.loads(response.model_dump_json())
+
+    facts_by_key = {(f["basis"], f["nutrient_key"]): f for f in payload["nutrition"]["facts"]}
+
+    salt = facts_by_key[("100g", "salt")]
+    assert salt["value"] == "0.0000"
+    assert isinstance(salt["value"], str)
+    assert salt["reported_value"] is None
+    assert salt["data_state"] == "known"
+    assert salt["value_origin"] == "inferred"
+
+    energy = facts_by_key[("100g", "energy_kcal")]
+    assert energy["value"] == "539.0000"
+    assert isinstance(energy["value"], str)
+
+    fiber = facts_by_key[("100g", "fiber")]
+    assert fiber["value"] is None
+    assert fiber["reported_value"] is None
+    assert fiber["data_state"] == "unknown"
+    assert fiber["value_origin"] == "none"
+
+    assert payload["identity"]["serving_quantity"] == "15.000"
+    assert payload["data_quality"]["source_completeness_score"] == "0.8750"
+
+
+def test_negative_zero_canonicalizes_to_positive_zero_string() -> None:
+    """Direct construction with -0.0000 must serialize as '0.0000', never '-0.0000'."""
+    entry = NutritionValueResponse(
+        nutrient_key="sugars",
+        basis="100g",
+        value=Decimal("-0.0000"),
+        unit="g",
+        data_state="known",
+        value_origin="inferred",
+    )
+    assert entry.model_dump(mode="json")["value"] == "0.0000"
+
+    conflicting_zero = NutritionValueResponse(
+        nutrient_key="salt",
+        basis="100g",
+        value=None,
+        reported_value=Decimal("-0.0000"),
+        unit="g",
+        data_state="conflicting",
+        value_origin="inferred",
+    )
+    assert conflicting_zero.model_dump(mode="json")["reported_value"] == "0.0000"
+
+
+def test_conflicting_invalid_not_declared_and_not_applicable_states() -> None:
+    """Conflicting sets value=null + reported_value; non-known states never leak into value."""
+    result = _build_lookup_result(
+        nutrition_facts=(
+            NormalizedNutritionItem(
+                nutrient_key="sugars",
+                basis="100g",
+                value_numeric=Decimal("58.0000"),
+                unit="g",
+                data_state="conflicting",
+                value_origin="inferred",
+                raw_value_text="58",
+                raw_unit="g",
+                notes="sugars > carbohydrates",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="fat",
+                basis="100g",
+                value_numeric=None,
+                unit=None,
+                data_state="invalid",
+                value_origin="inferred",
+                raw_value_text="-2.5",
+                raw_unit="g",
+                notes="negative_value",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="sodium",
+                basis="100g",
+                value_numeric=None,
+                unit=None,
+                data_state="not_declared",
+                value_origin="none",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="alcohol",
+                basis="100g",
+                value_numeric=None,
+                unit=None,
+                data_state="not_applicable",
+                value_origin="none",
+            ),
+        )
+    )
+    response = ProductResponse.from_lookup_result(result)
+    by_key = {f.nutrient_key: f for f in response.nutrition.facts}
+
+    assert by_key["sugars"].value is None
+    assert by_key["sugars"].reported_value == Decimal("58.0000")
+    assert by_key["sugars"].issue == "sugars > carbohydrates"
+
+    assert by_key["fat"].value is None
+    assert by_key["fat"].reported_value is None
+    assert by_key["fat"].raw_value_text == "-2.5"
+    assert by_key["fat"].issue == "negative_value"
+
+    assert by_key["sodium"].value is None
+    assert by_key["sodium"].reported_value is None
+    assert by_key["sodium"].value_origin == "none"
+
+    assert by_key["alcohol"].value is None
+    assert by_key["alcohol"].reported_value is None
+    assert by_key["alcohol"].value_origin == "none"
+
+
+def test_nutrition_state_invariant_rejections() -> None:
+    """NutritionValueResponse rejects conflicting value!=null or invalid unknown values."""
+    bad_cases: list[dict[str, Any]] = [
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": None,
+            "data_state": "known",
+            "value_origin": "inferred",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": Decimal("1"),
+            "reported_value": Decimal("1"),
+            "data_state": "known",
+            "value_origin": "inferred",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": Decimal("1"),
+            "data_state": "known",
+            "value_origin": "none",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": Decimal("10"),
+            "reported_value": Decimal("10"),
+            "data_state": "conflicting",
+            "value_origin": "inferred",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": None,
+            "reported_value": None,
+            "data_state": "conflicting",
+            "value_origin": "inferred",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": None,
+            "reported_value": Decimal("10"),
+            "data_state": "conflicting",
+            "value_origin": "derived",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": Decimal("1"),
+            "data_state": "invalid",
+            "value_origin": "inferred",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": None,
+            "data_state": "invalid",
+            "value_origin": "none",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": Decimal("0"),
+            "data_state": "unknown",
+            "value_origin": "none",
+        },
+        {
+            "nutrient_key": "x",
+            "basis": "100g",
+            "value": None,
+            "data_state": "unknown",
+            "value_origin": "inferred",
+        },
+    ]
+    for kwargs in bad_cases:
+        with pytest.raises(ValidationError):
+            NutritionValueResponse(**kwargs)
+
+    with pytest.raises(TypeError):
+        IngredientNodeResponse.from_domain({"position": 1})
+
+
+def test_multiple_bases_and_qualified_missing_field_identifiers() -> None:
+    """Missing nutrient fields must preserve basis qualification across 100g/100ml/serving."""
+    result = _build_lookup_result(
+        nutrition_facts=(
+            NormalizedNutritionItem(
+                nutrient_key="fiber",
+                basis="100g",
+                value_numeric=None,
+                unit=None,
+                data_state="unknown",
+                value_origin="none",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="calcium",
+                basis="100ml",
+                value_numeric=None,
+                unit=None,
+                data_state="unknown",
+                value_origin="none",
+            ),
+            NormalizedNutritionItem(
+                nutrient_key="protein",
+                basis="serving",
+                value_numeric=None,
+                unit=None,
+                data_state="unknown",
+                value_origin="none",
+            ),
+        )
+    )
+    response = ProductResponse.from_lookup_result(result)
+    assert response.nutrition.missing_fields == [
+        "100g:fiber",
+        "100ml:calcium",
+        "serving:protein",
+    ]
+
+    with pytest.raises(ValidationError):
+        ProductNutritionResponse(facts=[], missing_fields=["fiber"])
+
+
+def test_nested_ingredient_hierarchy_and_raw_only_null_parsed_items() -> None:
+    """Nested ingredient hierarchy, decimal precision, and unparsed null items are preserved."""
+    parsed_result = _build_lookup_result()
+    parsed_response = ProductResponse.from_lookup_result(parsed_result)
+    hazelnut = parsed_response.ingredients[0].parsed_items[1]  # type: ignore[index]
+    assert hazelnut.percent == Decimal("13")
+    assert hazelnut.raw_percentages == {"percent": "13"}
+    assert len(hazelnut.sub_ingredients) == 1
+    assert hazelnut.sub_ingredients[0].text == "Roasted Hazelnuts"
+
+    raw_only_result = _build_lookup_result(
+        ingredients=(
+            NormalizedIngredientItem(
+                language="fr",
+                raw_text="Sucre, noisettes",
+                parsed_items=None,
+                parse_status="raw_only",
+            ),
+        )
+    )
+    raw_only_response = ProductResponse.from_lookup_result(raw_only_result)
+    assert raw_only_response.ingredients[0].raw_text == "Sucre, noisettes"
+    assert raw_only_response.ingredients[0].parsed_items is None
+    assert raw_only_response.ingredients[0].parse_status == "raw_only"
+
+
+def test_allergen_unknown_fallback_conflicts_and_free_from_guard() -> None:
+    """__all__ unknown fallback, conflict disclosures, and free_from/declared invariant work."""
+    fallback_response = ProductResponse.from_lookup_result(_build_lookup_result())
+    assert len(fallback_response.allergens.items) == 1
+    assert fallback_response.allergens.items[0].allergen_tag == "__all__"
+    assert fallback_response.allergens.items[0].status == "unknown"
+    assert fallback_response.allergens.conflicts == []
+
+    conflict_result = _build_lookup_result(
+        allergens=(
+            NormalizedAllergenItem(
+                allergen_tag="en:milk",
+                allergen_name="Milk",
+                status="contains",
+                source="inferred",
+                raw_tag="milk",
+            ),
+            NormalizedAllergenItem(
+                allergen_tag="en:milk",
+                allergen_name="Milk",
+                status="may_contain",
+                source="off_tag",
+                raw_tag="en:milk",
+            ),
+            NormalizedAllergenItem(
+                allergen_tag="en:gluten",
+                allergen_name="Gluten",
+                status="free_from",
+                source="declared",
+                raw_tag="declared:gluten-free",
+            ),
+        ),
+        allergen_conflicts=(
+            AllergenConflict(
+                allergen_tag="en:milk",
+                allergen_name="Milk",
+                statuses=("contains", "may_contain"),
+                sources=("inferred", "off_tag"),
+            ),
+        ),
+    )
+    conflict_response = ProductResponse.from_lookup_result(conflict_result)
+    assert len(conflict_response.allergens.conflicts) == 1
+    assert conflict_response.allergens.conflicts[0].statuses == ["contains", "may_contain"]
+    assert conflict_response.allergens.items[2].status == "free_from"
+    assert conflict_response.allergens.items[2].source == "declared"
+
+    with pytest.raises(ValidationError):
+        AllergenItemResponse(
+            allergen_tag="en:milk",
+            allergen_name="Milk",
+            status="free_from",
+            source="off_tag",
+        )
+
+
+def test_data_quality_provenance_and_absence_of_raw_or_internal_fields() -> None:
+    """Public JSON omits raw OFF payloads, raw source warnings, UUIDs, and refresh claims."""
+    result = _build_lookup_result(
+        freshness_warning=True,
+        cache_status="stale_fallback",
+        stale_reason="upstream_timeout",
+        source_completeness_score=Decimal("0.6250"),
+    )
+    response = ProductResponse.from_lookup_result(result)
+    dumped = response.model_dump(mode="json")
+
+    assert dumped["data_quality"]["source_completeness_score"] == "0.6250"
+    assert dumped["data_quality"]["source_completeness_origin"] == "open_food_facts_checklist"
+    assert set(dumped["data_quality"].keys()) == {
+        "source_completeness_score",
+        "source_completeness_origin",
+        "field_states",
+        "warnings",
+        "errors",
+    }
+    score_desc = DataQualityResponse.model_fields["source_completeness_score"].description or ""
+    assert "not owl's nest trust or nutrition score" in score_desc.lower()
+    assert dumped["provenance"]["freshness_warning"] is True
+    assert dumped["provenance"]["stale_reason"] == "upstream_timeout"
+    assert dumped["provenance"]["cache_status"] == "stale_fallback"
+    assert dumped["provenance"]["attribution"] == DEFAULT_OFF_ATTRIBUTION
+    assert dumped["provenance"]["disclaimer"] == DEFAULT_LEGAL_DISCLAIMER
+
+    def _collect_json_keys(obj: Any) -> set[str]:
+        keys: set[str] = set()
+        if isinstance(obj, dict):
+            for key, val in obj.items():
+                keys.add(key)
+                keys.update(_collect_json_keys(val))
+        elif isinstance(obj, list):
+            for item in obj:
+                keys.update(_collect_json_keys(item))
+        return keys
+
+    all_keys = _collect_json_keys(dumped)
+    for forbidden_key in (
+        "raw_payload",
+        "raw_payload_json",
+        "source_warnings",
+        "source_warnings_json",
+        "refresh_claim_id",
+        "product_id",
+    ):
+        assert forbidden_key not in all_keys
+    assert "raw off warning" not in response.model_dump_json()
+    assert "id" not in dumped
+    assert "id" not in dumped["provenance"]
+
+
+def test_unexpected_fields_rejected_across_public_schemas() -> None:
+    """Every public schema enforces ConfigDict(extra='forbid')."""
+    with pytest.raises(ValidationError):
+        ErrorDetail(code="INVALID_BARCODE", message="Bad", unexpected="x")
+
+    with pytest.raises(ValidationError):
+        ErrorResponse(error=ErrorDetail(code="INVALID_BARCODE", message="Bad"), trace="leak")
+
+    with pytest.raises(ValidationError):
+        ProductIdentityResponse(name="Food", raw_payload={"secret": 1})
+
+    with pytest.raises(ValidationError):
+        DataQualityResponse(field_states={"name": "known"}, internal_confidence=0.99)
+
+    with pytest.raises(ValidationError):
+        ProvenanceResponse(
+            source_name="open_food_facts",
+            source_api_version="v3",
+            source_product_id="3017620422003",
+            retrieved_at=datetime.now(UTC),
+            normalized_at=datetime.now(UTC),
+            expires_at=datetime.now(UTC),
+            source_status="active",
+            last_refresh_status="success",
+            cache_status="fresh_hit",
+            freshness_warning=False,
+            refresh_claim_id="1234",
+        )
+
+    with pytest.raises(ValidationError):
+        IngredientNodeResponse(position=1, id="en:sugar", text="Sugar", db_uuid="123")
+
+    with pytest.raises(ValidationError):
+        ProductIngredientResponse(language="en", parse_status="unknown", internal_id="abc")
+
+    with pytest.raises(ValidationError):
+        AllergenConflictResponse(
+            allergen_tag="en:milk",
+            allergen_name="Milk",
+            statuses=["contains", "may_contain"],
+            hidden=True,
+        )
+
+    with pytest.raises(ValidationError):
+        ProductAllergensResponse(items=[], conflicts=[], raw_tags=[])
+
+    # Confirm valid ErrorResponse round-trips cleanly when extra fields are absent
+    err = ErrorResponse(
+        error=ErrorDetail(
+            code="INVALID_BARCODE",
+            message="Invalid GS1 check digit.",
+            details={"submitted_barcode": "3017620422004"},
+        )
+    )
+    assert err.model_dump(mode="json") == {
+        "error": {
+            "code": "INVALID_BARCODE",
+            "message": "Invalid GS1 check digit.",
+            "details": {"submitted_barcode": "3017620422004"},
+        }
+    }

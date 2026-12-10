@@ -30,5 +30,5 @@ Alignment note: Organized by `docs/ROADMAP.md` phases `M1-A` through `M1-E` and 
 
 ## 5. M1-E: Backend API Endpoints & Integration Verification
 
-- [ ] 5.1 Expose `/api/v1` product lookup/search endpoints with Pydantic schemas surfacing provenance, `data_state`, `conflicting` value disclosure, and staleness metadata without breaking `GET /health`.
-- [ ] 5.2 Run end-to-end backend test suite (`pytest`) and live PostgreSQL migration/integration verification checks across all `IMPORTANT` safeguards before syncing specs or archiving this change.
+- [x] 5.1 Expose `GET /api/v1/products/{barcode}` barcode lookup endpoint (no search endpoint in M1) wired through app-scoped FastAPI lifespan (`OFFClient`, `SlidingWindowRateLimiter`, `KeyedLockRegistry`, `ProductLookupService` with fault-tolerant shutdown disposal) and strict Pydantic v2 schemas surfacing provenance, `data_state`, `conflicting` value disclosure, basis-qualified `missing_fields`, `Decimal` JSON strings, sanitized `ErrorResponse` mapping (`422`/`404`/`502`/`503`/`500`), and staleness metadata without breaking `GET /health` or exposing raw OFF payloads/internal IDs.
+- [x] 5.2 Run end-to-end backend test suite (`pytest`) and live PostgreSQL migration/integration verification checks across all `IMPORTANT` safeguards (`220/220` passing incl. `28` live PostgreSQL tests), record final decisions in `docs/DECISIONS.md`, and synchronize tracking documentation before archival.

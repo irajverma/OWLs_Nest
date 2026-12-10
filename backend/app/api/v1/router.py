@@ -1,10 +1,8 @@
-"""
-API v1 router — mounts all versioned route modules.
-Milestone 0: no product routes yet.
-"""
+"""API v1 router — mounts all versioned route modules."""
 
 from fastapi import APIRouter
 
-router = APIRouter()
+from app.api.v1 import products
 
-# M1+: from app.api.v1 import products; router.include_router(products.router, ...)
+router = APIRouter()
+router.include_router(products.router, prefix="/products", tags=["products"])
