@@ -18,12 +18,12 @@ This is a **long-term product**. Development happens across multiple AI sessions
 
 | Item | Value |
 |---|---|
-| **Current phase** | M1-Backend Complete (`M1-A`–`M1-E` Implemented & Verified — `M1-E` Pending Commit) |
+| **Current phase** | M1-Backend Complete (`cfa70e6`); M1-Frontend Stages 1–4 Implemented & Verified (Pending Local Commit) |
 | **Last updated** | 2026-12-11 |
-| **Architecture status** | M0 & M1-Backend approved (`D-M1-01`–`D-M1-07`) |
-| **Implementation status** | M0 (`0196d36`), `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), and `M1-D` (`f586456`, docs `d14b3f9`) committed locally. `M1-E` (`schemas/`, `api/v1/products.py`, `router.py`, `dependencies.py`, `main.py` lifespan, and schema/API/PostgreSQL integration tests) is implemented, independently reviewed (`PASS`), and verified (**220/220** backend pytest incl. **28** live PostgreSQL 16 tests, **97%** coverage, Ruff, OpenAPI, OpenSpec, `git diff --check`), awaiting local commit. **`M1-Frontend` has NOT started.** |
-| **Active milestone** | M1-Backend complete (`M1-E` verified pending commit; `M1-Frontend` next pending milestone) |
-| **Next approved task** | Await explicit `M1-E` commit approval and authorization to start `M1-Frontend` |
+| **Architecture status** | M0, M1-Backend (`D-M1-01`–`D-M1-07`), and M1-Frontend Stages 1–4 approved |
+| **Implementation status** | M0 (`0196d36`), `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), `M1-D` (`f586456`, docs `d14b3f9`), and `M1-E` (`cfa70e6`) are committed locally on `main` (`13` commits ahead of `origin/main`, unpushed). `M1-Frontend` Stages 1–4 (`types.ts`, `barcode.ts`, `formatters.ts`, `urls.ts`, `product-view.ts`, updated `api.ts`, light-theme app shell `/`, `/product/[barcode]` SSR + `<Suspense>`, `not-found.tsx`, `product/[barcode]/error.tsx`, and unit/route tests) are implemented and verified locally (`32/32` frontend unit tests, ESLint `0` warnings, `tsc --noEmit`, `next build`, bundle scan clean, `NotFound`/`ProductRouteError` render test, and isolated live FastAPI + PostgreSQL 16 E2E HTTP checks with mocked OFF transport). Interactive Chrome browser automation was blocked (`DevToolsActivePort` missing) and awaits optional manual browser spot-check + M1-Frontend commit. |
+| **Active milestone** | M1-Frontend Stages 1–4 Verified (Pending Local Commit; Milestone 2 next after M1-Frontend commit) |
+| **Next approved task** | Review M1-Frontend Stage 4 completion report and await explicit commit approval before Milestone 2 |
 
 ---
 
@@ -34,8 +34,8 @@ This is a **long-term product**. Development happens across multiple AI sessions
 | Local path | `A:\Money\OWL's Nest\OWLs_Nest` |
 | Remote | `https://github.com/irajverma/OWLs_Nest.git` |
 | Branch | `main` |
-| Commits at last session | `d14b3f9` (`docs: record milestone 1D completion and verification` — local only, not pushed); prior local commits: `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
-| Application code | Full M1-Backend (`M1-A`–`M1-E`) implemented in `backend/` (`M1-E` pending commit; `M1-Frontend` UI not started) |
+| Commits at last session | `cfa70e6` (`feat(backend): complete M1-E product lookup API` — local only, not pushed, ahead `13` of `origin/main`); prior local commits: `d14b3f9`, `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
+| Application code | Full M1-Backend (`M1-A`–`M1-E`) committed in `backend/`; M1-Frontend Stages 1–4 implemented in `frontend/` (pending local commit) |
 
 **Always verify the actual Git state at session start:**
 ```bash
@@ -96,7 +96,7 @@ These rules are **non-negotiable**. They must be enforced in code, documentation
 | Python linting | Ruff | Approved & passing (M0) |
 | TS linting | ESLint | Approved & passing (M0) |
 | Backend testing | pytest + httpx | Approved & passing (`12/12`, M0) |
-| Frontend testing | `node:test` (via `frontend/scripts/run-tests.mjs` + `tsc`) | Implemented & passing (`7/7`, M0) |
+| Frontend testing | `node:test` (via `frontend/scripts/run-tests.mjs` + `tsc`) | Implemented & passing (`32/32`, M1-Frontend) |
 
 Full evaluation and reasoning: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -126,8 +126,8 @@ Detailed sub-structures: see `docs/ARCHITECTURE.md` sections 5 and 6.
 | Milestone | Scope | Est. duration | Status |
 |---|---|---|---|
 | M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | ✅ Complete (`0196d36`) |
-| M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | ✅ Complete (`M1-A`–`M1-E` verified; `M1-E` pending commit) |
-| M1-Frontend | Manual barcode & SSR product UI | Week 5 | ⏳ Not started (depends on M1-Backend) |
+| M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | ✅ Complete (`cfa70e6`) |
+| M1-Frontend | Manual barcode & SSR product UI | Week 5 | 🟡 Implemented & verified (pending local commit; manual browser check optional) |
 | M2 — Camera Scanning | Live barcode detection | Week 6–7 | ⏳ Not started |
 | M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | ⏳ Not started |
 | M4 — Public MVP | Polish, security, SEO, deploy | Week 11–14 | ⏳ Not started |

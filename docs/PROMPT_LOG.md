@@ -167,3 +167,34 @@ Conversation: 2026-12-03 – 2026-12-05
 - Split Milestone 1 in `docs/ROADMAP.md` into `M1-Backend` (approved for docs, implementation not started) followed by `M1-Frontend`.
 - Captured the 5 `IMPORTANT` safeguards in `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md`.
 - Stopped before Phase M1-A implementation pending explicit authorization.
+
+---
+
+## 2026-12-06 – 2026-12-11 — PL-005 — Milestone 1-Backend (`M1-A`–`M1-E`) Execution & Verification
+
+### Prompt summary
+
+Sequential planning, implementation, independent read-only code review, corrective refinement, PostgreSQL 16 verification, and local commits across all five backend M1 phases (`M1-A` through `M1-E`).
+
+### Resulting decisions or actions
+
+- Approved and recorded `D-M1-06` (normalization tolerances, three-axis nutrition provenance, conflict disclosure, and allergen mapping rules) and `D-M1-07` (`GET /api/v1/products/{barcode}` Pydantic v2 contract, error envelope, and FastAPI lifespan wiring) in `docs/DECISIONS.md`.
+- Committed `M1-A` (`8eb07b8`), `M1-B` (`153efe5`, `a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), `M1-D` (`f586456`, `d14b3f9`), and `M1-E` (`cfa70e6`) locally on `main` (`220/220` pytest tests passing, `97%` coverage, Ruff and OpenSpec passing).
+
+---
+
+## 2026-12-11 — PL-006 — Milestone 1-Frontend (Stages 1–4) Implementation & Hardening
+
+### Prompt summary
+
+Four-stage planning, implementation, and independent code review of M1-Frontend:
+1. **Stage 1:** Strict TypeScript API contracts (`lib/types.ts`), GS1 Mod-10 validator (`lib/barcode.ts`), pure formatters (`lib/formatters.ts`), and `fetchProductByBarcode` (`lib/api.ts`) with server-only `INTERNAL_API_URL` isolation.
+2. **Stage 2:** Light-theme Next.js 16 shell (`Header`, `Footer`), home barcode lookup page (`/`), `BarcodeEntryForm`, and `HealthStatusIndicator`.
+3. **Stage 3:** Server-rendered `/product/[barcode]` route inside `<Suspense>` (`Partial Prerender`) displaying product identity, standard `<img>` (`no-referrer`), 3-basis nutrition tables, nested/raw ingredients, conservative allergen disclosures, OFF completeness/provenance, and sanitized HTTP error states.
+4. **Stage 4:** Client-safe URL extraction (`lib/urls.ts`), `app/not-found.tsx`, `app/product/[barcode]/error.tsx` boundary, Stage 3 minor cleanups, isolated full-stack E2E verification, and documentation wrap-up.
+
+### Resulting decisions or actions
+
+- Replaced the planned client `useProduct` hook in `docs/ROADMAP.md` with Next.js 16 Server Component + `<Suspense>` rendering (`loadProductForRoute` → `fetchProductByBarcode`), without adding npm dependencies or nutrition scoring.
+- Verified `32/32` frontend unit tests, ESLint (`0` warnings), `tsc --noEmit`, `next build`, bundle isolation scan, error-boundary render tests, and isolated FastAPI + PostgreSQL 16 E2E checks (with mocked OFF transport); documented Chrome DevTools automation block for optional manual browser spot-check.
+- Stopped before staging, committing, or starting Milestone 2 pending explicit developer review.

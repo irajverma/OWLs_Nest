@@ -1,7 +1,28 @@
 /**
  * OWL's Nest API client.
- * Milestone 0: health check call only.
+ * Preserves M0 health check compatibility and adds typed M1-E product lookup.
  */
+
+import type {
+  AllergenItemResponse,
+  AllergenSource,
+  AllergenStatus,
+  BarcodeFormat,
+  ErrorResponse,
+  IngredientNodeResponse,
+  IngredientParseStatus,
+  LookupCacheStatus,
+  NutritionBasis,
+  NutritionDataState,
+  NutritionValueOrigin,
+  NutritionValueResponse,
+  ProductIngredientResponse,
+  ProductLookupErrorKind,
+  ProductLookupResult,
+  ProductResponse,
+  SourceRecordStatus,
+  SourceRefreshStatus,
+} from "./types";
 
 export const EXPECTED_SERVICE_NAME = "owls-nest-backend";
 
@@ -18,11 +39,183 @@ export interface HealthConnectionState {
   label: string;
 }
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const DEFAULT_API_BASE_URL = "http://localhost:8000";
+
+const BARCODE_FORMATS = new Set<BarcodeFormat>([
+  "EAN_8",
+  "UPC_A",
+  "EAN_13",
+  "GTIN_14",
+]);
+const NUTRITION_BASES = new Set<NutritionBasis>(["100g", "100ml", "serving"]);
+const NUTRITION_DATA_STATES = new Set<NutritionDataState>([
+  "known",
+  "unknown",
+  "not_declared",
+  "not_applicable",
+  "invalid",
+  "conflicting",
+]);
+const NUTRITION_ORIGINS = new Set<NutritionValueOrigin>([
+  "declared",
+  "inferred",
+  "derived",
+  "none",
+]);
+const INGREDIENT_PARSE_STATUSES = new Set<IngredientParseStatus>([
+  "parsed",
+  "raw_only",
+  "unknown",
+  "not_declared",
+  "unparseable",
+]);
+const ALLERGEN_STATUSES = new Set<AllergenStatus>([
+  "contains",
+  "may_contain",
+  "free_from",
+  "unknown",
+]);
+const ALLERGEN_SOURCES = new Set<AllergenSource>([
+  "declared",
+  "inferred",
+  "off_tag",
+]);
+const SOURCE_STATUSES = new Set<SourceRecordStatus>([
+  "active",
+  "invalidated_not_found",
+  "invalidated_non_food",
+]);
+const REFRESH_STATUSES = new Set<SourceRefreshStatus>([
+  "in_progress",
+  "success",
+  "failed_timeout",
+  "failed_rate_limit",
+  "failed_upstream",
+  "failed_malformed",
+  "not_found",
+  "non_food",
+]);
+const CACHE_STATUSES = new Set<LookupCacheStatus>([
+  "fresh_hit",
+  "cache_miss_fetched",
+  "refreshed",
+  "stale_fallback",
+]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function asString(value: unknown, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`Expected string for '${fieldName}'`);
+  }
+  return value;
+}
+
+function asNullableString(value: unknown, fieldName: string): string | null {
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    throw new Error(`Expected string or null for '${fieldName}'`);
+  }
+  return value;
+}
+
+function asNullableDecimalString(
+  value: unknown,
+  fieldName: string
+): string | null {
+  if (value === null) {
+    return null;
+  }
+  if (
+    typeof value !== "string" ||
+    value.trim() === "" ||
+    !/^-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(value.trim())
+  ) {
+    throw new Error(
+      `Expected non-empty Decimal string or null for '${fieldName}'`
+    );
+  }
+  return value;
+}
+
+function asNullableNonNegativeDecimalString(
+  value: unknown,
+  fieldName: string
+): string | null {
+  const dec = asNullableDecimalString(value, fieldName);
+  if (dec === null) {
+    return null;
+  }
+  const trimmed = dec.trim();
+  if (trimmed.startsWith("-")) {
+    throw new Error(`Expected non-negative Decimal string or null for '${fieldName}'`);
+  }
+  return dec;
+}
+
+function asNullableUnitIntervalDecimalString(
+  value: unknown,
+  fieldName: string
+): string | null {
+  const dec = asNullableNonNegativeDecimalString(value, fieldName);
+  if (dec === null) {
+    return null;
+  }
+  const numeric = Number(dec.trim());
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1) {
+    throw new Error(
+      `Expected Decimal string in [0, 1] or null for '${fieldName}'`
+    );
+  }
+  return dec;
+}
+
+function asStringArray(value: unknown, fieldName: string): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    throw new Error(`Expected string[] for '${fieldName}'`);
+  }
+  return value;
+}
+
+function asStringRecord(
+  value: unknown,
+  fieldName: string
+): Record<string, string> {
+  if (!isPlainObject(value)) {
+    throw new Error(`Expected string map for '${fieldName}'`);
+  }
+  for (const entryVal of Object.values(value)) {
+    if (typeof entryVal !== "string") {
+      throw new Error(`Expected string values in '${fieldName}'`);
+    }
+  }
+  return value as Record<string, string>;
+}
+
+/**
+ * Resolves the API base URL without ever exposing `INTERNAL_API_URL` to browser JS.
+ * On the server (`typeof window === "undefined"`), checks `INTERNAL_API_URL` first,
+ * then `NEXT_PUBLIC_API_URL`, then `"http://localhost:8000"`.
+ */
+export function resolveApiBaseUrl(explicitBaseUrl?: string): string {
+  if (typeof explicitBaseUrl === "string" && explicitBaseUrl.trim() !== "") {
+    return explicitBaseUrl.trim().replace(/\/+$/, "");
+  }
+  if (typeof window === "undefined") {
+    const internalUrl = process.env.INTERNAL_API_URL?.trim();
+    if (internalUrl) {
+      return internalUrl.replace(/\/+$/, "");
+    }
+  }
+  const publicUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (publicUrl) {
+    return publicUrl.replace(/\/+$/, "");
+  }
+  return DEFAULT_API_BASE_URL;
 }
 
 /**
@@ -107,7 +300,8 @@ export function getHealthConnectionState(
 export async function checkBackendHealth(
   fetchImpl: typeof fetch = fetch
 ): Promise<HealthResponse> {
-  const res = await fetchImpl(`${API_BASE_URL}/health`, {
+  const apiBaseUrl = resolveApiBaseUrl();
+  const res = await fetchImpl(`${apiBaseUrl}/health`, {
     method: "GET",
     headers: {
       Accept: "application/json",
@@ -127,4 +321,677 @@ export async function checkBackendHealth(
   }
 
   return parseHealthResponse(data);
+}
+
+function parseNutritionValue(raw: unknown, idx: number): NutritionValueResponse {
+  if (!isPlainObject(raw)) {
+    throw new Error(`Expected object for nutrition.facts[${idx}]`);
+  }
+  const nutrientKey = asString(
+    raw.nutrient_key,
+    `nutrition.facts[${idx}].nutrient_key`
+  );
+  const basis = asString(raw.basis, `nutrition.facts[${idx}].basis`);
+  if (!NUTRITION_BASES.has(basis as NutritionBasis)) {
+    throw new Error(`Invalid nutrition basis '${basis}'`);
+  }
+  const dataState = asString(
+    raw.data_state,
+    `nutrition.facts[${idx}].data_state`
+  );
+  if (!NUTRITION_DATA_STATES.has(dataState as NutritionDataState)) {
+    throw new Error(`Invalid nutrition data_state '${dataState}'`);
+  }
+  const valueOrigin = asString(
+    raw.value_origin,
+    `nutrition.facts[${idx}].value_origin`
+  );
+  if (!NUTRITION_ORIGINS.has(valueOrigin as NutritionValueOrigin)) {
+    throw new Error(`Invalid nutrition value_origin '${valueOrigin}'`);
+  }
+
+  const value = asNullableNonNegativeDecimalString(
+    raw.value,
+    `nutrition.facts[${idx}].value`
+  );
+  const reportedValue = asNullableNonNegativeDecimalString(
+    raw.reported_value,
+    `nutrition.facts[${idx}].reported_value`
+  );
+
+  if (dataState === "known") {
+    if (value === null || reportedValue !== null) {
+      throw new Error(
+        `Invalid known nutrition entry '${nutrientKey}': value must be non-null and reported_value null`
+      );
+    }
+    if (
+      valueOrigin !== "declared" &&
+      valueOrigin !== "inferred" &&
+      valueOrigin !== "derived"
+    ) {
+      throw new Error(
+        `Invalid known nutrition entry '${nutrientKey}': invalid value_origin '${valueOrigin}'`
+      );
+    }
+  } else if (dataState === "conflicting") {
+    if (value !== null || reportedValue === null) {
+      throw new Error(
+        `Invalid conflicting nutrition entry '${nutrientKey}': value must be null and reported_value non-null`
+      );
+    }
+    if (valueOrigin !== "declared" && valueOrigin !== "inferred") {
+      throw new Error(
+        `Invalid conflicting nutrition entry '${nutrientKey}': value_origin must be 'declared' or 'inferred'`
+      );
+    }
+  } else if (dataState === "invalid") {
+    if (value !== null || reportedValue !== null) {
+      throw new Error(
+        `Invalid 'invalid' nutrition entry '${nutrientKey}': numeric values must be null`
+      );
+    }
+    if (valueOrigin !== "declared" && valueOrigin !== "inferred") {
+      throw new Error(
+        `Invalid 'invalid' nutrition entry '${nutrientKey}': value_origin must be 'declared' or 'inferred'`
+      );
+    }
+  } else {
+    if (value !== null || reportedValue !== null) {
+      throw new Error(
+        `Invalid '${dataState}' nutrition entry '${nutrientKey}': numeric values must be null`
+      );
+    }
+    if (valueOrigin !== "none") {
+      throw new Error(
+        `Invalid '${dataState}' nutrition entry '${nutrientKey}': value_origin must be 'none'`
+      );
+    }
+  }
+
+  return {
+    nutrient_key: nutrientKey,
+    basis: basis as NutritionBasis,
+    value,
+    reported_value: reportedValue,
+    unit: asNullableString(raw.unit, `nutrition.facts[${idx}].unit`),
+    data_state: dataState as NutritionDataState,
+    value_origin: valueOrigin as NutritionValueOrigin,
+    source_name: asString(
+      raw.source_name,
+      `nutrition.facts[${idx}].source_name`
+    ),
+    raw_value_text: asNullableString(
+      raw.raw_value_text,
+      `nutrition.facts[${idx}].raw_value_text`
+    ),
+    raw_unit: asNullableString(
+      raw.raw_unit,
+      `nutrition.facts[${idx}].raw_unit`
+    ),
+    issue: asNullableString(raw.issue, `nutrition.facts[${idx}].issue`),
+  };
+}
+
+function parseIngredientNode(
+  raw: unknown,
+  path: string
+): IngredientNodeResponse {
+  if (!isPlainObject(raw)) {
+    throw new Error(`Expected object for ${path}`);
+  }
+  if (
+    typeof raw.position !== "number" ||
+    !Number.isInteger(raw.position) ||
+    raw.position < 1
+  ) {
+    throw new Error(`Expected positive integer for ${path}.position`);
+  }
+  if (!Array.isArray(raw.sub_ingredients)) {
+    throw new Error(`Expected array for ${path}.sub_ingredients`);
+  }
+  return {
+    position: raw.position,
+    id: asNullableString(raw.id, `${path}.id`),
+    text: asNullableString(raw.text, `${path}.text`),
+    percent: asNullableDecimalString(raw.percent, `${path}.percent`),
+    percent_estimate: asNullableDecimalString(
+      raw.percent_estimate,
+      `${path}.percent_estimate`
+    ),
+    percent_min: asNullableDecimalString(
+      raw.percent_min,
+      `${path}.percent_min`
+    ),
+    percent_max: asNullableDecimalString(
+      raw.percent_max,
+      `${path}.percent_max`
+    ),
+    raw_percentages: asStringRecord(
+      raw.raw_percentages,
+      `${path}.raw_percentages`
+    ),
+    vegan: asNullableString(raw.vegan, `${path}.vegan`),
+    vegetarian: asNullableString(raw.vegetarian, `${path}.vegetarian`),
+    from_palm_oil: asNullableString(raw.from_palm_oil, `${path}.from_palm_oil`),
+    sub_ingredients: raw.sub_ingredients.map((child, idx) =>
+      parseIngredientNode(child, `${path}.sub_ingredients[${idx}]`)
+    ),
+  };
+}
+
+function parseIngredientStatement(
+  raw: unknown,
+  idx: number
+): ProductIngredientResponse {
+  if (!isPlainObject(raw)) {
+    throw new Error(`Expected object for ingredients[${idx}]`);
+  }
+  const parseStatus = asString(
+    raw.parse_status,
+    `ingredients[${idx}].parse_status`
+  );
+  if (!INGREDIENT_PARSE_STATUSES.has(parseStatus as IngredientParseStatus)) {
+    throw new Error(`Invalid ingredient parse_status '${parseStatus}'`);
+  }
+  let parsedItems: IngredientNodeResponse[] | null = null;
+  if (raw.parsed_items !== null) {
+    if (!Array.isArray(raw.parsed_items)) {
+      throw new Error(
+        `Expected array or null for ingredients[${idx}].parsed_items`
+      );
+    }
+    parsedItems = raw.parsed_items.map((node, nodeIdx) =>
+      parseIngredientNode(
+        node,
+        `ingredients[${idx}].parsed_items[${nodeIdx}]`
+      )
+    );
+  }
+  return {
+    language: asString(raw.language, `ingredients[${idx}].language`),
+    raw_text: asNullableString(raw.raw_text, `ingredients[${idx}].raw_text`),
+    parse_status: parseStatus as IngredientParseStatus,
+    source_name: asString(raw.source_name, `ingredients[${idx}].source_name`),
+    parsed_items: parsedItems,
+  };
+}
+
+function parseAllergenItem(raw: unknown, idx: number): AllergenItemResponse {
+  if (!isPlainObject(raw)) {
+    throw new Error(`Expected object for allergens.items[${idx}]`);
+  }
+  const status = asString(raw.status, `allergens.items[${idx}].status`);
+  if (!ALLERGEN_STATUSES.has(status as AllergenStatus)) {
+    throw new Error(`Invalid allergen status '${status}'`);
+  }
+  const source = asString(raw.source, `allergens.items[${idx}].source`);
+  if (!ALLERGEN_SOURCES.has(source as AllergenSource)) {
+    throw new Error(`Invalid allergen source '${source}'`);
+  }
+  if (status === "free_from" && source !== "declared") {
+    throw new Error(
+      `Invalid allergen entry '${String(raw.allergen_tag)}': 'free_from' requires 'declared' source`
+    );
+  }
+  return {
+    allergen_tag: asString(
+      raw.allergen_tag,
+      `allergens.items[${idx}].allergen_tag`
+    ),
+    allergen_name: asString(
+      raw.allergen_name,
+      `allergens.items[${idx}].allergen_name`
+    ),
+    status: status as AllergenStatus,
+    source: source as AllergenSource,
+    raw_tag: asNullableString(raw.raw_tag, `allergens.items[${idx}].raw_tag`),
+  };
+}
+
+export function parseProductResponse(payload: unknown): ProductResponse {
+  if (!isPlainObject(payload)) {
+    throw new Error("Unexpected product response: expected a JSON object");
+  }
+  if (payload.product_type !== "food") {
+    throw new Error(
+      `Unexpected product response: unsupported product_type '${String(payload.product_type)}'`
+    );
+  }
+
+  let barcodeFormat: BarcodeFormat | null = null;
+  if (payload.barcode_format !== null) {
+    const rawFormat = asString(payload.barcode_format, "barcode_format");
+    if (!BARCODE_FORMATS.has(rawFormat as BarcodeFormat)) {
+      throw new Error(`Invalid barcode_format '${rawFormat}'`);
+    }
+    barcodeFormat = rawFormat as BarcodeFormat;
+  }
+
+  if (!isPlainObject(payload.identity)) {
+    throw new Error("Expected object for 'identity'");
+  }
+  if (!isPlainObject(payload.nutrition) || !Array.isArray(payload.nutrition.facts)) {
+    throw new Error("Expected object with facts[] for 'nutrition'");
+  }
+  if (!Array.isArray(payload.ingredients)) {
+    throw new Error("Expected array for 'ingredients'");
+  }
+  if (
+    !isPlainObject(payload.allergens) ||
+    !Array.isArray(payload.allergens.items) ||
+    !Array.isArray(payload.allergens.conflicts)
+  ) {
+    throw new Error("Expected items[] and conflicts[] for 'allergens'");
+  }
+  if (!isPlainObject(payload.data_quality)) {
+    throw new Error("Expected object for 'data_quality'");
+  }
+  if (!isPlainObject(payload.provenance)) {
+    throw new Error("Expected object for 'provenance'");
+  }
+
+  const sourceStatus = asString(
+    payload.provenance.source_status,
+    "provenance.source_status"
+  );
+  if (!SOURCE_STATUSES.has(sourceStatus as SourceRecordStatus)) {
+    throw new Error(`Invalid provenance.source_status '${sourceStatus}'`);
+  }
+  const lastRefreshStatus = asString(
+    payload.provenance.last_refresh_status,
+    "provenance.last_refresh_status"
+  );
+  if (!REFRESH_STATUSES.has(lastRefreshStatus as SourceRefreshStatus)) {
+    throw new Error(
+      `Invalid provenance.last_refresh_status '${lastRefreshStatus}'`
+    );
+  }
+  const cacheStatus = asString(
+    payload.provenance.cache_status,
+    "provenance.cache_status"
+  );
+  if (!CACHE_STATUSES.has(cacheStatus as LookupCacheStatus)) {
+    throw new Error(`Invalid provenance.cache_status '${cacheStatus}'`);
+  }
+  if (typeof payload.provenance.freshness_warning !== "boolean") {
+    throw new Error("Expected boolean for 'provenance.freshness_warning'");
+  }
+  if (
+    payload.provenance.source_schema_version !== null &&
+    (typeof payload.provenance.source_schema_version !== "number" ||
+      !Number.isInteger(payload.provenance.source_schema_version))
+  ) {
+    throw new Error(
+      "Expected integer or null for 'provenance.source_schema_version'"
+    );
+  }
+
+  const conflicts = payload.allergens.conflicts.map((raw, idx) => {
+    if (!isPlainObject(raw)) {
+      throw new Error(`Expected object for allergens.conflicts[${idx}]`);
+    }
+    const statuses = asStringArray(
+      raw.statuses,
+      `allergens.conflicts[${idx}].statuses`
+    );
+    if (
+      statuses.length < 2 ||
+      !statuses.every((st) => ALLERGEN_STATUSES.has(st as AllergenStatus))
+    ) {
+      throw new Error(`Invalid statuses in allergens.conflicts[${idx}]`);
+    }
+    const sources = asStringArray(
+      raw.sources,
+      `allergens.conflicts[${idx}].sources`
+    );
+    if (!sources.every((src) => ALLERGEN_SOURCES.has(src as AllergenSource))) {
+      throw new Error(`Invalid sources in allergens.conflicts[${idx}]`);
+    }
+    return {
+      allergen_tag: asString(
+        raw.allergen_tag,
+        `allergens.conflicts[${idx}].allergen_tag`
+      ),
+      allergen_name: asString(
+        raw.allergen_name,
+        `allergens.conflicts[${idx}].allergen_name`
+      ),
+      statuses: statuses as AllergenStatus[],
+      sources: sources as AllergenSource[],
+    };
+  });
+
+  return {
+    gtin14: asString(payload.gtin14, "gtin14"),
+    barcode: asString(payload.barcode, "barcode"),
+    barcode_format: barcodeFormat,
+    product_type: "food",
+    identity: {
+      name: asNullableString(payload.identity.name, "identity.name"),
+      brand: asNullableString(payload.identity.brand, "identity.brand"),
+      generic_name: asNullableString(
+        payload.identity.generic_name,
+        "identity.generic_name"
+      ),
+      quantity_text: asNullableString(
+        payload.identity.quantity_text,
+        "identity.quantity_text"
+      ),
+      serving_size_text: asNullableString(
+        payload.identity.serving_size_text,
+        "identity.serving_size_text"
+      ),
+      serving_quantity: asNullableNonNegativeDecimalString(
+        payload.identity.serving_quantity,
+        "identity.serving_quantity"
+      ),
+      serving_quantity_unit: asNullableString(
+        payload.identity.serving_quantity_unit,
+        "identity.serving_quantity_unit"
+      ),
+      image_url: asNullableString(
+        payload.identity.image_url,
+        "identity.image_url"
+      ),
+      image_thumb_url: asNullableString(
+        payload.identity.image_thumb_url,
+        "identity.image_thumb_url"
+      ),
+      primary_lang: asNullableString(
+        payload.identity.primary_lang,
+        "identity.primary_lang"
+      ),
+      countries_tags: asStringArray(
+        payload.identity.countries_tags,
+        "identity.countries_tags"
+      ),
+      languages_tags: asStringArray(
+        payload.identity.languages_tags,
+        "identity.languages_tags"
+      ),
+    },
+    nutrition: {
+      facts: payload.nutrition.facts.map((item, idx) =>
+        parseNutritionValue(item, idx)
+      ),
+      missing_fields: asStringArray(
+        payload.nutrition.missing_fields,
+        "nutrition.missing_fields"
+      ),
+    },
+    ingredients: payload.ingredients.map((item, idx) =>
+      parseIngredientStatement(item, idx)
+    ),
+    allergens: {
+      items: payload.allergens.items.map((item, idx) =>
+        parseAllergenItem(item, idx)
+      ),
+      conflicts,
+    },
+    data_quality: {
+      source_completeness_score: asNullableUnitIntervalDecimalString(
+        payload.data_quality.source_completeness_score,
+        "data_quality.source_completeness_score"
+      ),
+      source_completeness_origin: asNullableString(
+        payload.data_quality.source_completeness_origin,
+        "data_quality.source_completeness_origin"
+      ),
+      field_states: asStringRecord(
+        payload.data_quality.field_states,
+        "data_quality.field_states"
+      ),
+      warnings: asStringArray(
+        payload.data_quality.warnings,
+        "data_quality.warnings"
+      ),
+      errors: asStringArray(payload.data_quality.errors, "data_quality.errors"),
+    },
+    provenance: {
+      source_name: asString(
+        payload.provenance.source_name,
+        "provenance.source_name"
+      ),
+      source_api_version: asString(
+        payload.provenance.source_api_version,
+        "provenance.source_api_version"
+      ),
+      source_product_id: asString(
+        payload.provenance.source_product_id,
+        "provenance.source_product_id"
+      ),
+      source_schema_version: payload.provenance.source_schema_version,
+      source_language: asNullableString(
+        payload.provenance.source_language,
+        "provenance.source_language"
+      ),
+      source_last_modified_at: asNullableString(
+        payload.provenance.source_last_modified_at,
+        "provenance.source_last_modified_at"
+      ),
+      retrieved_at: asString(
+        payload.provenance.retrieved_at,
+        "provenance.retrieved_at"
+      ),
+      normalized_at: asString(
+        payload.provenance.normalized_at,
+        "provenance.normalized_at"
+      ),
+      expires_at: asString(
+        payload.provenance.expires_at,
+        "provenance.expires_at"
+      ),
+      source_status: sourceStatus as SourceRecordStatus,
+      last_refresh_status: lastRefreshStatus as SourceRefreshStatus,
+      cache_status: cacheStatus as LookupCacheStatus,
+      freshness_warning: payload.provenance.freshness_warning,
+      stale_reason: asNullableString(
+        payload.provenance.stale_reason,
+        "provenance.stale_reason"
+      ),
+      attribution: asString(
+        payload.provenance.attribution,
+        "provenance.attribution"
+      ),
+      disclaimer: asString(
+        payload.provenance.disclaimer,
+        "provenance.disclaimer"
+      ),
+    },
+  };
+}
+
+export function parseErrorResponse(payload: unknown): ErrorResponse {
+  if (!isPlainObject(payload) || !isPlainObject(payload.error)) {
+    throw new Error("Unexpected error response: expected { error: { ... } }");
+  }
+  const { code, message, details } = payload.error;
+  if (typeof code !== "string" || code.trim() === "") {
+    throw new Error("Unexpected error response: missing error.code");
+  }
+  if (typeof message !== "string" || message.trim() === "") {
+    throw new Error("Unexpected error response: missing error.message");
+  }
+  if (details !== undefined && details !== null && !isPlainObject(details)) {
+    throw new Error(
+      "Unexpected error response: error.details must be an object or null"
+    );
+  }
+  return {
+    error: {
+      code,
+      message,
+      details: details ?? null,
+    },
+  };
+}
+
+export function parseRetryAfterHeader(
+  headerValue: string | null,
+  details?: Record<string, unknown> | null,
+  nowMs: number = Date.now()
+): number | null {
+  if (headerValue !== null) {
+    const trimmed = headerValue.trim();
+    if (/^[0-9]+$/.test(trimmed)) {
+      return Number(trimmed);
+    }
+    if (trimmed !== "") {
+      const targetMs = Date.parse(trimmed);
+      if (!Number.isNaN(targetMs)) {
+        return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
+      }
+    }
+  }
+  const detailVal = details?.retry_after_seconds;
+  if (
+    typeof detailVal === "number" &&
+    Number.isInteger(detailVal) &&
+    detailVal >= 0
+  ) {
+    return detailVal;
+  }
+  return null;
+}
+
+export function mapHttpErrorKind(
+  status: number,
+  code: string
+): ProductLookupErrorKind {
+  if (status === 422 && code === "INVALID_BARCODE") {
+    return "invalid_barcode";
+  }
+  if (status === 404) {
+    return code === "NON_FOOD_PRODUCT" ? "non_food" : "not_found";
+  }
+  if (status === 502) {
+    return "upstream_malformed";
+  }
+  if (status === 503) {
+    if (code === "LOCAL_RATE_LIMITED") {
+      return "local_rate_limited";
+    }
+    if (code === "UPSTREAM_RATE_LIMITED") {
+      return "upstream_rate_limited";
+    }
+    if (code === "UPSTREAM_TIMEOUT") {
+      return "upstream_timeout";
+    }
+    return "upstream_unavailable";
+  }
+  return "internal_error";
+}
+
+export interface FetchProductOptions {
+  fetchImpl?: typeof fetch;
+  baseUrl?: string;
+  signal?: AbortSignal;
+}
+
+export async function fetchProductByBarcode(
+  rawBarcode: string,
+  options: FetchProductOptions = {}
+): Promise<ProductLookupResult> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const apiBaseUrl = resolveApiBaseUrl(options.baseUrl);
+  const trimmed = rawBarcode.trim();
+  const pathBarcode = trimmed === "" ? rawBarcode : trimmed;
+  const url = `${apiBaseUrl}/api/v1/products/${encodeURIComponent(pathBarcode)}`;
+
+  let res: Response;
+  try {
+    res = await fetchImpl(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: options.signal,
+    });
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      status: null,
+      kind: "network_error",
+      error: {
+        code: "NETWORK_ERROR",
+        message:
+          err instanceof Error && err.message.trim() !== ""
+            ? err.message
+            : "Unable to reach the product lookup service.",
+        details: null,
+      },
+      retryAfterSeconds: null,
+    };
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return {
+      ok: false,
+      status: res.status,
+      kind: "malformed_response",
+      error: {
+        code: "MALFORMED_API_RESPONSE",
+        message: `Received invalid JSON from product API (HTTP ${res.status}).`,
+        details: null,
+      },
+      retryAfterSeconds: parseRetryAfterHeader(res.headers.get("retry-after")),
+    };
+  }
+
+  if (res.ok) {
+    try {
+      const product = parseProductResponse(data);
+      return {
+        ok: true,
+        status: 200,
+        product,
+      };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        status: res.status,
+        kind: "malformed_response",
+        error: {
+          code: "MALFORMED_PRODUCT_PAYLOAD",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Received malformed product payload.",
+          details: null,
+        },
+        retryAfterSeconds: null,
+      };
+    }
+  }
+
+  try {
+    const errPayload = parseErrorResponse(data);
+    return {
+      ok: false,
+      status: res.status,
+      kind: mapHttpErrorKind(res.status, errPayload.error.code),
+      error: errPayload.error,
+      retryAfterSeconds: parseRetryAfterHeader(
+        res.headers.get("retry-after"),
+        errPayload.error.details
+      ),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: res.status,
+      kind: "malformed_response",
+      error: {
+        code: "MALFORMED_ERROR_RESPONSE",
+        message: `Product lookup failed with HTTP ${res.status} and an unrecognized error envelope.`,
+        details: null,
+      },
+      retryAfterSeconds: parseRetryAfterHeader(res.headers.get("retry-after")),
+    };
+  }
 }

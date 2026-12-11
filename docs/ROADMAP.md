@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), and `M1-D` (`f586456`, docs `d14b3f9`) committed locally; `M1-E` is implemented, tested against PostgreSQL 16 (`220/220` passing), independently reviewed (`PASS`), and awaiting local commit. `M1-Frontend` and `M2`–`M4` have **not** started; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), `M1-D` (`f586456`, docs `d14b3f9`), and `M1-E` (`cfa70e6`) committed locally. Milestone 1 (`M1-Frontend`) Stages 1–4 are implemented and verified locally (`32/32` unit tests, ESLint, TypeScript, `next build`, and isolated live FastAPI + PostgreSQL 16 HTTP E2E checks passing; interactive Chrome browser verification blocked on `DevToolsActivePort` and tracked as manual checklist), pending local commit. `M2`–`M4` have **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -53,7 +53,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1A (M1-Backend) — Product Data Foundation
 **Goal:** Reliable backend lookup (`GET /api/v1/products/{barcode}`), OFF API v3 integration, normalized PostgreSQL storage, provenance, and cache/concurrency semantics. No frontend UI, scoring, camera scanning, or AI in this phase.
 **Estimated duration:** Week 3–4
-**Status:** ✅ Implemented & verified (`M1-A`–`M1-E` complete; `M1-E` pending local commit)
+**Status:** ✅ Complete & committed locally (`cfa70e6`)
 
 **Completion criteria:** `GET /api/v1/products/{barcode}` validates `{8,12,13,14}` GS1 barcodes, resolves via `gtin14` cache-first lookup, fetches OFF v3 using unpadded `submitted_barcode`/`source_product_id`, stores 6 normalized tables via reviewed Alembic migration `0001_m1_product_foundation`, enforces origin/state/allergen/conflict invariants, and passes mocked OFF v3 + PostgreSQL 16 tests and Ruff.
 
@@ -77,7 +77,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] `product_lookup.py`: bounded process-local `KeyedLockRegistry` (idle-only eviction), atomic `UPDATE ... RETURNING` refresh claim (`45s` lease, `15-min` cooldown, `refresh_claim_id` fencing), transactional child-row replacement, Option B2 local rate-limit state (`failed_rate_limit`), stale fallback on transient errors vs `invalidated_*` on definitive `404`/`non_food` (and post-cooldown re-lookup), `data_provenance_log` preserving `submitted_barcode`
 - [x] PostgreSQL 16 integration, lease-fencing & concurrency tests (`test_product_lookup_db.py`, `test_product_lookup_unit.py`)
 
-### Phase M1-E — API Contract & Dependency Wiring (Verified, Pending Commit)
+### Phase M1-E — API Contract & Dependency Wiring (`cfa70e6`)
 - [x] Public Pydantic v2 schemas (`ProductResponse`, `ErrorResponse`, `source_completeness_score`, basis-qualified `missing_fields`, exact `Decimal` strings, raw payload/warning exclusion), `app/dependencies.py` / `app/main.py` lifespan shared `OFFClient` + resilient disposal wiring, `GET /api/v1/products/{barcode}` (lookup only; no search endpoint), and unit/API/PostgreSQL 16 integration tests (`220/220` passed)
 
 ### Phase M1-E — Verification & Documentation
@@ -95,21 +95,22 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1B (M1-Frontend) — Manual Barcode & Product UI
 **Goal:** Enter a barcode manually in Next.js → see a product detail page with nutrition, ingredients, allergens, and honest missing/conflicting/stale indicators.
 **Estimated duration:** Week 5
-**Status:** ⏳ Not started — depends on M1-Backend
+**Status:** 🟡 Stages 1–4 implemented & verified (pending local commit; automated Chrome browser check blocked on missing `DevToolsActivePort`)
 
 **Completion criteria:** Manual barcode entry resolves to an SSR product page backed by `GET /api/v1/products/{barcode}`.
 
 ### Frontend tasks
-- [ ] Manual barcode entry form (validation: 8, 12, 13, 14 digits)
-- [ ] `lib/types.ts`: `ProductResponse`, `NutritionValue`, `AllergenItem`, `ProvenanceInfo` TypeScript types
-- [ ] `lib/api.ts`: typed fetch to `GET /api/v1/products/{barcode}`
-- [ ] `useProduct` hook
-- [ ] Product detail page (SSR): name, brand, image, nutrition table (handling `value: null` + `reported_value` conflicts)
-- [ ] `MissingDataWarning` & `FreshnessWarning` components
-- [ ] `IngredientList` component
-- [ ] `AllergenBadges` component (`contains` / `may_contain` / `free_from` / `unknown` + disclaimer)
-- [ ] Error states: invalid barcode (`422`), product not found (`404`), external unavailable (`503`)
-- [ ] Note: Nutrition scoring remains excluded until Milestone 3 (`NutritionScore` not in M1).
+- [x] Manual barcode entry form (`BarcodeEntryForm.tsx`, GS1 Mod-10 validation in `lib/barcode.ts`: 8, 12, 13, 14 digits)
+- [x] `lib/types.ts`: strict TypeScript contracts matching M1-E Pydantic schemas (`ProductResponse`, `NutritionValueResponse`, `AllergenItemResponse`, `ProvenanceResponse`, `ErrorResponse`)
+- [x] `lib/api.ts`: typed fetch (`fetchProductByBarcode`) to `GET /api/v1/products/{barcode}` with strict parser invariants and server-only `INTERNAL_API_URL` isolation
+- [x] ~~`useProduct` hook~~ *(superseded by approved Next.js 16 Server Component + `<Suspense>` rendering via `loadProductForRoute` / `fetchProductByBarcode` in `app/product/[barcode]/page.tsx`)*
+- [x] Product detail page (SSR + `<Suspense>`): identity card, standard `<img>` (`referrerPolicy="no-referrer"`, client-safe URL validation in `lib/urls.ts`), and 3-basis nutrition tables (handling `0.0000`, `value: null` + `reported_value` conflicts, invalid, and missing states)
+- [x] Missing-data, conflicting-value, data-quality completeness, and freshness/stale fallback sections (`NutritionSection`, `DataQualityProvenanceSection`, stale banners)
+- [x] `IngredientsSection` (recursive tree + `raw_only` / `unparseable` / `unknown` states)
+- [x] `AllergensSection` (`contains` / `may_contain` / `free_from` / `unknown`, `__all__` fallback, conflicts, and non-medical disclaimer)
+- [x] Error states & route boundaries: `422` (`INVALID_BARCODE`), `404` (`PRODUCT_NOT_FOUND` / `NON_FOOD_PRODUCT`), `502`, `503` (local/upstream rate limits, timeout, unavailable), `500`, `app/not-found.tsx`, and `app/product/[barcode]/error.tsx`
+- [x] Note: Nutrition scoring remains excluded until Milestone 3 (`NutritionScore` not in M1).
+- [ ] Optional manual live-browser desktop/mobile spot-check (Chrome DevTools automation unavailable in current environment)
 
 ---
 

@@ -424,3 +424,30 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 ### Git & Milestone Boundaries
 - No commit or push has occurred; `HEAD` remains at `d14b3f9`.
 - `M1-Frontend` has **not** started.
+
+---
+
+## 2026-12-11 — Milestone 1-Frontend Stages 1–4: Barcode Lookup, SSR Product Detail & Hardening (Pending Commit)
+
+### Completed
+- Recorded M1-E local commit baseline: `cfa70e6` (`feat(backend): complete M1-E product lookup API`).
+- Implemented M1-Frontend Stages 1–4 cleanly on top of M0 without adding npm dependencies or modifying backend files:
+  - **Stage 1 (`lib/types.ts`, `lib/barcode.ts`, `lib/formatters.ts`, `lib/api.ts`, tests):** Strict TypeScript contracts mirroring M1-E Pydantic schemas, strict `{8,12,13,14}` GS1 Mod-10 validator, pure formatters preserving `"0.0000"` vs `null`, `fetchProductByBarcode` with `INTERNAL_API_URL` server-only isolation and M1-E error mapping (`422`/`404`/`502`/`503`/`500` + `Retry-After`).
+  - **Stage 2 (`app/layout.tsx`, `app/page.tsx`, `app/globals.css`, `components/layout/`, `components/lookup/`, `components/ui/`):** Responsive light-theme app shell (`Header`, `Footer`), primary manual barcode lookup form (`BarcodeEntryForm`) with duplicate-submit lock and `<Activity>` Back-navigation cleanup, and secondary `/health` indicator (`HealthStatusIndicator`).
+  - **Stage 3 (`lib/product-view.ts`, `app/product/[barcode]/page.tsx`, `components/product/`):** Next.js 16 SSR + `<Suspense>` (`Partial Prerender`) product detail page covering identity + standard `<img>` (`referrerPolicy="no-referrer"`), 3-basis nutrition tables (`100g`/`100ml`/`serving`), nested/raw/unparseable ingredients, conservative allergen disclosures/conflicts/`__all__` unknown fallback, OFF listing completeness & provenance metadata, and actionable `ProductErrorView` states.
+  - **Stage 4 (`lib/urls.ts`, `app/not-found.tsx`, `app/product/[barcode]/error.tsx`, Stage 3 cleanups, `tests/urls.test.ts`):** Extracted client-safe `isSafeHttpUrl` into `lib/urls.ts` so `ProductImage.tsx` avoids importing server API modules, added branded `app/not-found.tsx` and sanitized `ProductRouteError` boundary (`error.tsx`), added deterministic image key reset in `ProductIdentityCard.tsx` and non-whitespace `raw_text` check in `IngredientsSection.tsx`.
+
+### Verification
+- `npm test` (`frontend/scripts/run-tests.mjs`): **32 passed, 0 failed, 0 skipped** (`api`, `barcode`, `formatters`, `urls`, `product-view`).
+- `npm run lint` (`eslint`): **passed** (`0` errors, `0` warnings).
+- `npm run type-check` (`tsc --noEmit`): **passed**.
+- `npm run build` (`next build` with `cacheComponents: true` & `partialPrefetching: true`): **passed** (`/` static `○`, `/_not-found` static `○`, `/product/[barcode]` partial prerender `◐`).
+- Client bundle scan (`.next/static/**/*.js`): **0 matches** for `INTERNAL_API_URL`.
+- Boundary render verification (`react-dom/server`): confirmed `NotFound` and `ProductRouteError` render cleanly with zero internal error/digest/env leakage.
+- Isolated full-stack E2E check (`Next.js` ↔ real `M1-E FastAPI` ↔ disposable `PostgreSQL 16` DB with `httpx.MockTransport` for OFF v3): verified `/`, `/health`, `/product/3017620422003` (`cache_miss_fetched` then `fresh_hit` from Postgres), `422 INVALID_BARCODE`, `404 PRODUCT_NOT_FOUND`, and `/unknown-route-stage4` (`404` branded page); disposable test DB dropped afterward.
+- `git diff --check`: **passed**.
+- **Limitation:** Live Chrome browser automation (`chrome_devtools`) was blocked because Chrome remote debugging (`DevToolsActivePort`) was unavailable in this environment; interactive desktop (`1280px`) and mobile (`375px`) browser inspection remains a manual verification checklist.
+
+### Git & Milestone Boundaries
+- No staging, commit, or push occurred; `HEAD` remains at `cfa70e6` (ahead `13` of `origin/main`).
+- Milestone 2 (`/scan`, camera barcode scanning) and Milestone 3 (scoring engine) remain unstarted.

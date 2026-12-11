@@ -10,12 +10,12 @@
 
 | Item | Value |
 |---|---|
-| **Phase** | M1-Backend Complete (`M1-A`–`M1-E` implemented & verified; `M1-E` pending commit) |
-| **Active milestone** | M1-Backend complete pending `M1-E` commit (`M1-Frontend` NOT started) |
+| **Phase** | M1-Backend Complete (`cfa70e6`); M1-Frontend Stages 1–4 Implemented & Verified (Pending Commit) |
+| **Active milestone** | M1-Frontend Stages 1–4 Verified (pending local commit; M2 Camera Scanning next after M1-Frontend commit) |
 | **Last session date** | 2026-12-11 |
-| **Last verified Git commit** | `d14b3f9` (`docs: record milestone 1D completion and verification` — local only, not pushed) |
+| **Last verified Git commit** | `cfa70e6` (`feat(backend): complete M1-E product lookup API` — local only, not pushed, `13` ahead of `origin/main`) |
 | **Branch** | `main` |
-| **Uncommitted changes** | Approved `M1-E` implementation, schemas, tests (`schemas/`, `api/v1/products.py`, `api/v1/router.py`, `dependencies.py`, `main.py`, `tests/test_product_schemas.py`, `tests/test_products_api.py`, `tests/test_products_integration_db.py`), and synchronized documentation/OpenSpec tasks (`HEAD` remains `d14b3f9`) |
+| **Uncommitted changes** | M1-Frontend Stages 1–4 (`frontend/lib/`, `frontend/components/`, `frontend/app/`, `frontend/tests/`, `frontend/scripts/run-tests.mjs`) and synchronized documentation (`HEAD` remains `cfa70e6`) |
 
 ---
 
@@ -32,7 +32,8 @@
 | 2026-12-08 | Phase M1-C normalization decisions `D-M1-06` finalized (`1c3d89c`); Stage 1 nutrition normalizer (`3ecaac9`) and Stage 2 ingredient/allergen normalizers (`056ed62`) implemented, reviewed, and committed | Offline + PostgreSQL tests, Ruff, OpenSpec, `git diff --check` passed |
 | 2026-12-09 | Phase M1-C Stage 3 (`normalisation.py`, `NormalizedProduct`, `test_normalisation.py`) completed, independently reviewed, and committed (`2a1a264`) | Independent review: **PASS**. Full verification: **179 passed, 0 skipped, 0 failed** (incl. **13** live PostgreSQL tests); Ruff, OpenSpec, `git diff --check` passed |
 | 2026-12-10 | Phase M1-D implemented and locally committed (`f586456` / docs `d14b3f9`): `KeyedLockRegistry`, atomic `UPDATE ... RETURNING` `45s` lease + `refresh_claim_id` fencing, `15`-min transient failure cooldown, Option B2 local rate-limit persistence (`failed_rate_limit`), stale fallback, `404`/`non_food` invalidation + recovery, transactional child-row replacement, `DataProvenanceLog` | Independent review: **PASS**. Live DB subset: **25/25 passed** (`0` skipped). Full suite: **194 passed, 0 skipped, 0 failed** (**97%** coverage; `product_lookup.py` **99%**); Ruff, `openspec validate --all`, `git diff --check` passed |
-| 2026-12-11 | Phase M1-E Stages 1–3 completed (`HEAD` remains `d14b3f9`, pending commit): strict Pydantic v2 `schemas/` (`ProductResponse`, `ErrorResponse`), `GET /api/v1/products/{barcode}` with `422`/`404`/`502`/`503` sanitization & `Retry-After` preservation, FastAPI `lifespan` shared `OFFClient`/`ProductLookupService` + resilient cleanup, unit/API/PostgreSQL integration tests | Independent review: **PASS**. Full suite: **220 passed, 0 failed, 0 skipped** (incl. **28** live PostgreSQL tests; **97%** total coverage, **100%** on `schemas/*`, `products.py`, `router.py`, `main.py`); Ruff (`check` + `format --check`), OpenAPI inspection, `openspec validate --all`, `git diff --check` passed |
+| 2026-12-11 | Phase M1-E Stages 1–3 completed and locally committed (`cfa70e6`): strict Pydantic v2 `schemas/` (`ProductResponse`, `ErrorResponse`), `GET /api/v1/products/{barcode}` with `422`/`404`/`502`/`503` sanitization & `Retry-After` preservation, FastAPI `lifespan` shared `OFFClient`/`ProductLookupService` + resilient cleanup, unit/API/PostgreSQL integration tests | Independent review: **PASS**. Full suite: **220 passed, 0 failed, 0 skipped** (incl. **28** live PostgreSQL tests; **97%** total coverage, **100%** on `schemas/*`, `products.py`, `router.py`, `main.py`); Ruff (`check` + `format --check`), OpenAPI inspection, `openspec validate --all`, `git diff --check` passed |
+| 2026-12-11 | Phase M1-Frontend Stages 1–4 completed (`HEAD` remains `cfa70e6`, pending commit): strict TypeScript API contracts & parser (`lib/types.ts`, `lib/api.ts`), GS1 validator (`lib/barcode.ts`), pure formatters (`lib/formatters.ts`), client-safe URL helper (`lib/urls.ts`), route helpers (`lib/product-view.ts`), light-theme app shell & `/` lookup UI, `/product/[barcode]` SSR + `<Suspense>` product page, `app/not-found.tsx`, `app/product/[barcode]/error.tsx` | `npm test` (**32 passed, 0 failed**), ESLint (`0` errors, `0` warnings), `tsc --noEmit`, `next build` (`/` static `○`, `/product/[barcode]` partial prerender `◐`), client bundle `INTERNAL_API_URL` scan (`0` matches), `NotFound`/`ProductRouteError` render test, and isolated live FastAPI + PostgreSQL 16 E2E HTTP checks (mocked OFF transport) passed. Automated Chrome verification blocked (`DevToolsActivePort` missing) |
 
 ---
 
@@ -40,8 +41,8 @@
 
 | Item | Status | Notes |
 |---|---|---|
-| M1-E Commit & Verification Wrap-Up | ✅ Verified (`PASS`) — awaiting commit | `M1-E` implementation, PostgreSQL integration tests, independent review, and docs sync complete locally; awaiting explicit commit approval |
-| M1-Frontend Manual Barcode & Product UI | ⏳ Not started | Next milestone after `M1-E` commit; depends on finalized `GET /api/v1/products/{barcode}` contract |
+| M1-Frontend Manual Barcode & Product UI (Stages 1–4) | 🟡 Implemented & verified — awaiting commit | Core functionality, error/not-found boundaries, automated checks, and isolated live-stack E2E HTTP checks passed; live Chrome DevTools automation blocked (`DevToolsActivePort` missing) |
+| M2 — Camera Barcode Scanning | ⏳ Not started | Next major milestone after M1-Frontend commit |
 
 ---
 
@@ -49,7 +50,7 @@
 
 | Item | Blocked task | Resolution needed |
 |---|---|---|
-| M1-E commit & M1-Frontend authorization | Commit `M1-E` locally (`HEAD` at `d14b3f9`) and start `M1-Frontend` | Developer approval to commit `M1-E` and authorize `M1-Frontend` |
+| M1-Frontend commit & optional manual browser spot-check | Commit M1-Frontend Stages 1–4 (`HEAD` at `cfa70e6`) and optionally run manual desktop/mobile browser checklist | Developer review and explicit commit approval |
 | Scoring algorithm formula undefined | Milestone 3 | Developer designs and approves scoring formula before M3 begins |
 | Launch market undecided | Localisation decisions | Developer decides initial target market |
 
@@ -74,8 +75,8 @@
 | M1-Backend — `M1-B` Barcode & OFF v3 Client | ✅ Complete (`a5c2a87`) | 100% |
 | M1-Backend — `M1-C` Product Normalization | ✅ Complete (`3ecaac9`, `056ed62`, `2a1a264`) | 100% |
 | M1-Backend — `M1-D` Lookup & Concurrency | ✅ Complete (`f586456`, docs `d14b3f9`) | 100% |
-| M1-Backend — `M1-E` API & Integration | ✅ Complete (verified, pending commit) | 100% |
-| M1-Frontend — Manual Barcode & Product UI | ⏳ Not started (depends on M1-Backend) | 0% |
+| M1-Backend — `M1-E` API & Integration | ✅ Complete (`cfa70e6`) | 100% |
+| M1-Frontend — Manual Barcode & Product UI | 🟡 Implemented & verified (pending commit; manual browser check optional) | 100% code / ⏳ manual browser |
 | M2 — Camera Scanning | ⏳ Not started | 0% |
 | M3 — Scoring Engine v1 | ⏳ Not started | 0% |
 | M4 — Public MVP | ⏳ Not started | 0% |

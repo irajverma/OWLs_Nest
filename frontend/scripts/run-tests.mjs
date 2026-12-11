@@ -9,6 +9,20 @@ fs.rmSync(outDir, { recursive: true, force: true });
 
 const tscBin = path.join(rootDir, "node_modules", "typescript", "bin", "tsc");
 
+const tsFiles = [
+  path.join(rootDir, "lib", "types.ts"),
+  path.join(rootDir, "lib", "barcode.ts"),
+  path.join(rootDir, "lib", "formatters.ts"),
+  path.join(rootDir, "lib", "api.ts"),
+  path.join(rootDir, "lib", "urls.ts"),
+  path.join(rootDir, "lib", "product-view.ts"),
+  path.join(rootDir, "tests", "barcode.test.ts"),
+  path.join(rootDir, "tests", "formatters.test.ts"),
+  path.join(rootDir, "tests", "api.test.ts"),
+  path.join(rootDir, "tests", "urls.test.ts"),
+  path.join(rootDir, "tests", "product-view.test.ts"),
+];
+
 execFileSync(
   process.execPath,
   [
@@ -24,14 +38,19 @@ execFileSync(
     "--skipLibCheck",
     "--outDir",
     outDir,
-    path.join(rootDir, "lib", "api.ts"),
-    path.join(rootDir, "tests", "api.test.ts"),
+    ...tsFiles,
   ],
   { stdio: "inherit" }
 );
 
-execFileSync(
-  process.execPath,
-  ["--test", path.join(outDir, "tests", "api.test.js")],
-  { stdio: "inherit" }
-);
+const compiledTestFiles = [
+  path.join(outDir, "tests", "barcode.test.js"),
+  path.join(outDir, "tests", "formatters.test.js"),
+  path.join(outDir, "tests", "api.test.js"),
+  path.join(outDir, "tests", "urls.test.js"),
+  path.join(outDir, "tests", "product-view.test.js"),
+];
+
+execFileSync(process.execPath, ["--test", ...compiledTestFiles], {
+  stdio: "inherit",
+});

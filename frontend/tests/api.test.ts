@@ -3,21 +3,154 @@ import assert from "node:assert/strict";
 
 import {
   checkBackendHealth,
+  fetchProductByBarcode,
   getHealthConnectionState,
   parseHealthResponse,
+  parseProductResponse,
+  parseRetryAfterHeader,
+  resolveApiBaseUrl,
 } from "../lib/api";
+import type { ProductResponse } from "../lib/types";
 
 function makeResponse(
   body: unknown,
-  init: { status?: number; rawText?: string } = {}
+  init: {
+    status?: number;
+    rawText?: string;
+    headers?: Record<string, string>;
+  } = {}
 ): Response {
   const status = init.status ?? 200;
   const text = init.rawText ?? JSON.stringify(body);
   return new Response(text, {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
   });
 }
+
+function makeSampleProduct(): ProductResponse {
+  return {
+    gtin14: "03017620422003",
+    barcode: "3017620422003",
+    barcode_format: "EAN_13",
+    product_type: "food",
+    identity: {
+      name: "Hazelnut Spread",
+      brand: "Ferrero",
+      generic_name: null,
+      quantity_text: "400 g",
+      serving_size_text: "15 g",
+      serving_quantity: "15.000",
+      serving_quantity_unit: "g",
+      image_url: "https://images.openfoodfacts.org/product.jpg",
+      image_thumb_url: "https://images.openfoodfacts.org/thumb.jpg",
+      primary_lang: "en",
+      countries_tags: ["en:france"],
+      languages_tags: ["en:english"],
+    },
+    nutrition: {
+      facts: [
+        {
+          nutrient_key: "salt",
+          basis: "100g",
+          value: "0.0000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "inferred",
+          source_name: "open_food_facts",
+          raw_value_text: "0",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "fiber",
+          basis: "100g",
+          value: null,
+          reported_value: null,
+          unit: null,
+          data_state: "unknown",
+          value_origin: "none",
+          source_name: "open_food_facts",
+          raw_value_text: null,
+          raw_unit: null,
+          issue: null,
+        },
+      ],
+      missing_fields: ["100g:fiber"],
+    },
+    ingredients: [
+      {
+        language: "en",
+        raw_text: "Sugar, Hazelnuts (13%)",
+        parse_status: "parsed",
+        source_name: "open_food_facts",
+        parsed_items: [
+          {
+            position: 1,
+            id: "en:sugar",
+            text: "Sugar",
+            percent: null,
+            percent_estimate: null,
+            percent_min: null,
+            percent_max: null,
+            raw_percentages: {},
+            vegan: null,
+            vegetarian: null,
+            from_palm_oil: null,
+            sub_ingredients: [],
+          },
+        ],
+      },
+    ],
+    allergens: {
+      items: [
+        {
+          allergen_tag: "__all__",
+          allergen_name: "Allergen information unknown",
+          status: "unknown",
+          source: "off_tag",
+          raw_tag: null,
+        },
+      ],
+      conflicts: [],
+    },
+    data_quality: {
+      source_completeness_score: "0.8750",
+      source_completeness_origin: "open_food_facts_checklist",
+      field_states: { allergens: "unknown", ingredients: "parsed" },
+      warnings: [],
+      errors: [],
+    },
+    provenance: {
+      source_name: "open_food_facts",
+      source_api_version: "v3",
+      source_product_id: "3017620422003",
+      source_schema_version: 1004,
+      source_language: "en",
+      source_last_modified_at: "2026-11-01T10:30:00Z",
+      retrieved_at: "2026-12-10T18:00:00Z",
+      normalized_at: "2026-12-10T18:00:00Z",
+      expires_at: "2027-01-09T18:00:00Z",
+      source_status: "active",
+      last_refresh_status: "success",
+      cache_status: "cache_miss_fetched",
+      freshness_warning: false,
+      stale_reason: null,
+      attribution:
+        "Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; images CC-BY-SA).",
+      disclaimer:
+        "Crowdsourced product information is not automatically manufacturer-verified.",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// M0 Health endpoint regression tests (preserved intact)
+// ---------------------------------------------------------------------------
 
 test("parseHealthResponse accepts valid OWL's Nest FastAPI response", () => {
   const parsed = parseHealthResponse({
@@ -173,4 +306,353 @@ test("checkBackendHealth rejects mismatched HTTP 200 payload, non-200, invalid J
       }),
     /ECONNREFUSED/
   );
+});
+
+// ---------------------------------------------------------------------------
+// M1-Frontend Stage 1 product API tests
+// ---------------------------------------------------------------------------
+
+test("resolveApiBaseUrl prioritizes INTERNAL_API_URL on server and hides it in browser", () => {
+  const prevInternal = process.env.INTERNAL_API_URL;
+  const prevPublic = process.env.NEXT_PUBLIC_API_URL;
+  const g = globalThis as { window?: unknown };
+  const hadWindow = "window" in g;
+  const prevWindow = g.window;
+
+  try {
+    process.env.INTERNAL_API_URL = "http://backend:8000/";
+    process.env.NEXT_PUBLIC_API_URL = "https://api.example.com/";
+    if (hadWindow) {
+      delete g.window;
+    }
+    assert.equal(resolveApiBaseUrl(), "http://backend:8000");
+
+    // Browser environment must ignore INTERNAL_API_URL completely
+    g.window = {};
+    assert.equal(resolveApiBaseUrl(), "https://api.example.com");
+
+    delete process.env.NEXT_PUBLIC_API_URL;
+    assert.equal(resolveApiBaseUrl(), "http://localhost:8000");
+  } finally {
+    if (prevInternal === undefined) {
+      delete process.env.INTERNAL_API_URL;
+    } else {
+      process.env.INTERNAL_API_URL = prevInternal;
+    }
+    if (prevPublic === undefined) {
+      delete process.env.NEXT_PUBLIC_API_URL;
+    } else {
+      process.env.NEXT_PUBLIC_API_URL = prevPublic;
+    }
+    if (hadWindow) {
+      g.window = prevWindow;
+    } else {
+      delete g.window;
+    }
+  }
+});
+
+test("fetchProductByBarcode parses valid ProductResponse keeping Decimal strings intact", async () => {
+  const sample = makeSampleProduct();
+  let capturedUrl = "";
+  const fakeFetch: typeof fetch = async (input) => {
+    capturedUrl = String(input);
+    return makeResponse(sample, { status: 200 });
+  };
+
+  const result = await fetchProductByBarcode("  3017620422003  ", {
+    fetchImpl: fakeFetch,
+    baseUrl: "http://localhost:8000",
+  });
+
+  assert.equal(
+    capturedUrl,
+    "http://localhost:8000/api/v1/products/3017620422003"
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.status, 200);
+    assert.equal(result.product.nutrition.facts[0].value, "0.0000");
+    assert.equal(typeof result.product.nutrition.facts[0].value, "string");
+    assert.equal(result.product.nutrition.facts[1].value, null);
+  }
+});
+
+test("parseProductResponse rejects JS numeric decimals and invalid allergen/state invariants", () => {
+  const numericLeak = makeSampleProduct() as unknown as {
+    nutrition: { facts: Array<Record<string, unknown>> };
+  };
+  numericLeak.nutrition.facts[0].value = 0;
+  assert.throws(
+    () => parseProductResponse(numericLeak),
+    /Decimal string or null/
+  );
+
+  const nanLeak = makeSampleProduct() as unknown as {
+    data_quality: Record<string, unknown>;
+  };
+  nanLeak.data_quality.source_completeness_score = "NaN";
+  assert.throws(
+    () => parseProductResponse(nanLeak),
+    /Decimal string or null/
+  );
+
+  const badFreeFrom = makeSampleProduct();
+  badFreeFrom.allergens.items[0] = {
+    allergen_tag: "en:milk",
+    allergen_name: "Milk",
+    status: "free_from",
+    source: "off_tag",
+    raw_tag: null,
+  };
+  assert.throws(
+    () => parseProductResponse(badFreeFrom),
+    /'free_from' requires 'declared' source/
+  );
+
+  // conflicting with non-null value
+  const conflictingWithValue = makeSampleProduct();
+  conflictingWithValue.nutrition.facts[0] = {
+    ...conflictingWithValue.nutrition.facts[0],
+    data_state: "conflicting",
+    value: "12.0000",
+    reported_value: "12.0000",
+  };
+  assert.throws(
+    () => parseProductResponse(conflictingWithValue),
+    /value must be null and reported_value non-null/
+  );
+
+  // unknown with non-null value
+  const unknownWithValue = makeSampleProduct();
+  unknownWithValue.nutrition.facts[1] = {
+    ...unknownWithValue.nutrition.facts[1],
+    data_state: "unknown",
+    value: "0.0000",
+    value_origin: "none",
+  };
+  assert.throws(
+    () => parseProductResponse(unknownWithValue),
+    /numeric values must be null/
+  );
+
+  // Invalid (data_state, value_origin) combinations
+  const originCases: Array<{
+    data_state: ProductResponse["nutrition"]["facts"][number]["data_state"];
+    value_origin: ProductResponse["nutrition"]["facts"][number]["value_origin"];
+    value: string | null;
+    reported_value: string | null;
+  }> = [
+    { data_state: "known", value_origin: "none", value: "1.0000", reported_value: null },
+    { data_state: "conflicting", value_origin: "derived", value: null, reported_value: "1.0000" },
+    { data_state: "invalid", value_origin: "none", value: null, reported_value: null },
+    { data_state: "unknown", value_origin: "inferred", value: null, reported_value: null },
+  ];
+  for (const badOrigin of originCases) {
+    const sample = makeSampleProduct();
+    sample.nutrition.facts[0] = {
+      ...sample.nutrition.facts[0],
+      ...badOrigin,
+    };
+    assert.throws(() => parseProductResponse(sample));
+  }
+
+  // Negative NonNegativeDecimal values rejected
+  const negNutrition = makeSampleProduct();
+  negNutrition.nutrition.facts[0].value = "-1.0000";
+  assert.throws(
+    () => parseProductResponse(negNutrition),
+    /non-negative Decimal string/
+  );
+
+  const negReported = makeSampleProduct();
+  negReported.nutrition.facts[0] = {
+    ...negReported.nutrition.facts[0],
+    data_state: "conflicting",
+    value: null,
+    reported_value: "-2.0000",
+  };
+  assert.throws(
+    () => parseProductResponse(negReported),
+    /non-negative Decimal string/
+  );
+
+  const negServing = makeSampleProduct();
+  negServing.identity.serving_quantity = "-15.000";
+  assert.throws(
+    () => parseProductResponse(negServing),
+    /non-negative Decimal string/
+  );
+
+  const overCompleteness = makeSampleProduct();
+  overCompleteness.data_quality.source_completeness_score = "1.0001";
+  assert.throws(
+    () => parseProductResponse(overCompleteness),
+    /\[0, 1\]/
+  );
+
+  // Non-integer source_schema_version rejected
+  const nonIntVersion = makeSampleProduct();
+  nonIntVersion.provenance.source_schema_version = 1004.5;
+  assert.throws(
+    () => parseProductResponse(nonIntVersion),
+    /integer or null for 'provenance.source_schema_version'/
+  );
+});
+
+test("fetchProductByBarcode maps all M1-E HTTP errors and preserves Retry-After without inventing it", async () => {
+  const errorCases = [
+    {
+      status: 422,
+      code: "INVALID_BARCODE",
+      expectedKind: "invalid_barcode",
+      retryHeader: null,
+      details: { submitted_barcode: "123" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 404,
+      code: "PRODUCT_NOT_FOUND",
+      expectedKind: "not_found",
+      retryHeader: null,
+      details: { gtin14: "03017620422003", reason: "not_found" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 404,
+      code: "NON_FOOD_PRODUCT",
+      expectedKind: "non_food",
+      retryHeader: null,
+      details: { gtin14: "03017620422003", reason: "non_food" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 503,
+      code: "LOCAL_RATE_LIMITED",
+      expectedKind: "local_rate_limited",
+      retryHeader: "19",
+      details: { outcome: "rate_limited", retry_after_seconds: 19 },
+      expectedRetryAfter: 19,
+    },
+    {
+      status: 503,
+      code: "UPSTREAM_RATE_LIMITED",
+      expectedKind: "upstream_rate_limited",
+      retryHeader: null,
+      details: { outcome: "rate_limited" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 503,
+      code: "UPSTREAM_TIMEOUT",
+      expectedKind: "upstream_timeout",
+      retryHeader: null,
+      details: { outcome: "timeout" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 503,
+      code: "UPSTREAM_UNAVAILABLE",
+      expectedKind: "upstream_unavailable",
+      retryHeader: null,
+      details: { outcome: "upstream_error" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 502,
+      code: "UPSTREAM_MALFORMED_RESPONSE",
+      expectedKind: "upstream_malformed",
+      retryHeader: null,
+      details: { outcome: "malformed" },
+      expectedRetryAfter: null,
+    },
+    {
+      status: 500,
+      code: "INTERNAL_ERROR",
+      expectedKind: "internal_error",
+      retryHeader: null,
+      details: null,
+      expectedRetryAfter: null,
+    },
+  ] as const;
+
+  for (const tc of errorCases) {
+    const res = await fetchProductByBarcode("3017620422003", {
+      baseUrl: "http://localhost:8000",
+      fetchImpl: async () =>
+        makeResponse(
+          {
+            error: {
+              code: tc.code,
+              message: `msg for ${tc.code}`,
+              details: tc.details,
+            },
+          },
+          {
+            status: tc.status,
+            headers: tc.retryHeader
+              ? { "Retry-After": tc.retryHeader }
+              : undefined,
+          }
+        ),
+    });
+
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.status, tc.status);
+      assert.equal(res.kind, tc.expectedKind);
+      assert.equal(res.error.code, tc.code);
+      assert.equal(res.retryAfterSeconds, tc.expectedRetryAfter);
+    }
+  }
+});
+
+test("fetchProductByBarcode handles invalid JSON, malformed 200 payload, and network failure", async () => {
+  const invalidJson = await fetchProductByBarcode("3017620422003", {
+    baseUrl: "http://localhost:8000",
+    fetchImpl: async () =>
+      makeResponse(null, { status: 200, rawText: "{not json" }),
+  });
+  assert.equal(invalidJson.ok, false);
+  if (!invalidJson.ok) {
+    assert.equal(invalidJson.kind, "malformed_response");
+    assert.equal(invalidJson.error.code, "MALFORMED_API_RESPONSE");
+  }
+
+  const bad200Shape = await fetchProductByBarcode("3017620422003", {
+    baseUrl: "http://localhost:8000",
+    fetchImpl: async () => makeResponse({ unexpected: true }, { status: 200 }),
+  });
+  assert.equal(bad200Shape.ok, false);
+  if (!bad200Shape.ok) {
+    assert.equal(bad200Shape.kind, "malformed_response");
+    assert.equal(bad200Shape.error.code, "MALFORMED_PRODUCT_PAYLOAD");
+  }
+
+  const networkFail = await fetchProductByBarcode("3017620422003", {
+    baseUrl: "http://localhost:8000",
+    fetchImpl: async () => {
+      throw new Error("ECONNREFUSED");
+    },
+  });
+  assert.equal(networkFail.ok, false);
+  if (!networkFail.ok) {
+    assert.equal(networkFail.status, null);
+    assert.equal(networkFail.kind, "network_error");
+    assert.equal(networkFail.retryAfterSeconds, null);
+  }
+});
+
+test("parseRetryAfterHeader parses delta-seconds, HTTP-date, and ignores garbage", () => {
+  assert.equal(parseRetryAfterHeader("45", null, 0), 45);
+  assert.equal(
+    parseRetryAfterHeader(
+      "Thu, 10 Dec 2026 12:00:30 GMT",
+      null,
+      Date.parse("Thu, 10 Dec 2026 12:00:00 GMT")
+    ),
+    30
+  );
+  assert.equal(parseRetryAfterHeader("not-a-header", { retry_after_seconds: 12 }), 12);
+  assert.equal(parseRetryAfterHeader(null, null), null);
 });
