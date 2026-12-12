@@ -18,12 +18,12 @@ This is a **long-term product**. Development happens across multiple AI sessions
 
 | Item | Value |
 |---|---|
-| **Current phase** | M1-Backend Complete (`cfa70e6`); M1-Frontend Stages 1–4 Implemented & Verified (Pending Local Commit) |
-| **Last updated** | 2026-12-11 |
-| **Architecture status** | M0, M1-Backend (`D-M1-01`–`D-M1-07`), and M1-Frontend Stages 1–4 approved |
-| **Implementation status** | M0 (`0196d36`), `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), `M1-D` (`f586456`, docs `d14b3f9`), and `M1-E` (`cfa70e6`) are committed locally on `main` (`13` commits ahead of `origin/main`, unpushed). `M1-Frontend` Stages 1–4 (`types.ts`, `barcode.ts`, `formatters.ts`, `urls.ts`, `product-view.ts`, updated `api.ts`, light-theme app shell `/`, `/product/[barcode]` SSR + `<Suspense>`, `not-found.tsx`, `product/[barcode]/error.tsx`, and unit/route tests) are implemented and verified locally (`32/32` frontend unit tests, ESLint `0` warnings, `tsc --noEmit`, `next build`, bundle scan clean, `NotFound`/`ProductRouteError` render test, and isolated live FastAPI + PostgreSQL 16 E2E HTTP checks with mocked OFF transport). Interactive Chrome browser automation was blocked (`DevToolsActivePort` missing) and awaits optional manual browser spot-check + M1-Frontend commit. |
-| **Active milestone** | M1-Frontend Stages 1–4 Verified (Pending Local Commit; Milestone 2 next after M1-Frontend commit) |
-| **Next approved task** | Review M1-Frontend Stage 4 completion report and await explicit commit approval before Milestone 2 |
+| **Current phase** | M2 — Camera Barcode Scanning Implemented & Verified (Pending Local Commit) |
+| **Last updated** | 2026-12-12 |
+| **Architecture status** | M0, M1 (`D-M1-01`–`D-M1-07`), and M2 (`D-007` approved) |
+| **Implementation status** | M0 (`0196d36`), `M1-A`–`M1-E` (`cfa70e6`), and `M1-Frontend` (`0b37086`) are committed locally on `main` (`14` commits ahead of `origin/main`, unpushed). **M2 (Camera Barcode Scanning)** Stages 1–3 (`lib/scanner.ts`, `lib/scanner-controller.ts`, `components/scanner/{useBarcodeDetector,BarcodeScanner}.tsx`, `app/scan/page.tsx`, `Header.tsx` & `app/page.tsx` Scan links, `@zxing/browser@0.2.1`, and CI Node `24` update) are implemented and verified locally (`53/53` unit tests, ESLint `0` warnings, `tsc --noEmit`, `next build`, `/scan` SSR & chunk-isolation checks). Live browser and physical device camera verification remains an outstanding manual checklist. |
+| **Active milestone** | M2 — Camera Barcode Scanning (Verified, Pending Local Commit; M3 Scoring next after developer scoring-formula approval) |
+| **Next approved task** | Review M2 Stage 3 completion report and await explicit commit approval before M3 planning |
 
 ---
 
@@ -34,8 +34,8 @@ This is a **long-term product**. Development happens across multiple AI sessions
 | Local path | `A:\Money\OWL's Nest\OWLs_Nest` |
 | Remote | `https://github.com/irajverma/OWLs_Nest.git` |
 | Branch | `main` |
-| Commits at last session | `cfa70e6` (`feat(backend): complete M1-E product lookup API` — local only, not pushed, ahead `13` of `origin/main`); prior local commits: `d14b3f9`, `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
-| Application code | Full M1-Backend (`M1-A`–`M1-E`) committed in `backend/`; M1-Frontend Stages 1–4 implemented in `frontend/` (pending local commit) |
+| Commits at last session | `0b37086` (`feat(frontend): complete M1-Frontend barcode lookup and product UI` — local only, not pushed, ahead `14` of `origin/main`); prior local commits: `cfa70e6`, `d14b3f9`, `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
+| Application code | Full M1 (`backend/` + `frontend/`) committed locally; M2 camera scanning (`frontend/` + CI Node `24`) implemented and pending local commit |
 
 **Always verify the actual Git state at session start:**
 ```bash
@@ -81,7 +81,7 @@ These rules are **non-negotiable**. They must be enforced in code, documentation
 |---|---|---|
 | Frontend framework | Next.js 16.4.6 (App Router) + React 19.3.0 + TypeScript | Approved & implemented (M0) |
 | UI | Tailwind CSS v4 + shadcn/ui | Approved & implemented (M0) |
-| Barcode scanning | BarcodeDetector API + `@zxing/browser` fallback | Approved (M2 planned) |
+| Barcode scanning | BarcodeDetector API + `@zxing/browser` fallback | Approved (`D-007`) & implemented in `frontend/` (`M2`, pending commit) |
 | Backend | Python 3.12 + FastAPI (0.165.0) | Approved & implemented (M0) |
 | Data validation | Pydantic v2 (2.14.4) | Approved & implemented (M0) |
 | ORM | SQLAlchemy 2.1.9 async (`>=2.1.0,<2.2.0`) | Approved & implemented (M0) |
@@ -96,7 +96,7 @@ These rules are **non-negotiable**. They must be enforced in code, documentation
 | Python linting | Ruff | Approved & passing (M0) |
 | TS linting | ESLint | Approved & passing (M0) |
 | Backend testing | pytest + httpx | Approved & passing (`12/12`, M0) |
-| Frontend testing | `node:test` (via `frontend/scripts/run-tests.mjs` + `tsc`) | Implemented & passing (`32/32`, M1-Frontend) |
+| Frontend testing | `node:test` (via `frontend/scripts/run-tests.mjs` + `tsc`) | Implemented & passing (`53/53`, M2) |
 
 Full evaluation and reasoning: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -127,8 +127,8 @@ Detailed sub-structures: see `docs/ARCHITECTURE.md` sections 5 and 6.
 |---|---|---|---|
 | M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | ✅ Complete (`0196d36`) |
 | M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | ✅ Complete (`cfa70e6`) |
-| M1-Frontend | Manual barcode & SSR product UI | Week 5 | 🟡 Implemented & verified (pending local commit; manual browser check optional) |
-| M2 — Camera Scanning | Live barcode detection | Week 6–7 | ⏳ Not started |
+| M1-Frontend | Manual barcode & SSR product UI | Week 5 | ✅ Complete (`0b37086`) |
+| M2 — Camera Scanning | Live barcode detection | Week 6–7 | 🟡 Implemented & verified (pending commit; real-device camera check outstanding) |
 | M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | ⏳ Not started |
 | M4 — Public MVP | Polish, security, SEO, deploy | Week 11–14 | ⏳ Not started |
 | M5 — Post-MVP | Accounts, history, personalisation | Unscheduled | 🔮 Deferred |

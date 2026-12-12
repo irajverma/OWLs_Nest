@@ -1,0 +1,305 @@
+/**
+ * Pure M2 camera barcode scanner helpers (zero React/DOM dependencies).
+ * Enforces D-007 (BarcodeDetector primary + @zxing/browser fallback) and
+ * strict EAN-8 / UPC-A / EAN-13 format gating with mandatory format metadata.
+ */
+
+import { safeValidateBarcode, type ValidatedBarcode } from "./barcode";
+import type { BarcodeFormat } from "./types";
+
+export const ALLOWED_NATIVE_BARCODE_FORMATS = [
+  "ean_8",
+  "upc_a",
+  "ean_13",
+] as const;
+
+export type NativeBarcodeFormat = (typeof ALLOWED_NATIVE_BARCODE_FORMATS)[number];
+
+const ALLOWED_NATIVE_FORMAT_SET = new Set<string>(ALLOWED_NATIVE_BARCODE_FORMATS);
+
+/** Numeric ZXing BarcodeFormat values verified from @zxing/library@0.23 / @zxing/browser@0.2.1. */
+const ZXING_FORMAT_CODES = {
+  EAN_8: 6,
+  EAN_13: 7,
+  UPC_A: 14,
+  UPC_E: 15,
+} as const;
+
+export interface DetectedBarcodeLike {
+  rawValue?: string;
+  format?: string;
+}
+
+export interface BarcodeDetectorLike {
+  detect(source: unknown): Promise<DetectedBarcodeLike[]>;
+}
+
+export interface BarcodeDetectorConstructorLike {
+  new (options?: { formats?: string[] }): BarcodeDetectorLike;
+  getSupportedFormats?: () => Promise<string[]>;
+}
+
+export interface ZxingFormatEnumLike {
+  EAN_8: number;
+  UPC_A: number;
+  EAN_13: number;
+  UPC_E?: number;
+}
+
+export interface ZxingReaderLike {
+  possibleFormats: number[];
+}
+
+export type CameraEnvironmentStatus =
+  | "ready"
+  | "insecure_context"
+  | "camera_api_unavailable";
+
+export type CameraErrorKind =
+  | "permission_denied"
+  | "no_camera"
+  | "camera_in_use"
+  | "stream_error";
+
+export type NativeDecoderProbeResult =
+  | {
+      status: "native_ready";
+      supportedFormats: NativeBarcodeFormat[];
+    }
+  | {
+      status: "native_detector_unavailable";
+    }
+  | {
+      status: "native_formats_unsupported";
+      reportedFormats: string[];
+    }
+  | {
+      status: "native_init_failed";
+      reason: string;
+    };
+
+export type ScannedBarcodeResult =
+  | {
+      ok: true;
+      barcode: ValidatedBarcode;
+    }
+  | {
+      ok: false;
+      reason: "unsupported_format" | "invalid_barcode";
+      message: string;
+    };
+
+export const DEFAULT_SCAN_HINT_COOLDOWN_MS = 1500;
+
+export function checkCameraEnvironment(env?: {
+  isSecureContext?: boolean;
+  hasGetUserMedia?: boolean;
+}): CameraEnvironmentStatus {
+  const isSecure =
+    env?.isSecureContext !== undefined
+      ? env.isSecureContext
+      : typeof window !== "undefined"
+        ? window.isSecureContext
+        : false;
+
+  if (!isSecure) {
+    return "insecure_context";
+  }
+
+  const hasMedia =
+    env?.hasGetUserMedia !== undefined
+      ? env.hasGetUserMedia
+      : typeof navigator !== "undefined" &&
+        typeof navigator.mediaDevices?.getUserMedia === "function";
+
+  if (!hasMedia) {
+    return "camera_api_unavailable";
+  }
+
+  return "ready";
+}
+
+export function selectAllowedNativeFormats(
+  reportedFormats: readonly string[]
+): NativeBarcodeFormat[] {
+  const unique: NativeBarcodeFormat[] = [];
+  for (const fmt of reportedFormats) {
+    const normalized = fmt.trim().toLowerCase();
+    if (
+      ALLOWED_NATIVE_FORMAT_SET.has(normalized) &&
+      !unique.includes(normalized as NativeBarcodeFormat)
+    ) {
+      unique.push(normalized as NativeBarcodeFormat);
+    }
+  }
+  return unique;
+}
+
+export async function probeNativeDecoderCapability(
+  detectorCtor?: BarcodeDetectorConstructorLike | null
+): Promise<NativeDecoderProbeResult> {
+  if (!detectorCtor) {
+    return { status: "native_detector_unavailable" };
+  }
+
+  try {
+    if (typeof detectorCtor.getSupportedFormats === "function") {
+      const reportedFormats = await detectorCtor.getSupportedFormats();
+      const supportedFormats = selectAllowedNativeFormats(reportedFormats);
+      if (supportedFormats.length === 0) {
+        return {
+          status: "native_formats_unsupported",
+          reportedFormats: [...reportedFormats],
+        };
+      }
+      return {
+        status: "native_ready",
+        supportedFormats,
+      };
+    }
+
+    // Fallback when browser exposes BarcodeDetector without getSupportedFormats():
+    // attempt construction with strict food-retail formats only.
+    new detectorCtor({ formats: [...ALLOWED_NATIVE_BARCODE_FORMATS] });
+    return {
+      status: "native_ready",
+      supportedFormats: [...ALLOWED_NATIVE_BARCODE_FORMATS],
+    };
+  } catch (err: unknown) {
+    return {
+      status: "native_init_failed",
+      reason:
+        err instanceof Error && err.message.trim() !== ""
+          ? err.message
+          : "Native BarcodeDetector initialization failed.",
+    };
+  }
+}
+
+/**
+ * Configures @zxing/browser `BrowserMultiFormatReader` strictly with
+ * EAN-8, UPC-A, and EAN-13, explicitly excluding UPC-E and 2D/other formats.
+ */
+export function configureZxingReader(
+  reader: ZxingReaderLike,
+  barcodeFormat: ZxingFormatEnumLike
+): number[] {
+  const allowedFormats = [
+    barcodeFormat.EAN_8,
+    barcodeFormat.UPC_A,
+    barcodeFormat.EAN_13,
+  ];
+  reader.possibleFormats = allowedFormats;
+  return allowedFormats;
+}
+
+export function classifyCameraError(error: unknown): CameraErrorKind {
+  const name =
+    error !== null &&
+    typeof error === "object" &&
+    "name" in error &&
+    typeof (error as { name: unknown }).name === "string"
+      ? (error as { name: string }).name
+      : "";
+
+  switch (name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+      return "permission_denied";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "no_camera";
+    case "NotReadableError":
+    case "AbortError":
+    case "TrackStartError":
+      return "camera_in_use";
+    default:
+      return "stream_error";
+  }
+}
+
+function resolveCanonicalScannedFormat(
+  detectedFormat: unknown
+): BarcodeFormat | null {
+  if (typeof detectedFormat === "number") {
+    if (detectedFormat === ZXING_FORMAT_CODES.EAN_8) {
+      return "EAN_8";
+    }
+    if (detectedFormat === ZXING_FORMAT_CODES.UPC_A) {
+      return "UPC_A";
+    }
+    if (detectedFormat === ZXING_FORMAT_CODES.EAN_13) {
+      return "EAN_13";
+    }
+    return null;
+  }
+
+  if (typeof detectedFormat !== "string") {
+    return null;
+  }
+
+  const normalized = detectedFormat.trim().toLowerCase();
+  if (normalized === "ean_8" || normalized === "ean-8") {
+    return "EAN_8";
+  }
+  if (normalized === "upc_a" || normalized === "upc-a") {
+    return "UPC_A";
+  }
+  if (normalized === "ean_13" || normalized === "ean-13") {
+    return "EAN_13";
+  }
+  return null;
+}
+
+/**
+ * Validates camera-decoded barcode output.
+ * Detected format metadata is MANDATORY: missing, unknown, UPC-E, or any
+ * unsupported format is rejected BEFORE `safeValidateBarcode()` runs.
+ */
+export function normalizeScannedBarcode(
+  rawValue: unknown,
+  detectedFormat: unknown
+): ScannedBarcodeResult {
+  const canonicalFormat = resolveCanonicalScannedFormat(detectedFormat);
+  if (canonicalFormat === null) {
+    return {
+      ok: false,
+      reason: "unsupported_format",
+      message:
+        "Unsupported or unverified barcode format. Scan an EAN-8, UPC-A, or EAN-13 packaged food barcode.",
+    };
+  }
+
+  const validation = safeValidateBarcode(rawValue);
+  if (!validation.ok) {
+    return {
+      ok: false,
+      reason: "invalid_barcode",
+      message: validation.message,
+    };
+  }
+
+  if (validation.barcode.barcodeFormat !== canonicalFormat) {
+    return {
+      ok: false,
+      reason: "unsupported_format",
+      message: `Decoded barcode length (${validation.barcode.barcodeFormat}) does not match reported format (${canonicalFormat}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    barcode: validation.barcode,
+  };
+}
+
+export function shouldThrottleScanHint(
+  lastShownAtMs: number | null,
+  nowMs: number,
+  cooldownMs: number = DEFAULT_SCAN_HINT_COOLDOWN_MS
+): boolean {
+  if (lastShownAtMs === null) {
+    return false;
+  }
+  return nowMs - lastShownAtMs < cooldownMs;
+}

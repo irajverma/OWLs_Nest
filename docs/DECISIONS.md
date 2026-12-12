@@ -92,10 +92,10 @@
 
 | Field | Value |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Approved *(implemented in M2)* |
 | **Date proposed** | 2026-11-26 |
-| **Date approved** | Pending |
-| **Decision** | Use the native BarcodeDetector Web API as primary (zero bundle cost, hardware-accelerated). Use `@zxing/browser` as a JavaScript fallback for Firefox and older iOS Safari. |
+| **Date approved** | 2026-12-12 |
+| **Decision** | Use the native `BarcodeDetector` Web API as primary (zero bundle cost, hardware-accelerated) and dynamically `import("@zxing/browser")` (`BrowserMultiFormatReader`) as a client-side fallback when native detection or required formats are unavailable or fail initialization. Enforce these M2 rules:<br>1. **Explicit start & on-device privacy:** Camera acquisition requires an explicit `"Start camera"` user click (never auto-started on mount); all frames remain strictly on-device with zero uploads or scan-history persistence.<br>2. **Single-stream fallback & session-scoped cleanup:** Acquire `MediaStream` once via `getUserMedia` and pass the same stream to ZXing `decodeFromStream` (never requesting a second stream or loading ZXing when `camera_api_unavailable`, `insecure_context`, `permission_denied`, or `no_camera` occurs). Scope tracks, RAF handles, and ZXing controls per session and tear down on scan, `"Stop camera"`, unmount, `visibilitychange` (`hidden`), and `pagehide`.<br>3. **Format scope (`D-M1-03` parity):** Restrict both native `BarcodeDetector` and ZXing `possibleFormats` strictly to `EAN-8`, `UPC-A`, and `EAN-13`, excluding `UPC-E` completely. Require non-empty decoded format metadata and validate every accepted scan via `safeValidateBarcode()`. |
 | **Alternatives considered** | QuaggaJS (rejected — abandoned), `zxing-js` only, React Native barcode library |
 | **Reasoning** | Native-first maximises performance on Android Chrome and Safari 17+. The JS fallback ensures broad browser support. QuaggaJS is abandoned. React Native is irrelevant — this is a web app. The original proposal mentioned "ZXing" (a Java library) — this was clarified to its JavaScript port. |
 

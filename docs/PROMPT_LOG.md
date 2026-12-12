@@ -198,3 +198,20 @@ Four-stage planning, implementation, and independent code review of M1-Frontend:
 - Replaced the planned client `useProduct` hook in `docs/ROADMAP.md` with Next.js 16 Server Component + `<Suspense>` rendering (`loadProductForRoute` → `fetchProductByBarcode`), without adding npm dependencies or nutrition scoring.
 - Verified `32/32` frontend unit tests, ESLint (`0` warnings), `tsc --noEmit`, `next build`, bundle isolation scan, error-boundary render tests, and isolated FastAPI + PostgreSQL 16 E2E checks (with mocked OFF transport); documented Chrome DevTools automation block for optional manual browser spot-check.
 - Stopped before staging, committing, or starting Milestone 2 pending explicit developer review.
+
+---
+
+## 2026-12-12 — PL-007 — Milestone 2 (Stages 1–3) Camera Barcode Scanning
+
+### Prompt summary
+
+Three-stage planning, review, and implementation of Milestone 2 camera barcode scanning:
+1. **Stage 1 & CI update:** Added `@zxing/browser@0.2.1`, updated `.github/workflows/ci.yml` to Node `24` LTS, and implemented `lib/scanner.ts` + `tests/scanner.test.ts` with mandatory format metadata and `UPC-E` exclusion.
+2. **Stage 2:** Implemented session-scoped `lib/scanner-controller.ts`, `useBarcodeDetector.ts`, `BarcodeScanner.tsx`, and `tests/scanner-controller.test.ts` covering `video.play()` failures, single-stream ZXing fallback, async cancellation races, camera switching, and duplicate-navigation locking.
+3. **Stage 3:** Created `app/scan/page.tsx`, added `Header.tsx` and `app/page.tsx` Scan links, verified `/scan` rendering and chunk isolation, and promoted `D-007` to `Approved`.
+
+### Resulting decisions or actions
+
+- Approved `D-007` (`BarcodeDetector` primary + same-stream dynamic `@zxing/browser` fallback, explicit `"Start camera"` button, `EAN-8`/`UPC-A`/`EAN-13` only, on-device processing).
+- Verified `53/53` unit tests, ESLint (`0` warnings), `tsc --noEmit`, `next build`, `/scan` SSR rendering, and bundle isolation (`0` `INTERNAL_API_URL` or ZXing leaks on `/`); noted physical device camera testing as outstanding.
+- Stopped before staging, committing, pushing, or starting Milestone 3.

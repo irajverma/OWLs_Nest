@@ -1,6 +1,8 @@
-import { AlertTriangle, FileText, Scale } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Camera, FileText, Scale } from "lucide-react";
 import { BarcodeEntryForm } from "@/components/lookup/BarcodeEntryForm";
 import { HealthStatusIndicator } from "@/components/lookup/HealthStatusIndicator";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -48,12 +50,25 @@ export default function HomePage() {
       </section>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Look up a product</CardTitle>
-          <CardDescription>
-            Validated locally before querying the backend cache and Open Food
-            Facts API v3.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle>Look up a product</CardTitle>
+            <CardDescription>
+              Validated locally before querying the backend cache and Open Food
+              Facts API v3.
+            </CardDescription>
+          </div>
+          <Link
+            href="/scan"
+            className={buttonVariants({
+              variant: "outline",
+              size: "lg",
+              className: "h-10 shrink-0 gap-2 px-4",
+            })}
+          >
+            <Camera className="size-4" aria-hidden="true" />
+            Scan with camera
+          </Link>
         </CardHeader>
         <CardContent>
           <BarcodeEntryForm />

@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`) complete. Milestone 1 (`M1-Backend`): `M1-A` (`8eb07b8`), `M1-B` (`a5c2a87`), `M1-C` (`1c3d89c`, `3ecaac9`, `056ed62`, `2a1a264`), `M1-D` (`f586456`, docs `d14b3f9`), and `M1-E` (`cfa70e6`) committed locally. Milestone 1 (`M1-Frontend`) Stages 1–4 are implemented and verified locally (`32/32` unit tests, ESLint, TypeScript, `next build`, and isolated live FastAPI + PostgreSQL 16 HTTP E2E checks passing; interactive Chrome browser verification blocked on `DevToolsActivePort` and tracked as manual checklist), pending local commit. `M2`–`M4` have **not** started; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`) and Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`) complete locally. Milestone 2 (Camera Barcode Scanning) Stages 1–3 are implemented and verified locally (`53/53` unit tests, ESLint, TypeScript, `next build`, and `/scan` bundle-isolation checks passing; real-device camera/browser verification outstanding), pending local commit. `M3`–`M4` have **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -95,7 +95,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 1B (M1-Frontend) — Manual Barcode & Product UI
 **Goal:** Enter a barcode manually in Next.js → see a product detail page with nutrition, ingredients, allergens, and honest missing/conflicting/stale indicators.
 **Estimated duration:** Week 5
-**Status:** 🟡 Stages 1–4 implemented & verified (pending local commit; automated Chrome browser check blocked on missing `DevToolsActivePort`)
+**Status:** ✅ Complete & committed locally (`0b37086`)
 
 **Completion criteria:** Manual barcode entry resolves to an SSR product page backed by `GET /api/v1/products/{barcode}`.
 
@@ -117,17 +117,18 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 2 — Camera Barcode Scanning
 **Goal:** Scan real product barcodes with the device camera.
 **Estimated duration:** Week 6–7
-**Status:** ⏳ Not started — depends on M1-Frontend
+**Status:** 🟡 Stages 1–3 implemented & verified (pending local commit; real-device camera verification outstanding)
 
 **Completion criteria:** Point a phone camera at a food product's barcode and reach the product page automatically.
 
 ### Frontend tasks
-- [ ] `useBarcodeDetector` hook: BarcodeDetector API primary, `@zxing/browser` JS fallback
-- [ ] Scanner page (`/scan`): camera feed + live barcode overlay
-- [ ] On successful decode: navigate to `/product/[barcode]`
-- [ ] Camera permission denied: graceful fallback to manual entry
-- [ ] Mobile-responsive layout across all pages
-- [ ] `@zxing/browser` package added
+- [x] `useBarcodeDetector` hook + `scanner-controller.ts`: explicit `"Start camera"` button, `BarcodeDetector` primary, same-stream dynamic `@zxing/browser` fallback (`EAN-8`, `UPC-A`, `EAN-13` only; `UPC-E` excluded; mandatory format metadata)
+- [x] Scanner page (`/scan`): camera viewfinder, status/error guidance, and on-device privacy notice
+- [x] On successful decode: stop camera cleanly and navigate once to `/product/[barcode]`
+- [x] Camera permission denied / missing / insecure / unavailable: graceful fallback to manual `BarcodeEntryForm`
+- [x] Mobile-responsive layout across `/`, `/scan`, and `/product/[barcode]` (plus `Header.tsx` & `app/page.tsx` Scan links)
+- [x] `@zxing/browser` (`0.2.1`) package added and CI updated to Node `24`
+- [ ] Real-device / live-browser camera verification checklist (EAN-13/UPC-A/EAN-8 hardware decode, permission denied, tab-switch LED shutoff)
 
 ### Dependencies to learn
 - BarcodeDetector API + MediaStream API (~2–3 hrs)

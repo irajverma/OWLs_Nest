@@ -36,6 +36,12 @@ export function Header() {
           >
             Lookup
           </Link>
+          <Link
+            href="/scan"
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            Scan
+          </Link>
         </nav>
       </div>
     </header>

@@ -451,3 +451,28 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 ### Git & Milestone Boundaries
 - No staging, commit, or push occurred; `HEAD` remains at `cfa70e6` (ahead `13` of `origin/main`).
 - Milestone 2 (`/scan`, camera barcode scanning) and Milestone 3 (scoring engine) remain unstarted.
+
+---
+
+## 2026-12-12 — Milestone 2 (Stages 1–3): Camera Barcode Scanning & /scan Integration (Pending Commit)
+
+### Completed
+- Recorded M1-Frontend local commit baseline: `0b37086` (`feat(frontend): complete M1-Frontend barcode lookup and product UI`).
+- Implemented M2 Camera Barcode Scanning across three reviewed stages without backend changes, scan history, uploads, or M3 scoring:
+  - **Stage 1 (`package.json`, `package-lock.json`, `lib/scanner.ts`, `tests/scanner.test.ts`, `scripts/run-tests.mjs`, `.github/workflows/ci.yml`):** Installed `@zxing/browser@0.2.1` (peer `@zxing/library@0.23.0`), updated CI `frontend-lint-test` Node.js from `20` to `24` LTS, implemented pure environment/capability probing (`insecure_context`, `camera_api_unavailable`, `native_detector_unavailable`, `native_formats_unsupported`, `native_init_failed`), `DOMException` classification, `configureZxingReader` restricted to `[EAN_8, UPC_A, EAN_13]`, and `normalizeScannedBarcode(rawValue, detectedFormat)` requiring explicit format metadata and excluding `UPC-E` before `safeValidateBarcode()`.
+  - **Stage 2 (`lib/scanner-controller.ts`, `components/scanner/{useBarcodeDetector,BarcodeScanner}.tsx`, `tests/scanner-controller.test.ts`):** Implemented session-scoped `SessionResources` lifecycle controller (`video.play()` failure → `stream_error`, single-stream ZXing fallback, `sessionId` race protection across `getUserMedia`/`OverconstrainedError`/enumeration/probe/`loadZxing`/`decodeFromStream`/late callbacks, duplicate-navigation lock, `visibilitychange`/`pagehide`/unmount cleanup) and accessible `BarcodeScanner` UI with explicit `"Start camera"` control and `BarcodeEntryForm` fallback.
+  - **Stage 3 (`app/scan/page.tsx`, `components/layout/Header.tsx`, `app/page.tsx`):** Added `/scan` App Router page, `"Scan"` header link, and `"Scan with camera"` home CTA, and promoted `D-007` to `Approved`.
+
+### Verification
+- `npm ci` (`frontend/`): passed (`537` packages, zero `EBADENGINE` warnings).
+- `npm test` (`frontend/scripts/run-tests.mjs`): **53 passed, 0 failed, 0 skipped** (`21` new M2 tests across `scanner.test.ts` and `scanner-controller.test.ts`).
+- `npm run type-check` (`tsc --noEmit`): **passed**.
+- `npm run lint` (`eslint`): **passed** (`0` errors, `0` warnings).
+- `npm run build` (`next build`): **passed** (`/` static `○`, `/scan` static `○`, `/_not-found` static `○`, `/product/[barcode]` partial prerender `◐`).
+- `/scan` SSR & chunk-isolation verification (`verify_scan_route.mjs` against `next start`): **passed** — confirmed `/` includes `href="/scan"` and `"Scan with camera"` with zero ZXing or `INTERNAL_API_URL` leakage, and `/scan` renders `"Start camera"`, on-device notice, and `BarcodeEntryForm`.
+- `git diff --check`: **passed**.
+- **Limitation:** Real-device hardware camera scanning, permission-denied browser prompts, and mobile Safari/Android video playback remain outstanding for manual device verification.
+
+### Git & Milestone Boundaries
+- No staging, commit, or push occurred; `HEAD` remains at `0b37086` (`14` ahead of `origin/main`).
+- Milestone 3 (scoring engine) remains unstarted and blocked on scoring formula approval.
