@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`) and Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`) complete locally. Milestone 2 (Camera Barcode Scanning) Stages 1–3 are implemented and verified locally (`53/53` unit tests, ESLint, TypeScript, `next build`, and `/scan` bundle-isolation checks passing; real-device camera/browser verification outstanding), pending local commit. `M3`–`M4` have **not** started; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`), Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`), and Milestone 2 (`8ca805a`, real-device camera check outstanding) complete locally. **M3 Stage 1 (Documentation Only)** (`docs/SCORING_METHODOLOGY_V1.md` + `D-015`) baseline, **Option B Stage 1 addendum + mandatory adapter-contract clarification**, and **Gate 1(v) Canonical Hash-Completeness Addendum (`21`-key contract & `23` vectors)** accepted `2026-12-14` as a **provisional, unvalidated** documentation baseline; **Stage 2+ implementation Not Started — Not Authorized** (requires separate explicit authorization). `M4` has **not** started; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -117,7 +117,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 2 — Camera Barcode Scanning
 **Goal:** Scan real product barcodes with the device camera.
 **Estimated duration:** Week 6–7
-**Status:** 🟡 Stages 1–3 implemented & verified (pending local commit; real-device camera verification outstanding)
+**Status:** ✅ Committed (`8ca805a`; real-device / live-browser camera verification checklist still outstanding)
 
 **Completion criteria:** Point a phone camera at a food product's barcode and reach the product page automatically.
 
@@ -136,28 +136,52 @@ Estimated pace: solo developer, ~10–15 hours/week.
 
 ---
 
-## Milestone 3 — Scoring Engine v1
-**Goal:** Every product receives a transparent, versioned nutrition score.
+## Milestone 3 — Nutrition Intelligence (Scoring Engine v1)
+**Goal:** Every eligible product receives a transparent, reproducible, versioned nutrition assessment (with honest withholding when incomplete/out-of-profile).
 **Estimated duration:** Week 8–10
-**Status:** ⏳ Not started — depends on M1-Backend
-**Blocker:** Scoring algorithm formula not yet designed. Developer approval required before implementation.
+**Status:** 🟡 Stage 1 baseline + Option B addendum & adapter-contract clarification + Gate 1(v) 21-key addendum accepted `2026-12-14` ([`docs/SCORING_METHODOLOGY_V1.md`](SCORING_METHODOLOGY_V1.md) + `D-015` — provisional & unvalidated documentation baseline only); Stage 2+ implementation **Not Started — Not Authorized** (requires separate explicit authorization)
 
-**Completion criteria:** Products display a grade and confidence score. The methodology is documented publicly. Products with insufficient data display an honest "unscoreable" state.
+**Completion criteria:** Eligible products display a normalized score / `A`–`E` presentation band (or ascending `B–A` interval when bounded) clearly labeled as a limited score over selected label nutrients (explicitly disclaiming overall nutritional quality, health/safety/medical/dietary-suitability claims, and official certification/endorsement), honest withholding (`scoreable = false`) when inputs/categories/schema cannot be scored, factual evidence disclosures only (no confidence score), separate processing indicators, and the planned static `/about/scoring` documentation page.
 
-### Pre-implementation requirement
-- [ ] Developer defines and approves scoring algorithm formula (nutrient weights, grade thresholds, minimum data requirements)
+### Stage 1 — Methodology & Decision Specification (Documentation Only — Baseline, Option B Addendum & Gate 1(v) 21-Key Addendum Accepted `2026-12-14`)
+- **Deliverables:** [`docs/SCORING_METHODOLOGY_V1.md`](SCORING_METHODOLOGY_V1.md), `D-015` in [`docs/DECISIONS.md`](DECISIONS.md), and synchronized tracking documentation.
+- **Stage boundary / exclusions:** Zero application code, Pydantic/TypeScript schemas, Alembic migrations, dependencies, or config changes. Acceptance covers documentation only and does **not** authorize Stage 2 or validate OFF v3.6 integration, real-world category qualification, beverage eligibility, or scientific/clinical validity.
+- **Gate to Stage 2:** Initial Stage 1 baseline (`2026-12-14`), Option B Stage 1 addendum + mandatory adapter-contract clarification (`2026-12-14`), and Gate 1(v) Canonical Hash-Completeness Addendum (`2026-12-14`, 21-key contract & 23 vectors) accepted; **separate explicit developer authorization still required before Stage 2 starts** (while keeping Section 9's Stage 2 synthetic fixture scope, deferred `total_sugars_proxy` parser completeness, unvalidated beverage scoring eligibility, and Stage 3+ OFF v3.6 / scientific-validation limits unresolved).
+- [x] Developer reviews and accepts initial Stage 1 methodology documentation (`D-015`, [`docs/SCORING_METHODOLOGY_V1.md`](SCORING_METHODOLOGY_V1.md) — **baseline accepted `2026-12-14` as provisional, unvalidated documentation baseline only; Stage 2+ not authorized**)
+- [x] Developer reviews and accepts Option B Stage 1 documentation addendum + mandatory adapter-contract clarification (`raw_product_type` 19th key, exact `type(v) is str`, scalar-preserving invalid numeric hashing, mandatory keyword-only `raw_payload: Mapping[str, Any]` contract with zero fallback & Stage 2/Stage 3 boundary, acyclic Stage 2 DAG / common registry dispatch / `test_scoring_adapter.py` / branch coverage specification — **accepted `2026-12-14` as documentation only; Stage 2+ remains Not Started — Not Authorized**)
+- [x] Developer reviews and accepts Gate 1(v) Canonical Hash-Completeness Addendum (`21`-key canonical payload adding `raw_nutriments_state` & `duplicate_nutrition_rows`, strict `type(v) is str | None` grouping, fail-closed unsupported-slot capture under Gate 1 precedence, type-safe `resolve_derivation_rule_version`, and `23` Section 8.1 reference vectors — **accepted `2026-12-14` as documentation only; Stage 2+ remains Not Started — Not Authorized**)
+- [ ] Developer explicitly authorizes **M3 Stage 2** implementation (`services/scoring/` pure engine & Stage 2 unit tests — **pending separate explicit authorization**)
+- [ ] Developer decides deferred Stage 2 / Stage 3+ items (confirming synthetic fixture authorization for Stage 2, unlocking `total_sugars_proxy` via parser span-completeness, keeping `non_dairy_beverages_100ml` unvalidated until `"100ml"` + accepted-provenance fixtures exist, capturing live `/api/v3.6/` fixtures for older stored OFF revisions, and resolving the Stage 3+ OFF v3.6 dependencies — `v3.6` integration, validated `product.nutrition` vs. M1 `nutriments` normalization without treating `source: "estimate"` as declarative/verified, `"manufacturer"`/`"packaging"` provenance without auto-allowing either, and beverage scoring coverage)
 
-### Backend tasks
-- [ ] Scoring engine v1 (`services/scoring/v1.py`): pure function, no side effects
-- [ ] Scoring registry (`services/scoring/registry.py`)
-- [ ] `scoring_results` table populated on every product fetch
-- [ ] Re-scoring logic: when engine version changes, existing products get new score row (never overwritten)
-- [ ] Unit tests: scoring engine with parametrised test cases including edge cases (all fields missing, some fields missing)
+### Stage 2 — Pure Scoring Domain Engine & Hashing (Not Started — Not Authorized)
+- **Dependencies:** Stage 1 baseline & Option B addendum (+ mandatory adapter-contract clarification) accepted (`2026-12-14`) **+ separate explicit Stage 2 authorization (pending)**; existing M1-C `NormalizedNutritionItem` / `NormalizedProduct` domain types; **explicit authorization to use synthetic normalized + explicit un-coerced `raw_payload` fixtures** while live `/api/v3/` (`schema_version = 999`) and `/api/v3.6/` (`nutriments = {}`) remain blocked and existing M1 `NormalizedProduct` / `ProductLookupResult` do not retain non-food / subclass / `Enum` raw types or `raw_payload` across the lookup boundary.
+- **Deliverables:** Pure, side-effect-free `services/scoring/` acyclic domain package (`Level 0 types.py` → `Level 1 hashing.py` [pure] → `Level 2 taxonomy.py` → `Level 3 adapter.py` & `v1.py` → `Level 4 registry.py` [common `get_scoring_engine` dispatch for `evaluate_score`, `compute_input_hash`, and `serialize_scoring_input`] → `Level 5 __init__.py` — `"v1.0.0"` specification once implemented), **mandatory keyword-only `adapter.build_scoring_input(normalized_product, *, raw_payload: Mapping[str, Any], ...)` contract** (no default and no silent fallback; Gate 1(i), Gate 1(ii), and canonical hashing derive raw fields strictly from supplied `raw_payload` and never reconstruct from `NormalizedProduct.product_type`, `NormalizedProduct.source_schema_version`, `raw_payload_dict()`, or `OFFProductRaw.model_dump()`; preserves raw vs. normalized separation and runtime `source_api_version` [`"v3"` vs. `"v3.6"`]), ordered Gate 1–5 eligibility & failure precedence, invalid scalar vs. non-scalar object encoding, `sugar_basis` derivation, separated `categories_tags` / `tags_sources.categories` exact matching, shared `_encode_raw_product_field()` + bounded depth-4 `_sanitize_non_json_schema_value()` (pinning the exact nested `float`-subclass wrapper key and distinguishing nested custom `list`/`dict`/`Mapping` subclasses from built-in `list`/`dict`) + recursive `_canonicalize_for_hash()`, implementing all 4 planned Stage 2 test suites (`backend/tests/test_scoring_adapter.py` [including explicit raw-payload fixtures, adversarial raw types, and no-fallback proofs], `tests/test_scoring_hashing.py` [including nested `float`/`list`/`dict`-subclass checks], `tests/test_scoring_taxonomy.py`, `tests/test_scoring_v1.py`) passing `uv run pytest -v --cov=app/services/scoring --cov-branch --cov-report=term-missing tests/test_scoring_adapter.py tests/test_scoring_hashing.py tests/test_scoring_taxonomy.py tests/test_scoring_v1.py` with **`>= 95%` statements**, **`>= 92%` branches**, and **`100%` statements + branches** on `hashing.py` & `registry.py`, and 30–50 synthetic product engineering benchmark (`non_dairy_beverages_100ml` kept flagged as empirically unvalidated).
+- **Stage boundary / exclusions:** Zero changes to M1 normalization, lookup, persistence, schemas, or ORM models/Alembic migrations; zero OFF HTTP client, API endpoint, or frontend UI changes; and **no claim of production cache-hit or DB recalculation integration** in Stage 2.
+- **Gate to Stage 3:** Independent review **PASS**, all offline unit/benchmark checks & branch coverage gates & Ruff/formatting passing, and explicit Stage 3 authorization.
+- [ ] Scoring engine v1 (`services/scoring/types.py`, `hashing.py`, `taxonomy.py`, `adapter.py`, `v1.py`) implementing the approved `v1.0.0` specification (`engine_version = "v1.0.0"` once implemented), mandatory-`raw_payload` `adapter.build_scoring_input(...)`, Gate 1–5 precedence, exact normalized tag matching, recursive hashing, and Stage 2 test suite (`test_scoring_adapter.py` incl. adversarial raw types, `test_scoring_hashing.py`, `test_scoring_taxonomy.py`, `test_scoring_v1.py` with `--cov-branch` targets)
+- [ ] Scoring registry (`services/scoring/registry.py`) & `__init__.py` common dispatch (`evaluate_score`, `compute_input_hash`, `serialize_scoring_input`)
 
-### Frontend tasks
-- [ ] `NutritionScore` component: grade badge + confidence indicator + "how scored" link
-- [ ] "How is this scored?" explainer page (`/about/scoring`)
-- [ ] Unscoreable state: distinct UI when `scoreable = false`
+### Stage 3 — Persistence, Migration & OFF v3.6 Integration (Not Started)
+- **Dependencies:** Stage 2 approved; Stage 3+ raw-payload/OFF v3.6 dependencies resolved (explicit `OFFFetchedProduct.raw_payload` live-fetch + `ProductSourceRecord.raw_payload` cache-hit/recalculation propagation without reconstruction from `NormalizedProduct`/`ProductLookupResult` scalars, PostgreSQL `JSONB` round-trip verification for raw `schema_version` / `product_type` values, live-fetch vs. cache-hit scoring parity, `v3.6` integration + validated `product.nutrition` vs. M1 `nutriments` normalization layer before pinning `/api/v3.6/product/{barcode}.json`, never treating `source: "estimate"` as declarative/verified, `"manufacturer"`/`"packaging"` category provenance, suitable `"100ml"` + accepted-provenance beverage fixtures, and older stored OFF revisions); existing M1-A/M1-B/M1-D models & `ProductLookupService`.
+- **Deliverables:** Alembic migration adding `scoring_results` (`UNIQUE (product_id, engine_version, input_hash)`, no `confidence` column) + `products` (`categories_tags`, `additives_tags`) + ORM models; pinning OFF client to `/api/v3.6/product/{barcode}.json` and extending `OFF_PRODUCT_FIELDS` / `OFFProductRaw` / `NormalizedProduct` / `ProductLookupResult` for `categories_tags`, `additives_tags`, and `raw_payload` propagation; integrating `ScoringService` into `ProductLookupService` (`OFFFetchedProduct.raw_payload` on live fetch/refresh and `ProductSourceRecord.raw_payload` on cache hit/recalculation, `ON CONFLICT DO NOTHING` append-only history, identical `ScoringInput`/`input_hash`/`ScoringResult` between live fetch and cache hit) and live PostgreSQL 16 integration + `JSONB` raw `schema_version` round-trip tests.
+- **Stage boundary / exclusions:** No public API route/response changes and no frontend UI changes.
+- **Gate to Stage 4:** Independent review **PASS**, all offline and live PostgreSQL 16 tests passing (`0` skipped), and explicit Stage 4 authorization.
+- [ ] `scoring_results` & `products` (`categories_tags`, `additives_tags`) Alembic migration + OFF `/api/v3.6/product/{barcode}.json` pinning + `ProductLookupService` integration + live PostgreSQL 16 tests
+
+### Stage 4 — Public API Schema Extension & HTTP Contract Tests (Not Started)
+- **Dependencies:** Stage 3 approved; existing M1-E `ProductResponse` schema and `GET /api/v1/products/{barcode}`.
+- **Deliverables:** Additive strict Pydantic v2 scoring/analysis response extension on `ProductResponse` (limited score / `A`–`E` presentation band / ascending interval, `missing_inputs`, `withholding_reason`, `sugar_basis`, `added_sugars` provenance disclosures, separate `additives_tags` / `from_palm_oil` cues; zero confidence field; `/api/v1/scoring/methodology` kept deferred), FastAPI API & live PostgreSQL HTTP tests, and OpenAPI schema verification.
+- **Stage boundary / exclusions:** No frontend UI or route changes.
+- **Gate to Stage 5:** Independent review **PASS**, full backend + OpenAPI + OpenSpec verification passing, and explicit Stage 5 authorization.
+- [ ] Public `ProductResponse` additive scoring/analysis contract, API/PostgreSQL HTTP tests, and OpenAPI verification
+
+### Stage 5 — Frontend Nutrition Intelligence UI & Static Explainer (Not Started)
+- **Dependencies:** Stage 4 approved; existing M1-Frontend SSR `/product/[barcode]` page and strict `lib/api.ts` / `lib/types.ts` parser.
+- **Deliverables:** Updated frontend TypeScript contracts & runtime parser; `NutritionScore` component (`A`–`E` band / ascending `{grade_min}–{grade_max}` interval, honest `scoreable = false` withheld state, factual evidence disclosures only, separate processing cues, and mandatory limited-nutrient / non-overall-quality / non-claim / non-endorsement safeguards); planned static `"How is this scored?"` page (`/about/scoring`); and frontend unit, lint, type-check, build, and SSR verification.
+- **Stage boundary / exclusions:** No M4 deployment/SEO work; no scientific reliability claims.
+- **Final M3 Gate:** Stage 5 independent review **PASS** + full-stack backend/PostgreSQL/frontend verification; separate **post-M3 gate** requiring independent nutrition-expert review & stratified validation before any clinical/scientific reliability claims:
+- [ ] `NutritionScore` component, strict `lib/api.ts` scoring contract updates, planned `/about/scoring` page, and distinct withheld UI state (`scoreable = false`)
+- [ ] Independent nutrition-expert review & stratified validation (post-M3 gate before any scientific reliability claims)
 
 ### Dependencies to learn
 - Algorithm design for scoring (domain knowledge, not new technology)

@@ -18,12 +18,12 @@ This is a **long-term product**. Development happens across multiple AI sessions
 
 | Item | Value |
 |---|---|
-| **Current phase** | M2 — Camera Barcode Scanning Implemented & Verified (Pending Local Commit) |
-| **Last updated** | 2026-12-12 |
-| **Architecture status** | M0, M1 (`D-M1-01`–`D-M1-07`), and M2 (`D-007` approved) |
-| **Implementation status** | M0 (`0196d36`), `M1-A`–`M1-E` (`cfa70e6`), and `M1-Frontend` (`0b37086`) are committed locally on `main` (`14` commits ahead of `origin/main`, unpushed). **M2 (Camera Barcode Scanning)** Stages 1–3 (`lib/scanner.ts`, `lib/scanner-controller.ts`, `components/scanner/{useBarcodeDetector,BarcodeScanner}.tsx`, `app/scan/page.tsx`, `Header.tsx` & `app/page.tsx` Scan links, `@zxing/browser@0.2.1`, and CI Node `24` update) are implemented and verified locally (`53/53` unit tests, ESLint `0` warnings, `tsc --noEmit`, `next build`, `/scan` SSR & chunk-isolation checks). Live browser and physical device camera verification remains an outstanding manual checklist. |
-| **Active milestone** | M2 — Camera Barcode Scanning (Verified, Pending Local Commit; M3 Scoring next after developer scoring-formula approval) |
-| **Next approved task** | Review M2 Stage 3 completion report and await explicit commit approval before M3 planning |
+| **Current phase** | M3 Stage 1 Accepted (`2026-12-14`: initial baseline + Option B addendum & adapter-contract clarification + Gate 1(v) 21-key addendum — docs only, provisional & unvalidated); Stage 2+ **Not Started — Not Authorized** |
+| **Last updated** | 2026-12-14 |
+| **Architecture status** | M0, M1 (`D-M1-01`–`D-M1-07`), and M2 (`D-007`) approved; M3 Stage 1 baseline (`D-015`, `SCORING_METHODOLOGY_V1.md`) **accepted `2026-12-14`**, **Option B Stage 1 addendum + mandatory adapter-contract clarification accepted `2026-12-14`**, and **Gate 1(v) Canonical Hash-Completeness Addendum (`21`-key contract) accepted `2026-12-14`** (`raw_product_type`, `raw_nutriments_state`, `duplicate_nutrition_rows` under strict Gate 1 precedence, strict `type(v) is str \| None` grouping, type-safe `resolve_derivation_rule_version`, mandatory keyword-only `raw_payload: Mapping[str, Any]` contract with zero fallback & explicit Stage 2/Stage 3 boundary, acyclic Stage 2 DAG / common `registry.py` dispatch / `test_scoring_adapter.py` / `--cov-branch` targets, `23` Section 8.1 reference vectors) as a **provisional, unvalidated, non-official, non-clinical specification** (not an implemented engine) |
+| **Implementation status** | M0 (`0196d36`), `M1-A`–`M1-E` (`cfa70e6`), `M1-Frontend` (`0b37086`), and `M2` (`8ca805a`) are committed locally on `main` (`15` commits ahead of `origin/main`, unpushed). **M3 Stage 1 (documentation only)** (`docs/SCORING_METHODOLOGY_V1.md`, `D-015`) baseline, **Option B Stage 1 addendum + mandatory adapter-contract clarification**, and **Gate 1(v) 21-key addendum** were accepted `2026-12-14`; **Stage 2+ implementation is Not Started — Not Authorized** and requires separate explicit developer approval (zero M3 code, tests, schemas, migrations, or config changes exist; Stage 3 raw-payload/JSONB parity, OFF v3.6 integration, real-world category/beverage qualification, and scientific validation remain open). Live browser and physical device camera verification for M2 remains an outstanding manual checklist. |
+| **Active milestone** | M3 — Scoring Engine v1 (Stage 1 baseline + Option B & Gate 1(v) 21-key addenda accepted `2026-12-14`; provisional & unvalidated; Stage 2+ **Not Started — Not Authorized**) |
+| **Next approved task** | Stop after Gate 1(v) 21-key Stage 1 addendum acceptance bookkeeping (`2026-12-14`) and await separate explicit developer authorization before starting M3 Stage 2 |
 
 ---
 
@@ -34,8 +34,8 @@ This is a **long-term product**. Development happens across multiple AI sessions
 | Local path | `A:\Money\OWL's Nest\OWLs_Nest` |
 | Remote | `https://github.com/irajverma/OWLs_Nest.git` |
 | Branch | `main` |
-| Commits at last session | `0b37086` (`feat(frontend): complete M1-Frontend barcode lookup and product UI` — local only, not pushed, ahead `14` of `origin/main`); prior local commits: `cfa70e6`, `d14b3f9`, `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
-| Application code | Full M1 (`backend/` + `frontend/`) committed locally; M2 camera scanning (`frontend/` + CI Node `24`) implemented and pending local commit |
+| Commits at last session | `8ca805a` (`feat(scanner): complete M2 camera barcode scanning` — local only, not pushed, ahead `15` of `origin/main`); prior local commits: `0b37086`, `cfa70e6`, `d14b3f9`, `f586456`, `2a1a264`, `056ed62`, `3ecaac9`, `1c3d89c`, `a5c2a87`, `153efe5`, `8eb07b8`, `60af228`, `23ab08a`, `0196d36`, `275d486` |
+| Application code | Full M1 (`backend/` + `frontend/`) and M2 (`frontend/` camera scanning + CI Node `24`) committed locally; M3 Stage 1 documentation + Option B addendum & adapter-contract clarification (`SCORING_METHODOLOGY_V1.md`, `D-015`) added (no M3 code yet) |
 
 **Always verify the actual Git state at session start:**
 ```bash
@@ -81,7 +81,7 @@ These rules are **non-negotiable**. They must be enforced in code, documentation
 |---|---|---|
 | Frontend framework | Next.js 16.4.6 (App Router) + React 19.3.0 + TypeScript | Approved & implemented (M0) |
 | UI | Tailwind CSS v4 + shadcn/ui | Approved & implemented (M0) |
-| Barcode scanning | BarcodeDetector API + `@zxing/browser` fallback | Approved (`D-007`) & implemented in `frontend/` (`M2`, pending commit) |
+| Barcode scanning | BarcodeDetector API + `@zxing/browser` fallback | Approved (`D-007`) & committed in `frontend/` (`M2`, `8ca805a`) |
 | Backend | Python 3.12 + FastAPI (0.165.0) | Approved & implemented (M0) |
 | Data validation | Pydantic v2 (2.14.4) | Approved & implemented (M0) |
 | ORM | SQLAlchemy 2.1.9 async (`>=2.1.0,<2.2.0`) | Approved & implemented (M0) |
@@ -128,8 +128,8 @@ Detailed sub-structures: see `docs/ARCHITECTURE.md` sections 5 and 6.
 | M0 — Foundation | Dev environment, scaffold, CI/CD | Week 1–2 | ✅ Complete (`0196d36`) |
 | M1-Backend | Product data foundation, OFF v3, DB schema & API | Week 3–4 | ✅ Complete (`cfa70e6`) |
 | M1-Frontend | Manual barcode & SSR product UI | Week 5 | ✅ Complete (`0b37086`) |
-| M2 — Camera Scanning | Live barcode detection | Week 6–7 | 🟡 Implemented & verified (pending commit; real-device camera check outstanding) |
-| M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | ⏳ Not started |
+| M2 — Camera Scanning | Live barcode detection | Week 6–7 | ✅ Committed (`8ca805a`; real-device camera check outstanding) |
+| M3 — Scoring Engine v1 | Nutrition scoring + UI | Week 8–10 | 🟡 Stage 1 docs + Option B addendum & adapter-contract clarification accepted `2026-12-14` (provisional/unvalidated; Stage 2+ **Not Started — Not Authorized**) |
 | M4 — Public MVP | Polish, security, SEO, deploy | Week 11–14 | ⏳ Not started |
 | M5 — Post-MVP | Accounts, history, personalisation | Unscheduled | 🔮 Deferred |
 
@@ -142,8 +142,8 @@ Full milestone details with task lists: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 | # | Question | Blocking |
 |---|---|---|
 | Q2 | What is the first launch market? | Scoring localisation decisions |
-| Q3 | What is the scoring algorithm formula for M3? | M3 implementation |
-| Q4 | What is the scoring grade scale (A–E, 1–10, etc.)? | M3 implementation |
+| Q3 | What is the scoring algorithm formula for M3? | Provisional, unvalidated `v1.0.0` specification (`D-015`, `docs/SCORING_METHODOLOGY_V1.md`) Stage 1 baseline + Option B addendum & adapter-contract clarification accepted `2026-12-14`; separate explicit Stage 2+ authorization, Stage 3 raw-payload/JSONB parity, OFF v3.6 integration, real-world category/beverage qualification & scientific validation still pending |
+| Q4 | What is the scoring grade scale (A–E, 1–10, etc.)? | Provisional `A`–`E` UI presentation bands (`80/60/40/20`) with mandatory non-claim safeguards (`D-015`, `docs/SCORING_METHODOLOGY_V1.md`) Stage 1 baseline + Option B addendum & adapter-contract clarification accepted `2026-12-14`; separate explicit Stage 2+ authorization still pending |
 | Q5 | Will the app be a PWA from day one, or a standard web app first? | M2 scope |
 | Q6 | Which backend host (Render / Railway / Fly.io) for deployment? | M4 infrastructure |
 
