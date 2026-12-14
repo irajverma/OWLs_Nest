@@ -50,6 +50,13 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: postgresql+asyncpg://owl:owl@localhost:5432/owls_nest_test
+          CORS_ORIGINS_RAW: http://localhost:3000
+          APP_ENV: test
+        run: alembic upgrade head
+
       - name: Run tests
         env:
           DATABASE_URL: postgresql+asyncpg://owl:owl@localhost:5432/owls_nest_test
@@ -85,4 +92,25 @@ jobs:
         run: npm run type-check
 
       - name: Run tests
-        run: npm test -- --run
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  openspec-validate:
+    name: OpenSpec — Validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install OpenSpec CLI
+        run: npm install -g @fission-ai/openspec@2.3.0
+
+      - name: Validate OpenSpec specifications
+        run: openspec validate --all
