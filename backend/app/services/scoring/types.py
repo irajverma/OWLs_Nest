@@ -1,0 +1,363 @@
+"""Pure domain types and constants for OWL's Nest Nutrition Scoring Engine."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+ENGINE_VERSION_V1 = "v1.0.0"
+DERIVATION_RULE_VERSION_M1C_V1 = "m1c-v1"
+CATEGORY_ROUTING_RULE_VERSION_V1 = "v1.0.0"
+TAG_SOURCE_CLASSIFICATION_RULE_VERSION_V1 = "v1.0.0"
+TAXONOMY_VERSION_V1 = "v1.0.0"
+TAG_SOURCE_RULE_VERSION_V1 = "v1.0.0"
+
+MAX_RAW_SCHEMA_SANITIZE_DEPTH = 4
+
+TRACKED_NUTRIENT_KEYS: tuple[str, ...] = (
+    "added_sugars",
+    "energy_kj",
+    "fiber",
+    "proteins",
+    "saturated_fat",
+    "sodium",
+    "sugars",
+)
+REQUIRED_NEGATIVE_KEYS_LEXICAL: tuple[str, ...] = (
+    "added_sugars",
+    "energy_kj",
+    "saturated_fat",
+    "sodium",
+)
+OPTIONAL_POSITIVE_KEYS_LEXICAL: tuple[str, ...] = ("fiber", "proteins")
+GATE_4D_NUTRIENT_ORDER: tuple[str, ...] = (
+    "energy_kj",
+    "saturated_fat",
+    "added_sugars",
+    "sodium",
+    "fiber",
+    "proteins",
+)
+
+# Independently pinned M3 v1.0.0 canonical nutrient keys and nutrition bases.
+# Changes to M1 nutrition_processor constants must never silently alter M3 v1 behavior.
+SUPPORTED_CANONICAL_NUTRIENT_KEYS: frozenset[str] = frozenset(
+    {
+        # Core nutrients
+        "energy_kcal",
+        "energy_kj",
+        "fat",
+        "saturated_fat",
+        "carbohydrates",
+        "sugars",
+        "fiber",
+        "proteins",
+        "salt",
+        "sodium",
+        # Supported mass micronutrients
+        "added_sugars",
+        "alpha_linolenic_acid",
+        "arachidonic_acid",
+        "beta_carotene",
+        "bicarbonate",
+        "biotin",
+        "butyric_acid",
+        "caffeine",
+        "calcium",
+        "capric_acid",
+        "caproic_acid",
+        "caprylic_acid",
+        "carnitine",
+        "chloride",
+        "cholesterol",
+        "choline",
+        "chromium",
+        "collagen",
+        "copper",
+        "creatine",
+        "docosahexaenoic_acid",
+        "eicosapentaenoic_acid",
+        "erythritol",
+        "fluoride",
+        "folate",
+        "folic_acid",
+        "fructose",
+        "glucose",
+        "insoluble_fiber",
+        "iodine",
+        "iron",
+        "lactose",
+        "lauric_acid",
+        "linoleic_acid",
+        "magnesium",
+        "maltodextrins",
+        "maltose",
+        "manganese",
+        "molybdenum",
+        "monounsaturated_fat",
+        "myristic_acid",
+        "nitrate",
+        "nucleotides",
+        "oleic_acid",
+        "omega_3_fat",
+        "omega_6_fat",
+        "omega_9_fat",
+        "palmitic_acid",
+        "pantothenic_acid",
+        "phosphorus",
+        "phytosterols",
+        "polyols",
+        "polyunsaturated_fat",
+        "potassium",
+        "selenium",
+        "silica",
+        "soluble_fiber",
+        "starch",
+        "stearic_acid",
+        "sucrose",
+        "sulphate",
+        "taurine",
+        "trans_fat",
+        "vitamin_a",
+        "vitamin_b1",
+        "vitamin_b12",
+        "vitamin_b2",
+        "vitamin_b6",
+        "vitamin_b9",
+        "vitamin_c",
+        "vitamin_d",
+        "vitamin_e",
+        "vitamin_k",
+        "vitamin_pp",
+        "zinc",
+        # Non-mass OFF nutrients
+        "alcohol",
+        "cocoa",
+        "collagen_meat_protein_ratio",
+        "fruits_vegetables_legumes_estimate",
+        "fruits_vegetables_nuts_estimate",
+        "glycemic_index",
+        "ph",
+    }
+)
+ALLOWED_NUTRITION_BASES: frozenset[str] = frozenset({"100g", "100ml", "serving"})
+
+
+def _freeze_canonical_dict(mapping: Mapping[Any, Any]) -> dict[str, Any]:
+    frozen: dict[str, Any] = {}
+    for k, v in mapping.items():
+        if type(k) is not str:
+            raise ScoringSerializationError(
+                f"Unsupported mapping key type in frozen canonical field: "
+                f"{type(k).__module__}.{type(k).__qualname__}"
+            )
+        frozen[k] = _freeze_canonical_value(v)
+    return frozen
+
+
+def _freeze_canonical_mapping(value: Any, *, field_name: str) -> MappingProxyType[str, Any]:
+    """Validate and deeply freeze an already-encoded canonical mapping field."""
+    if not isinstance(value, Mapping):
+        raise ScoringSerializationError(
+            f"{field_name} must be a Mapping, got "
+            f"{type(value).__module__}.{type(value).__qualname__}"
+        )
+    return MappingProxyType(_freeze_canonical_dict(value))
+
+
+def _freeze_canonical_value(value: Any) -> Any:
+    """Validate and recursively freeze already-encoded canonical values.
+
+    Only called on already-encoded canonical structures (never on raw caller objects
+    before `_encode_raw_product_field`) so hashing remains byte-for-byte identical.
+    """
+    if value is None or type(value) in (bool, int, str):
+        return value
+    if isinstance(value, Mapping):
+        return MappingProxyType(_freeze_canonical_dict(value))
+    if type(value) in (list, tuple):
+        return tuple(_freeze_canonical_value(item) for item in value)
+    raise ScoringSerializationError(
+        f"Unsupported canonical value type in frozen ScoringInput field: "
+        f"{type(value).__module__}.{type(value).__qualname__}"
+    )
+
+
+class TagSourceClass(StrEnum):
+    """Normalized category provenance classification from OFF tags_sources.categories."""
+
+    ACCEPTED_USER = "accepted_user"
+    ACCEPTED_PACKAGER = "accepted_packager"
+    ACCEPTED_PROPERTY = "accepted_property"
+    INFERRED_PACKAGING = "inferred_packaging"
+    INFERRED_RULES = "inferred_rules"
+    INFERRED_ML = "inferred_ml"
+    UNATTRIBUTED = "unattributed"
+    UNKNOWN_SOURCE = "unknown_source"
+    MALFORMED_TAGS_SOURCES = "malformed_tags_sources"
+
+
+ScoringProfile = Literal["general_solid_foods_100g", "non_dairy_beverages_100ml"]
+ActiveBasis = Literal["100g", "100ml"]
+GradeBand = Literal["A", "B", "C", "D", "E"]
+SugarBasis = Literal["added_sugars"]
+CategoryTagsState = Literal["valid", "missing", "malformed", "not_evaluated"]
+TagsSourcesState = Literal["present", "absent", "malformed", "not_evaluated"]
+CategoryProvenance = Literal[
+    "attributed_accepted",
+    "attributed_inferred_only",
+    "attributed_unknown_source",
+    "unattributed",
+    "malformed",
+    "not_evaluated",
+]
+WithholdingReason = Literal[
+    "unsupported_product_type",
+    "unsupported_source_schema_version",
+    "malformed_categories_tags",
+    "missing_categories_tags",
+    "missing_or_invalid_nutriments",
+    "out_of_profile_coverage",
+    "ambiguous_category",
+    "invalid_or_conflicting_required_nutrient",
+    "not_applicable_required_nutrient",
+    "conflicting_or_invalid_total_sugars",
+    "invalid_or_conflicting_positive_nutrient",
+    "not_applicable_positive_nutrient",
+    "ineligible_value_origin",
+    "mismatched_nutrient_basis",
+    "unsupported_nutrient_unit",
+    "ineligible_numeric_value",
+    "ineligible_derived_nutrient",
+    "missing_required_negative_nutrient",
+    "missing_or_ineligible_added_sugars",
+    "added_sugars_exceeds_total_sugars",
+    "withheld_insufficient_positive_data",
+]
+
+
+class ScoringSerializationError(ValueError):
+    """Raised when canonical hash serialization encounters an unsupported type or key."""
+
+
+@dataclass(frozen=True, slots=True)
+class UpstreamDerivationSnapshot:
+    """Canonical upstream nutrient provenance for derived scoring inputs."""
+
+    upstream_present: bool
+    upstream_nutrient_key: str | None
+    upstream_value: Any
+    upstream_unit: str | None
+    upstream_basis: str | None
+    upstream_data_state: str | None
+    upstream_value_origin: str | None
+    upstream_derivation_note: str | None
+    upstream_derivation_rule_version: Literal["m1c-v1"] | None
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringNutrientSnapshot:
+    """Canonical per-nutrient input snapshot on active_basis."""
+
+    nutrient_key: str
+    row_present: bool
+    value: Any
+    unit: str | None
+    basis: str
+    data_state: str | None
+    value_origin: str | None
+    derivation_note: str | None
+    derivation_rule_version: Literal["m1c-v1"] | None
+    upstream: UpstreamDerivationSnapshot | None
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringDuplicateRowSnapshot:
+    """Immutable 8-field snapshot for Gate 1(v-b) duplicate or unsupported-slot rows."""
+
+    nutrient_key: Any
+    basis: Any
+    value: Any
+    unit: Any
+    data_state: Any
+    value_origin: Any
+    derivation_note: Any
+    derivation_rule_version: Literal["m1c-v1"] | None
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringInput:
+    """Canonical 21-key scoring input snapshot for deterministic hashing and evaluation."""
+
+    engine_version: str
+    derivation_rule_version: str
+    category_routing_rule_version: str
+    taxonomy_hash: str
+    tag_source_classification_rule_version: str
+    tag_source_rule_hash: str
+    basis: ActiveBasis | None
+    categories_tags_state: CategoryTagsState
+    category_provenance: CategoryProvenance
+    duplicate_nutrition_rows: tuple[ScoringDuplicateRowSnapshot, ...]
+    normalized_categories_tags: tuple[str, ...]
+    profile: ScoringProfile | None
+    raw_nutriments_state: str
+    raw_product_type: Mapping[str, Any]
+    raw_schema_version: Mapping[str, Any]
+    source_api_version: str
+    source_schema_version: int | None
+    sugar_basis: SugarBasis | None
+    tags_sources_canonical: Mapping[str, tuple[str, ...]]
+    tags_sources_state: TagsSourcesState
+    nutrients: tuple[ScoringNutrientSnapshot, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "raw_product_type",
+            _freeze_canonical_mapping(self.raw_product_type, field_name="raw_product_type"),
+        )
+        object.__setattr__(
+            self,
+            "raw_schema_version",
+            _freeze_canonical_mapping(self.raw_schema_version, field_name="raw_schema_version"),
+        )
+        object.__setattr__(
+            self,
+            "tags_sources_canonical",
+            _freeze_canonical_mapping(
+                self.tags_sources_canonical, field_name="tags_sources_canonical"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringResult:
+    """Deterministic output of OWL's Nest Nutrition Scoring Engine."""
+
+    engine_version: str
+    input_hash: str
+    scoreable: bool
+    profile: ScoringProfile | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasis | None
+    is_interval: bool
+    score: Decimal | None
+    score_min: Decimal | None
+    score_max: Decimal | None
+    grade: GradeBand | None
+    grade_min: GradeBand | None
+    grade_max: GradeBand | None
+    withholding_reason: WithholdingReason | None
+    missing_inputs: tuple[str, ...]
+    warnings: tuple[str, ...]
+    negative_points: int | None
+    positive_points_min: int | None
+    positive_points_max: int | None
+    protein_capped: bool
