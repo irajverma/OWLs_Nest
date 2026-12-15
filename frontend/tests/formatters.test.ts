@@ -483,3 +483,44 @@ test("formatDataQualitySummary and formatProvenanceSummary preserve OFF attribut
   assert.equal(provSummary.freshnessWarning, true);
   assert.ok(provSummary.staleMessage?.includes("timed out"));
 });
+
+test("proposal-a: distinguishes declared zero from fine-precision nonzero nutrition strings", () => {
+  const zeroItem: NutritionValueResponse = {
+    nutrient_key: "vitamin_d",
+    basis: "100g",
+    value: "0.0000",
+    reported_value: null,
+    unit: "g",
+    data_state: "known",
+    value_origin: "declared",
+    source_name: "open_food_facts",
+    raw_value_text: "0",
+    raw_unit: "g",
+    issue: null,
+  };
+  const zeroRow = formatNutritionRow(zeroItem);
+  assert.equal(zeroRow.isZero, true);
+  assert.equal(zeroRow.isAvailable, true);
+  assert.equal(zeroRow.value, "0.0000");
+
+  for (const raw of ["0.00000357", "0.00000000357"] as const) {
+    const fineItem: NutritionValueResponse = {
+      nutrient_key: "vitamin_d",
+      basis: "100g",
+      value: raw,
+      reported_value: null,
+      unit: "g",
+      data_state: "known",
+      value_origin: "inferred",
+      source_name: "open_food_facts",
+      raw_value_text: raw,
+      raw_unit: "g",
+      issue: null,
+    };
+    const formatted = formatNutritionRow(fineItem);
+    assert.equal(formatted.isZero, false);
+    assert.equal(formatted.isAvailable, true);
+    assert.equal(formatted.value, raw);
+    assert.equal(formatted.unit, "g");
+  }
+});

@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from sqlalchemy import CHAR, CheckConstraint, inspect, pool, text
+from sqlalchemy import CHAR, CheckConstraint, inspect, pool, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import configure_mappers
@@ -100,7 +100,10 @@ def test_nutrition_and_source_record_constraints_declared() -> None:
         "ck_product_nutrition_none_origin_null_value",
         "ck_product_nutrition_state_origin_value",
         "ck_product_nutrition_nonnegative_value",
+        "ck_product_nutrition_value_magnitude",
     }.issubset(nutrition_checks)
+    assert Base.metadata.tables["product_nutrition"].c.value_numeric.type.precision is None
+    assert Base.metadata.tables["product_nutrition"].c.value_numeric.type.scale is None
     assert "uq_product_nutrition_key_basis" in _unique_constraint_names("product_nutrition")
 
     allergen_checks = _check_constraint_names("product_allergens")
@@ -354,6 +357,71 @@ async def test_live_db_allows_zero_nutrition_when_explicitly_known() -> None:
         ]
         session.add(product)
         await session.flush()
+
+
+async def test_live_db_allows_fine_precision_and_rejects_magnitude_overflow() -> None:
+    """Verify unconstrained NUMERIC preserves >4 decimal places while enforcing <10^8."""
+    async for session in _get_live_session():
+        ver = await session.scalar(text("SELECT version_num FROM alembic_version"))
+        if ver != "0002":
+            pytest.skip("Migration 0002 has not been applied to public schema.")
+
+        product = _make_sample_product()
+        product.nutrition_facts = [
+            ProductNutrition(
+                nutrient_key="vitamin_d3",
+                basis="100g",
+                value_numeric=Decimal("0.0000000013125"),
+                unit="g",
+                data_state="known",
+                value_origin="inferred",
+            ),
+            ProductNutrition(
+                nutrient_key="energy_kj",
+                basis="100g",
+                value_numeric=Decimal("99999999.99995"),
+                unit="kJ",
+                data_state="known",
+                value_origin="inferred",
+            ),
+        ]
+        session.add(product)
+        await session.flush()
+        pid = product.id
+        session.expire_all()
+        loaded_d3 = await session.scalar(
+            select(ProductNutrition).where(
+                ProductNutrition.product_id == pid,
+                ProductNutrition.nutrient_key == "vitamin_d3",
+            )
+        )
+        assert loaded_d3 is not None
+        assert loaded_d3.value_numeric == Decimal("0.0000000013125")
+        loaded_kj = await session.scalar(
+            select(ProductNutrition).where(
+                ProductNutrition.product_id == pid,
+                ProductNutrition.nutrient_key == "energy_kj",
+            )
+        )
+        assert loaded_kj is not None
+        assert loaded_kj.value_numeric == Decimal("99999999.99995")
+
+    await _assert_nutrition_invariant_fails(
+        _make_sample_product(gtin14="03017620422010", barcode="3017620422010"),
+        nutrient_key="energy_kj",
+        basis="100g",
+        value_numeric=Decimal("100000000"),
+        data_state="known",
+        value_origin="inferred",
+    )
+    await _assert_nutrition_invariant_fails(
+        _make_sample_product(gtin14="03017620422011", barcode="3017620422011"),
+        nutrient_key="vitamin_d3",
+        basis="100g",
+        value_numeric=Decimal("-0.000000001"),
+        data_state="known",
+        value_origin="declared",
+    )
 
 
 async def test_live_db_enforces_allergen_free_from_and_preserves_conflicts() -> None:

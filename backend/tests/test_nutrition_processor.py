@@ -61,7 +61,8 @@ def _assert_db_invariants(item: NormalizedNutritionItem) -> None:
         assert item.value_numeric >= Decimal("0")
         assert not item.value_numeric.is_signed()
         assert item.value_numeric < Decimal("100000000")
-        assert item.value_numeric.as_tuple().exponent == -4
+        exp = item.value_numeric.as_tuple().exponent
+        assert isinstance(exp, int) and -24 <= exp <= -4
 
     if item.value_origin == "none":
         assert item.value_numeric is None
@@ -189,8 +190,10 @@ def test_explicit_zero_and_negative_zero_canonicalization() -> None:
         ({"energy-kcal_100g": 200, "energy-kcal_unit": "kJ"}, "unsupported_unit"),
         ({"fat_100g": 100.0001}, "exceeds_100g_physical_limit"),
         ({"fat_100g": "100.00005"}, "exceeds_100g_physical_limit"),
+        ({"fat_100g": "100.00004"}, "exceeds_100g_physical_limit"),
         ({"energy-kcal_100g": "100000000"}, "numeric_overflow"),
-        ({"energy-kcal_100g": "99999999.99995"}, "numeric_overflow"),
+        ({"vitamin-d_100g": "1e-25"}, "excessive_decimal_precision"),
+        ({"vitamin-d_100g": "0.1234567890123456789012345"}, "excessive_decimal_precision"),
     ],
 )
 def test_invalid_values_preserve_raw_text_and_unit_with_null_numeric(
@@ -204,7 +207,11 @@ def test_invalid_values_preserve_raw_text_and_unit_with_null_numeric(
     target_key = (
         "sodium"
         if "sodium_100g" in nutriments
-        else ("energy_kcal" if "energy-kcal_100g" in nutriments else "fat")
+        else (
+            "energy_kcal"
+            if "energy-kcal_100g" in nutriments
+            else ("vitamin_d" if "vitamin-d_100g" in nutriments else "fat")
+        )
     )
     item = by_key[target_key]
     assert item.data_state == "invalid"
@@ -216,13 +223,14 @@ def test_invalid_values_preserve_raw_text_and_unit_with_null_numeric(
 
 
 def test_empty_and_whitespace_strings_and_exact_100g_mass_bound() -> None:
-    """Empty strings count as missing/unknown; exact 100.0000g mass is valid."""
+    """Empty strings count as missing/unknown; exact 100.0000g mass and <10^8 energy are valid."""
     raw = _make_raw_product(
         nutriments={
             "fat_100g": "",
             "sugars_100g": "   ",
             "carbohydrates_100g": Decimal("100.0000"),
-            "proteins_100g": "100.00004",
+            "proteins_100g": "99.99995",
+            "energy-kcal_100g": "99999999.99995",
         }
     )
     result = normalize_nutrition(raw)
@@ -232,7 +240,9 @@ def test_empty_and_whitespace_strings_and_exact_100g_mass_bound() -> None:
     assert by_key["carbohydrates"].data_state == "known"
     assert by_key["carbohydrates"].value_numeric == Decimal("100.0000")
     assert by_key["proteins"].data_state == "known"
-    assert by_key["proteins"].value_numeric == Decimal("100.0000")
+    assert by_key["proteins"].value_numeric == Decimal("99.99995")
+    assert by_key["energy_kcal"].data_state == "known"
+    assert by_key["energy_kcal"].value_numeric == Decimal("99999999.99995")
     _assert_all_invariants(result)
 
 
@@ -771,3 +781,79 @@ def test_determinism_across_dict_orders_collision_detection_and_state_tags() -> 
     assert "saturated-fat=-1.0" in (sf.raw_value_text or "")
     assert "saturated_fat=bad" in (sf.raw_value_text or "")
     _assert_all_invariants(both_invalid)
+
+
+def test_tuple_decimal_precision_helper_context_independence_and_boundaries() -> None:
+    """Verify exact tuple-based precision validation under low Decimal context precision."""
+    from decimal import localcontext
+
+    from app.services.nutrition_processor import _normalize_nutrition_decimal
+
+    with localcontext() as ctx:
+        ctx.prec = 4
+        # 25 significant fractional digits rejected even when ctx.prec=4
+        res, err = _normalize_nutrition_decimal(Decimal("0.1234567890123456789012345"))
+        assert res is None and err == "excessive_decimal_precision"
+
+        # 1e-25 rejected
+        res, err = _normalize_nutrition_decimal(Decimal("1e-25"))
+        assert res is None and err == "excessive_decimal_precision"
+
+        # 24 sig fractional digits with trailing zeros beyond 24 is ACCEPTED and exact
+        res, err = _normalize_nutrition_decimal(Decimal("0.5000000000000000000000000"))
+        assert err is None and res == Decimal("0.5000")
+
+        # Exact 24-digit boundary
+        res, err = _normalize_nutrition_decimal(Decimal("1e-24"))
+        assert err is None and res == Decimal("1e-24")
+
+        # Positive exponent
+        res, err = _normalize_nutrition_decimal(Decimal("5e2"))
+        assert err is None and res == Decimal("500.0000")
+
+        # Below 10^8 magnitude limit, exact 5 fractional places preserved
+        res, err = _normalize_nutrition_decimal(Decimal("99999999.99995"))
+        assert err is None and res == Decimal("99999999.99995")
+
+        # Many integer digits + insignificant trailing fractional zeros
+        res, err = _normalize_nutrition_decimal(Decimal("12345678.1000000000000000000000000"))
+        assert err is None and res == Decimal("12345678.1000")
+
+        # Micro-scale trace nutrient preserved without rounding to zero
+        res, err = _normalize_nutrition_decimal(Decimal("0.00000357"))
+        assert err is None and res == Decimal("0.00000357")
+
+        res, err = _normalize_nutrition_decimal(Decimal("3.57e-9"))
+        assert err is None and res == Decimal("3.57E-9")
+
+        # Declared zero normalized canonically
+        res, err = _normalize_nutrition_decimal(Decimal("-0.0000000000"))
+        assert err is None and res == Decimal("0.0000") and not res.is_signed()
+
+
+def test_m1c_derivation_quantization_remains_compatible_with_scoring_v1() -> None:
+    """Verify fine-precision inputs work while M1-C derived energy and salt remain 0.0001."""
+    fine_res = normalize_nutrition(
+        _make_raw_product(nutriments={"vitamin-d_100g": "0.00000357", "fat_100g": "0.00001"})
+    )
+    vit_d = _by_key(fine_res.items, "100g")["vitamin_d"]
+    assert vit_d.data_state == "known"
+    assert vit_d.value_numeric == Decimal("0.00000357")
+    fat = _by_key(fine_res.items, "100g")["fat"]
+    assert fat.value_numeric == Decimal("0.00001")
+
+    # Derived energy kJ from kcal -> 0.0001
+    derived_energy = normalize_nutrition(
+        _make_raw_product(nutriments={"energy-kcal_100g": "10.12345"})
+    )
+    kj = _by_key(derived_energy.items, "100g")["energy_kj"]
+    assert kj.data_state == "known"
+    assert kj.value_origin == "derived"
+    assert kj.value_numeric == Decimal("42.3565")
+
+    # Derived salt from sodium -> 0.0001
+    derived_salt = normalize_nutrition(_make_raw_product(nutriments={"sodium_100g": "0.12345"}))
+    salt = _by_key(derived_salt.items, "100g")["salt"]
+    assert salt.data_state == "known"
+    assert salt.value_origin == "derived"
+    assert salt.value_numeric == Decimal("0.3086")

@@ -617,3 +617,105 @@ def test_unexpected_fields_rejected_across_public_schemas() -> None:
             "details": {"submitted_barcode": "3017620422004"},
         }
     }
+
+
+@pytest.mark.parametrize(
+    ("raw_val", "expected_json"),
+    [
+        (Decimal("0"), "0.0000"),
+        (Decimal("0.0"), "0.0000"),
+        (Decimal("-0.0000"), "0.0000"),
+        (Decimal("0E-12"), "0.0000"),
+        (Decimal("0E+99999999"), "0.0000"),
+        (Decimal("0.0400"), "0.0400"),
+        (Decimal("0.5000000000000000000000000"), "0.5"),
+        (Decimal("0." + "5" + "0" * 1000), "0.5"),
+        (Decimal("0.00000357"), "0.00000357"),
+        (Decimal("3.57E-9"), "0.00000000357"),
+        (Decimal("1E-24"), "0.000000000000000000000001"),
+        (Decimal("99999999.99995"), "99999999.99995"),
+        (Decimal("99999999." + "9" * 24), "99999999." + "9" * 24),
+        (Decimal("5E+2"), "500"),
+    ],
+)
+def test_proposal_a_fixed_point_serialization_valid_cases(
+    raw_val: Decimal, expected_json: str
+) -> None:
+    """Verify valid Decimals serialize canonically without scientific notation or float drift."""
+    from app.schemas.product import _serialize_bounded_fixed_point
+
+    item = NutritionValueResponse(
+        nutrient_key="vitamin_d",
+        basis="100g",
+        value=raw_val,
+        unit="g",
+        data_state="known",
+        value_origin="inferred",
+    )
+    dumped = item.model_dump(mode="json")
+    assert dumped["value"] == expected_json
+    assert _serialize_bounded_fixed_point(raw_val) == expected_json
+
+
+@pytest.mark.parametrize(
+    "bad_val",
+    [
+        Decimal("100000000"),
+        Decimal("1E+100000000"),
+        Decimal("1E-100000000"),
+        Decimal("1E-25"),
+        Decimal("0.1234567890123456789012345"),
+        Decimal("0." + "5" + "0" * 1000 + "1"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+    ],
+)
+def test_proposal_a_bounded_serializer_rejects_out_of_policy_and_extreme_exponents(
+    bad_val: Decimal,
+) -> None:
+    """Verify extreme exponents, excessive precision, and overflow fail validation before allocation."""
+    from app.schemas.product import _serialize_bounded_fixed_point, _validate_bounded_decimal
+
+    with pytest.raises(ValidationError):
+        NutritionValueResponse(
+            nutrient_key="vitamin_d",
+            basis="100g",
+            value=bad_val,
+            unit="g",
+            data_state="known",
+            value_origin="inferred",
+        )
+
+    with pytest.raises(ValueError):
+        _validate_bounded_decimal(bad_val)
+
+    with pytest.raises(ValueError):
+        _serialize_bounded_fixed_point(bad_val)
+
+
+def test_proposal_a_negative_nonzero_behavior_for_non_negative_vs_finite_decimal() -> None:
+    """Verify NonNegativeDecimal rejects negative nonzero while FiniteDecimal preserves signed fixed-point."""
+    from app.schemas.product import _serialize_bounded_fixed_point
+
+    with pytest.raises(ValidationError):
+        NutritionValueResponse(
+            nutrient_key="fat",
+            basis="100g",
+            value=Decimal("-0.0001"),
+            unit="g",
+            data_state="known",
+            value_origin="declared",
+        )
+
+    node = IngredientNodeResponse(
+        position=1,
+        id="en:salt",
+        text="Salt",
+        percent=Decimal("-0.0001"),
+    )
+    assert node.model_dump(mode="json")["percent"] == "-0.0001"
+    assert _serialize_bounded_fixed_point(Decimal("-0.0001")) == "-0.0001"
+    with pytest.raises(ValueError):
+        _serialize_bounded_fixed_point(Decimal("-1E+100000000"))
+    with pytest.raises(ValueError):
+        _serialize_bounded_fixed_point(Decimal("-1E-25"))

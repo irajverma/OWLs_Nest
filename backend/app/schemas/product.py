@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 if TYPE_CHECKING:
     from app.services.product_lookup import ProductLookupResult
@@ -47,8 +47,77 @@ LookupCacheStatusLiteral = Literal[
     "stale_fallback",
 ]
 
-FiniteDecimal = Annotated[Decimal, Field(allow_inf_nan=False)]
-NonNegativeDecimal = Annotated[Decimal, Field(ge=Decimal("0"), allow_inf_nan=False)]
+_MAX_SERIALIZER_INT_DIGITS = 8
+_MAX_SERIALIZER_FRAC_DIGITS = 24
+_MAX_SERIALIZER_COEFF_LEN = _MAX_SERIALIZER_INT_DIGITS + _MAX_SERIALIZER_FRAC_DIGITS
+
+
+def _validate_bounded_decimal(value: Decimal) -> Decimal:
+    """Validate Decimal magnitude (<10^8) and precision (<=24 sig frac digits) via as_tuple()."""
+    tup = value.as_tuple()
+    exp = tup.exponent
+    if not isinstance(exp, int):
+        raise ValueError("Decimal value must be finite.")
+    if all(d == 0 for d in tup.digits):
+        return Decimal("0.0000")
+    digits = tup.digits
+    n = len(digits)
+    tz = 0
+    while tz < n and digits[n - 1 - tz] == 0:
+        tz += 1
+    trimmed_len = n - tz
+    eff_exp = exp + tz
+    if trimmed_len + eff_exp > _MAX_SERIALIZER_INT_DIGITS:
+        raise ValueError(
+            "Decimal magnitude exceeds maximum allowed 8 integer digits (< 100000000)."
+        )
+    if max(0, -eff_exp) > _MAX_SERIALIZER_FRAC_DIGITS:
+        raise ValueError("Decimal fractional precision exceeds maximum 24 digits.")
+    return value
+
+
+def _serialize_bounded_fixed_point(value: Decimal) -> str:
+    """Serialize any bounded finite Decimal without scientific notation; zeros emit '0.0000'."""
+    _validate_bounded_decimal(value)
+    tup = value.as_tuple()
+    exp = tup.exponent
+    assert isinstance(exp, int)
+    if all(d == 0 for d in tup.digits):
+        return "0.0000"
+    digits = tup.digits
+    n = len(digits)
+    tz = 0
+    while tz < n and digits[n - 1 - tz] == 0:
+        tz += 1
+    trimmed = digits[: n - tz]
+    eff_exp = exp + tz
+    keep_original = (
+        exp >= 0 or -exp <= _MAX_SERIALIZER_FRAC_DIGITS
+    ) and n <= _MAX_SERIALIZER_COEFF_LEN
+    use_digits, use_exp = (digits, exp) if keep_original else (trimmed, eff_exp)
+    sign_prefix = "-" if tup.sign else ""
+    coeff = "".join(str(d) for d in use_digits)
+    if use_exp >= 0:
+        return f"{sign_prefix}{coeff}{'0' * use_exp}"
+    frac_len = -use_exp
+    if len(coeff) <= frac_len:
+        return f"{sign_prefix}0.{coeff.rjust(frac_len, '0')}"
+    split = len(coeff) - frac_len
+    return f"{sign_prefix}{coeff[:split]}.{coeff[split:]}"
+
+
+FiniteDecimal = Annotated[
+    Decimal,
+    Field(allow_inf_nan=False),
+    AfterValidator(_validate_bounded_decimal),
+    PlainSerializer(_serialize_bounded_fixed_point, return_type=str, when_used="json"),
+]
+NonNegativeDecimal = Annotated[
+    Decimal,
+    Field(ge=Decimal("0"), allow_inf_nan=False),
+    AfterValidator(_validate_bounded_decimal),
+    PlainSerializer(_serialize_bounded_fixed_point, return_type=str, when_used="json"),
+]
 
 DEFAULT_OFF_ATTRIBUTION = (
     "Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; images CC-BY-SA)."

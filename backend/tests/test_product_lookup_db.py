@@ -636,3 +636,113 @@ async def test_live_db_invalidation_recovery_and_rollback_atomicity(
         assert ing_count == 1
 
     await client.aclose()
+
+
+async def test_isolated_db_fine_precision_roundtrip_cache_miss_and_hit() -> None:
+    """Verify PostgreSQL 0002 cache miss -> DB persistence -> cache hit -> ProductResponse JSON."""
+    import uuid
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.engine import make_url
+
+    from app.schemas import ProductResponse
+
+    base_url = make_url(settings.database_url)
+    admin_url = base_url.set(database="postgres")
+    temp_db_name = f"owls_lookup_prec_{uuid.uuid4().hex[:10]}"
+    temp_url = base_url.set(database=temp_db_name)
+
+    admin_engine = create_async_engine(
+        admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool
+    )
+    try:
+        async with admin_engine.connect() as conn:
+            await conn.execute(text(f'CREATE DATABASE "{temp_db_name}"'))
+    except (OperationalError, OSError) as exc:
+        await admin_engine.dispose()
+        pytest.skip(f"PostgreSQL 16 not reachable for isolated lookup precision test: {exc}")
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+
+    original_db_url = settings.database_url
+    temp_engine = None
+    client = None
+    try:
+        settings.database_url = temp_url.render_as_string(hide_password=False)
+        await asyncio.to_thread(command.upgrade, cfg, "head")
+
+        temp_engine = create_async_engine(temp_url, poolclass=pool.NullPool)
+        factory = async_sessionmaker(bind=temp_engine, class_=AsyncSession, expire_on_commit=False)
+
+        payload = _food_payload(code="3017620422003")
+        payload["product"]["nutriments"] = {
+            "energy-kcal_100g": "0",
+            "energy-kj_serving": "99999999.99995",
+            "salt_100g": "0.0400",
+            "vitamin-d_100g": "0.00000357",
+            "vitamin-b12_100g": "3.57e-9",
+            "biotin_100g": "1.3125e-9",
+            "folate_100g": "0.000459459459459459",
+            "potassium_100g": "0.107906976744186",
+        }
+        calls = 0
+
+        def handler(_request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            return _json_response(payload)
+
+        client = _make_off_client(handler)
+        now_val = datetime(2026, 12, 1, 12, 0, 0, tzinfo=UTC)
+        service = ProductLookupService(
+            session_factory=factory,
+            off_client=client,
+            now_fn=lambda: now_val,
+        )
+
+        miss_res = await service.lookup("3017620422003")
+        assert miss_res.cache_status == "cache_miss_fetched"
+        assert calls == 1
+
+        hit_res = await service.lookup("3017620422003")
+        assert hit_res.cache_status == "fresh_hit"
+        assert calls == 1
+
+        expected_pairs = {
+            ("100g", "energy_kcal"): "0.0000",
+            ("serving", "energy_kj"): "99999999.99995",
+            ("100g", "salt"): "0.0400",
+            ("100g", "vitamin_d"): "0.00000357",
+            ("100g", "vitamin_b12"): "0.00000000357",
+            ("100g", "biotin"): "0.0000000013125",
+            ("100g", "folate"): "0.000459459459459459",
+            ("100g", "potassium"): "0.107906976744186",
+        }
+
+        for res in (miss_res, hit_res):
+            dumped = json.loads(ProductResponse.from_lookup_result(res).model_dump_json())
+            facts = {
+                (f["basis"], f["nutrient_key"]): f["value"] for f in dumped["nutrition"]["facts"]
+            }
+            for key, expected_str in expected_pairs.items():
+                assert facts[key] == expected_str
+    finally:
+        settings.database_url = original_db_url
+        if client is not None:
+            await client.aclose()
+        if temp_engine is not None:
+            await temp_engine.dispose()
+        async with admin_engine.connect() as conn:
+            await conn.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = :db AND pid <> pg_backend_pid()"
+                ),
+                {"db": temp_db_name},
+            )
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{temp_db_name}"'))
+        await admin_engine.dispose()

@@ -1,8 +1,10 @@
-"""Tests for Alembic migration 0001_m1_product_foundation."""
+"""Tests for Alembic migrations (0001_m1_product_foundation and 0002_product_nutrition_precision)."""
 
 from __future__ import annotations
 
 import asyncio
+import uuid
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -26,15 +28,20 @@ def _alembic_config() -> Config:
     return cfg
 
 
-def test_alembic_has_single_m1_head_revision() -> None:
-    """Verify migration graph has single initial head 0001_m1_product_foundation."""
+def test_alembic_has_single_head_revision() -> None:
+    """Verify migration graph has single head 0002_product_nutrition_precision chained from 0001."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0001"]
-    rev = script.get_revision("0001")
-    assert rev is not None
-    assert rev.down_revision is None
-    assert Path(rev.path).name == "0001_m1_product_foundation.py"
+    assert heads == ["0002"]
+    rev_0001 = script.get_revision("0001")
+    assert rev_0001 is not None
+    assert rev_0001.down_revision is None
+    assert Path(rev_0001.path).name == "0001_m1_product_foundation.py"
+
+    rev_0002 = script.get_revision("0002")
+    assert rev_0002 is not None
+    assert rev_0002.down_revision == "0001"
+    assert Path(rev_0002.path).name == "0002_product_nutrition_precision.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -53,6 +60,7 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "ck_product_nutrition_none_origin_null_value",
         "ck_product_nutrition_state_origin_value",
         "ck_product_nutrition_nonnegative_value",
+        "ck_product_nutrition_value_magnitude",
         "ck_product_allergens_free_from_declared",
         "ck_source_record_source_status",
         "ck_source_record_last_refresh_status",
@@ -60,6 +68,14 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "ck_provenance_log_outcome",
     ):
         assert constraint_name in up_sql
+
+    assert "ALTER COLUMN value_numeric TYPE NUMERIC" in up_sql
+    assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
+
+    command.downgrade(_alembic_config(), "0002:0001", sql=True)
+    down_0002_sql = capsys.readouterr().out
+    assert "DROP CONSTRAINT ck_product_nutrition_value_magnitude" in down_0002_sql
+    assert "ALTER COLUMN value_numeric TYPE NUMERIC(12, 4)" in down_0002_sql
 
     command.downgrade(_alembic_config(), "0001:base", sql=True)
     down_sql = capsys.readouterr().out
@@ -70,7 +86,7 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
 def test_live_postgres_schema_matches_models() -> None:
     """When PostgreSQL 16 is reachable and migrated, verify zero autogenerate drift."""
 
-    async def _get_public_tables() -> set[str]:
+    async def _get_public_tables_and_revision() -> tuple[set[str], str | None]:
         test_engine = create_async_engine(settings.database_url, poolclass=pool.NullPool)
         try:
             async with test_engine.connect() as conn:
@@ -80,12 +96,16 @@ def test_live_postgres_schema_matches_models() -> None:
                         "WHERE table_schema = 'public'"
                     )
                 )
-                return {row[0] for row in result}
+                tables = {row[0] for row in result}
+                ver = None
+                if "alembic_version" in tables:
+                    ver = await conn.scalar(text("SELECT version_num FROM alembic_version"))
+                return tables, ver
         finally:
             await test_engine.dispose()
 
     try:
-        tables = asyncio.run(_get_public_tables())
+        tables, rev = asyncio.run(_get_public_tables_and_revision())
     except (OperationalError, OSError) as exc:
         pytest.skip(
             f"PostgreSQL 16 not reachable at {settings.database_url} "
@@ -93,7 +113,124 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables):
-        pytest.skip("M1 migration 0001 has not been applied to local PostgreSQL yet.")
+    if not expected.issubset(tables) or rev != "0002":
+        pytest.skip("Migration 0002 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
+
+
+def test_isolated_db_migration_0001_to_0002_and_downgrade_rounding() -> None:
+    """Exercise real 0001->0002->0001->0002 lifecycle against an isolated temp Postgres DB."""
+    from sqlalchemy.engine import make_url
+
+    base_url = make_url(settings.database_url)
+    admin_url = base_url.set(database="postgres")
+    temp_db_name = f"owls_mig_test_{uuid.uuid4().hex[:10]}"
+    temp_url = base_url.set(database=temp_db_name)
+
+    async def _create_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _drop_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                        "WHERE datname = :db AND pid <> pg_backend_pid()"
+                    ),
+                    {"db": temp_db_name},
+                )
+                await conn.execute(text(f'DROP DATABASE IF EXISTS "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _run_temp_sql(stmt: str, params: dict[str, object] | None = None) -> object:
+        eng = create_async_engine(temp_url, poolclass=pool.NullPool)
+        try:
+            async with eng.begin() as conn:
+                res = await conn.execute(text(stmt), params or {})
+                if res.returns_rows:
+                    return res.scalar()
+                return None
+        finally:
+            await eng.dispose()
+
+    try:
+        asyncio.run(_create_temp_db())
+    except (OperationalError, OSError) as exc:
+        pytest.skip(f"PostgreSQL 16 not reachable for isolated migration test: {exc}")
+
+    original_db_url = settings.database_url
+    try:
+        settings.database_url = temp_url.render_as_string(hide_password=False)
+        cfg = _alembic_config()
+
+        # 1. Start at 0001 and insert valid 0001 data
+        command.upgrade(cfg, "0001")
+        pid = uuid.uuid4()
+        nid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO products (id, gtin14, barcode, barcode_format, product_type) "
+                "VALUES (:pid, '03017620422003', '3017620422003', 'EAN_13', 'food')",
+                {"pid": pid},
+            )
+        )
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO product_nutrition "
+                "(id, product_id, nutrient_key, basis, value_numeric, unit, data_state, value_origin) "
+                "VALUES (:nid, :pid, 'fat', '100g', 30.9000, 'g', 'known', 'declared')",
+                {"nid": nid, "pid": pid},
+            )
+        )
+
+        # 2. Upgrade to 0002 -> preserves data and yields zero model drift
+        command.upgrade(cfg, "0002")
+        command.check(cfg)
+        val_after_up = asyncio.run(
+            _run_temp_sql(
+                "SELECT value_numeric FROM product_nutrition WHERE id = :nid", {"nid": nid}
+            )
+        )
+        assert val_after_up == Decimal("30.9000")
+
+        # Insert >4 fractional decimal places under 0002 and verify lossless storage
+        nid_fine = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO product_nutrition "
+                "(id, product_id, nutrient_key, basis, value_numeric, unit, data_state, value_origin) "
+                "VALUES (:nid, :pid, 'vitamin_d', '100g', 0.00000357, 'g', 'known', 'inferred')",
+                {"nid": nid_fine, "pid": pid},
+            )
+        )
+        val_fine = asyncio.run(
+            _run_temp_sql(
+                "SELECT value_numeric FROM product_nutrition WHERE id = :nid", {"nid": nid_fine}
+            )
+        )
+        assert val_fine == Decimal("0.00000357")
+
+        # 3. Downgrade 0002 -> 0001 -> documented PostgreSQL NUMERIC(12, 4) rounding occurs
+        command.downgrade(cfg, "0001")
+        val_after_down = asyncio.run(
+            _run_temp_sql(
+                "SELECT value_numeric FROM product_nutrition WHERE id = :nid", {"nid": nid_fine}
+            )
+        )
+        assert val_after_down == Decimal("0.0000")
+
+        # 4. Upgrade cleanly back to head
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+    finally:
+        settings.database_url = original_db_url
+        asyncio.run(_drop_temp_db())

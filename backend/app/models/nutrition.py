@@ -76,6 +76,10 @@ class ProductNutrition(Base):
             "data_state NOT IN ('known', 'conflicting') OR value_numeric >= 0",
             name="ck_product_nutrition_nonnegative_value",
         ),
+        CheckConstraint(
+            "value_numeric IS NULL OR (value_numeric >= 0 AND value_numeric < 100000000)",
+            name="ck_product_nutrition_value_magnitude",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -91,7 +95,7 @@ class ProductNutrition(Base):
     )
     nutrient_key: Mapped[str] = mapped_column(String(64), nullable=False)
     basis: Mapped[str] = mapped_column(String(16), nullable=False)
-    value_numeric: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    value_numeric: Mapped[Decimal | None] = mapped_column(Numeric(), nullable=True)
     unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
     data_state: Mapped[str] = mapped_column(String(20), nullable=False)
     value_origin: Mapped[str] = mapped_column(String(16), nullable=False)

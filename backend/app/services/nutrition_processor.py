@@ -153,6 +153,9 @@ _SKIPPED_OFF_PREFIXES: tuple[str, ...] = (
     "energy-from-fat",
 )
 
+# Legacy OFF v3 `nutriments` carries `<stem>_unit` as label display metadata paired
+# with unread `<stem>_value`, whereas `<stem>_100g` and `<stem>_serving` are already
+# supplied in canonical mass (`g`) or energy (`kcal`/`kJ`) units.
 # Support both U+00B5 (MICRO SIGN) and U+03BC (GREEK SMALL LETTER MU).
 _MASS_DISPLAY_UNITS = frozenset({"g", "mg", "mcg", "\u00b5g", "\u03bcg", "ug"})
 _ENERGY_KCAL_UNITS = frozenset({"kcal"})
@@ -163,6 +166,8 @@ _BASIS_ORDER: tuple[NutritionBasis, ...] = ("100g", "100ml", "serving")
 _NUMERIC_QUANTIZER = Decimal("0.0001")
 _ZERO_QUANTIZED = Decimal("0.0000")
 _NUMERIC_12_4_LIMIT = Decimal("100000000")
+_MAX_INTEGER_DIGITS = 8
+_MAX_FRACTIONAL_DIGITS = 24
 _MASS_100G_LIMIT = Decimal("100")
 _ENERGY_KCAL_100G_WARNING_LIMIT = Decimal("1000")
 _ENERGY_KJ_100G_WARNING_LIMIT = Decimal("4184")
@@ -185,6 +190,57 @@ def _add_unique(items: list[str], value: str) -> None:
 
 def _canonicalize_zero(value: Decimal) -> Decimal:
     return _ZERO_QUANTIZED if value == Decimal("0") else value
+
+
+def _normalize_nutrition_decimal(parsed: Decimal) -> tuple[Decimal | None, str | None]:
+    """Validate magnitude (<10^8) and precision (<=24 sig frac digits) via as_tuple()."""
+    tup = parsed.as_tuple()
+    exp = tup.exponent
+    if not isinstance(exp, int):
+        return None, "non_numeric_value"
+
+    if all(d == 0 for d in tup.digits):
+        return _ZERO_QUANTIZED, None
+
+    if tup.sign != 0:
+        return None, "negative_value"
+
+    digits = tup.digits
+    n = len(digits)
+    tz = 0
+    while tz < n and digits[n - 1 - tz] == 0:
+        tz += 1
+    trimmed = digits[: n - tz]
+    eff_exp = exp + tz
+
+    if len(trimmed) + eff_exp - 1 >= _MAX_INTEGER_DIGITS:
+        return None, "numeric_overflow"
+
+    coeff_str = "".join(str(d) for d in trimmed)
+    if eff_exp >= 0:
+        int_part = coeff_str + ("0" * eff_exp)
+        if len(int_part) > _MAX_INTEGER_DIGITS:
+            return None, "numeric_overflow"
+        return Decimal(f"{int_part}.0000"), None
+
+    sig_frac = -eff_exp
+    if sig_frac > _MAX_FRACTIONAL_DIGITS:
+        return None, "excessive_decimal_precision"
+
+    if len(coeff_str) <= sig_frac:
+        int_part = "0"
+        frac_part = coeff_str.rjust(sig_frac, "0")
+    else:
+        split = len(coeff_str) - sig_frac
+        int_part = coeff_str[:split]
+        frac_part = coeff_str[split:]
+
+    if int_part != "0" and len(int_part) > _MAX_INTEGER_DIGITS:
+        return None, "numeric_overflow"
+
+    if len(frac_part) < 4:
+        frac_part = frac_part.ljust(4, "0")
+    return Decimal(f"{int_part}.{frac_part}"), None
 
 
 def _format_raw_preview(raw_val: Any) -> str:
@@ -334,32 +390,14 @@ def _parse_source_nutrient(
             notes="non_numeric_value",
         )
 
-    if parsed < Decimal("0"):
+    quantized, err_note = _normalize_nutrition_decimal(parsed)
+    if quantized is None:
         return _make_invalid_item(
             nutrient_key=canonical_key,
             basis=basis,
             raw_value=raw_value,
             raw_unit=raw_unit,
-            notes="negative_value",
-        )
-
-    if abs(parsed) >= _NUMERIC_12_4_LIMIT:
-        return _make_invalid_item(
-            nutrient_key=canonical_key,
-            basis=basis,
-            raw_value=raw_value,
-            raw_unit=raw_unit,
-            notes="numeric_overflow",
-        )
-
-    quantized = _canonicalize_zero(parsed.quantize(_NUMERIC_QUANTIZER, rounding=ROUND_HALF_UP))
-    if quantized >= _NUMERIC_12_4_LIMIT:
-        return _make_invalid_item(
-            nutrient_key=canonical_key,
-            basis=basis,
-            raw_value=raw_value,
-            raw_unit=raw_unit,
-            notes="numeric_overflow",
+            notes=err_note or "numeric_overflow",
         )
 
     # Apply the 100g mass-nutrient physical bound strictly to the 100g basis.
@@ -383,6 +421,8 @@ def _parse_source_nutrient(
         elif canonical_key == "energy_kj" and quantized > _ENERGY_KJ_100G_WARNING_LIMIT:
             _add_unique(warnings, "suspicious_energy_per_100g:energy_kj")
 
+    # Legacy OFF v3 stores `<stem>_100g`/`_serving` text in `raw_value_text` (canonical
+    # `g`/`kcal`/`kJ`) alongside `<stem>_unit` display metadata in `raw_unit`.
     return NormalizedNutritionItem(
         nutrient_key=canonical_key,
         basis=basis,
@@ -676,10 +716,10 @@ def _is_unsuffixed_energy_consistent(
     items: dict[str, NormalizedNutritionItem],
 ) -> bool:
     parsed = _parse_decimal(raw_val)
-    if parsed is None or parsed < Decimal("0") or abs(parsed) >= _NUMERIC_12_4_LIMIT:
+    if parsed is None:
         return False
-    quantized = _canonicalize_zero(parsed.quantize(_NUMERIC_QUANTIZER, rounding=ROUND_HALF_UP))
-    if quantized >= _NUMERIC_12_4_LIMIT:
+    quantized, _ = _normalize_nutrition_decimal(parsed)
+    if quantized is None:
         return False
 
     kcal_item = items["energy_kcal"]

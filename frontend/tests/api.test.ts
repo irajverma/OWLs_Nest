@@ -656,3 +656,37 @@ test("parseRetryAfterHeader parses delta-seconds, HTTP-date, and ignores garbage
   assert.equal(parseRetryAfterHeader("not-a-header", { retry_after_seconds: 12 }), 12);
   assert.equal(parseRetryAfterHeader(null, null), null);
 });
+
+test("proposal-a: fetchProductByBarcode preserves exact fixed-point decimal strings without float coercion", async () => {
+  const fineValues = ["0.0000", "0.00000357", "0.00000000357", "99999999.99995"];
+  const mockPayload = makeSampleProduct();
+  mockPayload.nutrition = {
+    facts: fineValues.map((val, idx) => ({
+      nutrient_key: `nutrient_${idx}`,
+      basis: "100g",
+      value: val,
+      reported_value: null,
+      unit: "g",
+      data_state: "known",
+      value_origin: "inferred",
+      source_name: "open_food_facts",
+      raw_value_text: val,
+      raw_unit: "g",
+      issue: null,
+    })),
+    missing_fields: [],
+  };
+
+  const result = await fetchProductByBarcode("3017620422003", {
+    baseUrl: "http://localhost:8000",
+    fetchImpl: async () => makeResponse(mockPayload, { status: 200 }),
+  });
+
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(
+      result.product.nutrition.facts.map((item) => item.value),
+      fineValues
+    );
+  }
+});
