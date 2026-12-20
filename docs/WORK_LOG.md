@@ -511,3 +511,30 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 ### Git & Milestone Boundaries
 - **Status:** **M3 Stage 1 initial baseline accepted `2026-12-14`; Option B Stage 1 documentation addendum + mandatory adapter-contract clarification accepted `2026-12-14` (methodology remains provisional, unvalidated, and non-official/non-clinical)**; **Stage 2+ implementation Not Started — Not Authorized** (requires separate explicit approval).
 - No staging, commit, or push occurred; `HEAD` remains at `8ca805a` (`15` ahead of `origin/main`).
+
+---
+
+## 2026-12-14 – 2026-12-16 — CI Fix (`462ed9f`), M3 Stage 2 (`f9657a6`), Phase 3A Evidence Collection, Proposal A (`56a9cff`) & Stage 3A.1 Provenance/v3.6 Decision (`D-020`)
+
+### Work done
+- **CI Reliability & Stage 1 Publish (`8f57027`, `462ed9f`):** Committed & pushed M3 Stage 1 docs (`8f57027`); fixed GitHub Actions Run #1 (`49263758438`) failures in `462ed9f` by adding CI PostgreSQL migration execution, `next typegen && tsc --noEmit`, `next build`, and `@fission-ai/openspec@2.3.0` (CI Run #2 `49267014376` passed).
+- **M3 Stage 2 (`f9657a6`):** Implemented and pushed pure scoring engine package (`backend/app/services/scoring/{types,hashing,taxonomy,adapter,v1,registry,__init__}.py`) and 4 Stage 2 test suites (`test_scoring_{adapter,hashing,taxonomy,v1}.py`), reproducing all `23` accepted reference vectors (CI Run #3 `49382986798` passed). Left unwired from M1 lookup/DB/API.
+- **M3 Phase 3A OFF v3.6 Collection (`2026-12-15`, untracked `backend/tests/fixtures/off_v3_6/`):** Collected `20` sanitized OFF v3.6 fixtures (`13` complete, `7` partial; `phase3a-manifest-v2`, `collection_log.json` SHA-256 `326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`, `COLLECTION_REPORT.md`), formally accepted. Empirical findings: `0/20` qualify through Stage 1/2 category allowlists (`"packaging"`, `"manufacturer"`, `"rules"` only), `19/20` have `nutriments: {}` (`1/20` missing `nutriments`), nutrient data sits under `nutrition.aggregated_set.nutrients` with split `source_per` bases and `source: "estimate"`, and trace vitamins (`3.57e-09 g`) collapse under `NUMERIC(12, 4)`.
+- **Proposal A (`56a9cff`):** Implemented, audited, committed, and pushed end-to-end decimal precision preservation (`_normalize_nutrition_decimal` via `Decimal.as_tuple()` up to `24` significant fractional digits and `< 10^8`, unconstrained `Numeric()` + `ck_product_nutrition_value_magnitude` via Alembic `0002_product_nutrition_precision.py`, bounded fixed-point serializer in `schemas/product.py`, preserving legacy OFF v3 semantics & `m1c-v1` `0.0001` derivations). Persistent local DB `owls_nest` remained intentionally untouched at `0001`.
+- **Overall Project Audit & Stage 3A.1 Decision Baseline (`D-020`, Docs Only — Accepted `2026-12-16`):**
+  - Verified GitHub Actions Run #4 (`49609587711`) for `56a9cff` completed with `WORKFLOW_RUN_CONCLUSION_SUCCESS` (`45s`) across `Backend — Lint & Test`, `Frontend — Lint & Test`, and `OpenSpec — Validate`.
+  - Audited `openfoodfacts/openfoodfacts-server` `docs/api/ref-api-and-product-schema-change-log.md`: confirmed `tags_sources` (`packaging`, `rules`) in `Schema 1004 / API v3.6` without an authoritative verification contract equating `"manufacturer"` to `"packager"`.
+  - Finalized and accepted `D-020` alongside synchronized `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md` (`D-015` status alignment + `D-020`), keeping implemented Stage 2 `v1.0.0` (`f9657a6`, unwired) frozen and reproducible; isolating **Proposal B** (which may preserve `"manufacturer"`, mixed `tags_sources`, and all unknown provenance keys without silently discarding them or modifying frozen `v1.0.0` scoring rules or taxonomy) from **Stage 3B** (requiring a separately approved `v1.1.0` methodology addendum and Stage 3B authorization); enforcing deterministic fail-closed scoring eligibility whenever unknown provenance source keys participate in category provenance data alongside independent exclusion evaluation for all category tags; clarifying Proposal B's streaming/token-level bounded JSON parser (`MAX_BYTES` pre-parse; `MAX_DEPTH`, `MAX_CONTAINER_ELEMENTS`, `MAX_TOTAL_NODES` during parsing before tree allocation; bounded numeric tokens; exact `Decimal`, explicitly disallowing `json.loads(parse_float=Decimal)` + post-parse checks as pre-allocation enforcement); and confirming planned default-disabled config flags (`scoring_compute_enabled` in Stage 3B; `scoring_public_exposure_enabled` in Stage 4) do not yet exist in `backend/app/config.py`.
+
+### Files modified (Stage 3A.1 — Docs Only)
+- `docs/DECISIONS.md` (`D-015` note/status alignment + new `D-020`)
+- `docs/PROJECT_STATUS.md`
+- `docs/ROADMAP.md`
+- `docs/WORK_LOG.md`
+
+### Verification
+- Proposal A (`56a9cff`, pre-push verification on exact committed code): Ruff (`check` + `format --check`) passed; isolated ephemeral `0002` PostgreSQL `pytest -v` (`334 passed, 0 failed, 0 skipped`, `97%` coverage); standard dev DB (`owls_nest` on `0001`) `332 passed, 2 skipped`; frontend `eslint`, `next typegen && tsc --noEmit`, `55/55` `node:test`, `next build` passed.
+- GitHub Actions Run #4 (`49609587711`) on `56a9cff`: `SUCCESS` across all 3 jobs (`backend-lint-test`, `frontend-lint-test`, `openspec-validate`).
+- Independent review formally **accepted M3 Stage 3A.1 / `D-020` (`2026-12-16`, docs only)**; `SCORING_METHODOLOGY_V1.md` and historical `WORK_LOG.md` entries preserved untouched.
+- All `23` Phase 3A artifacts untouched (`collection_log.json` SHA-256 `326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`).
+- Proposal B (`Stage 3B-Pre`) and Stage 3B (`v1.1.0`) remain **Not Started — Not Authorized**.
