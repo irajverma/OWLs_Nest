@@ -1,0 +1,1385 @@
+{
+  "generated_at_utc": "2026-12-15T14:26:03.270504+00:00",
+  "total_probe_requests": 66,
+  "accepted_saved": 20,
+  "rejected_not_found": 12,
+  "clean_not_selected_redundant": 34,
+  "quarantined_count": 0,
+  "duplicates_or_malformed_count": 0,
+  "attempts": [
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "8076800195057",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1/G3_pasta",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:11.501694+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Spaghetti Nº5",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3228857000852",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1/G3_bread",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:15.970477+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Pain de mie 100% mie nature",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "5010029000016",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_cereal",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:20.440225+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Weetabix",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "0038000138416",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_cereal_upca",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:24.911175+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Original Potato Crisps",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "0016000275287",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_cereal2_upca",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:29.381467+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Cheerios",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3029330003533",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_crackers",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:33.841095+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Crousti Moelleux Complet Sans Sucre Ajouté 730gr",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "5449000000996",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_soda",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:38.314185+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Coca-Cola Original",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3057640257773",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_water",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:42.777236+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Eau Minérale Naturelle",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3274080005003",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_water2",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:48.588210+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "isabelle",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "9002490100070",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_energy",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:53.205529+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "red bull 250cl",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3124480191182",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_oasis",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:17:57.670161+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "PET 2L OASIS TROPICAL",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "5449000131805",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_tea",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:02.341257+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Coca-Cola Zero Sugar",
+      "tags_sources_keys": [
+        "packaging",
+        "rules"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3017620422003",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_spread",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:06.814706+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Nutella",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "5410188006711",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_juice",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:11.297019+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Tonic Breakfast",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3033490004743",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_yogurt",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:16.328135+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Skyr",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3480341000674",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_cheese",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:20.793175+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Carré frais 0% 200g",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "7622210449283",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_biscuit",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:25.275386+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Prince",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch1_probe.json",
+      "submitted_identifier": "3046920022606",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_choc",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:18:29.740474+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Excellence 85% cacao",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "3068320115160",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_evian",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:20.147343+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "La salvetat",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "3274080001005",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_cristaline",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:24.613338+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "CRISTALINE Eau De Source 6x1.5L",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "5449000011527",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_fanta",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:29.095853+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "fanta Orange 0,33",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "5449000054227",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_coke_can",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:33.640770+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Coca-Cola Original Taste",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "0041570054161",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_plant_milk",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:38.108219+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Almond Breeze Unsweetened Vanilla almondmilk",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "5000159461122",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_snickers",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:43.127587+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Snickers",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "8000500310427",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_kinder",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:47.621766+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Biscuits NUTELLA Biscuits Noisettes et Cacao x22 - 304g",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "8076809513753",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_barilla_pesto",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:52.268605+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Barilla PESTO alla GENOVESE",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "3168930010265",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_quaker_oats",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:19:56.912559+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "cruesly mélange de noix",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "3229820129488",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_bjorg",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:01.388740+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "muesli raisin,datte,figue",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "0028400090858",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_lays",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:05.849726+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Classic Potato Chips",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "6111246721278",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_cheese_sparse",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:10.314977+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "6111242106949",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_jben",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:14.774459+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Jben",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "6111246722107",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_fromage_fond",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:19.239579+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Frommage fondu",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch2_probe.json",
+      "submitted_identifier": "6111206000733",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_jebli",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:20:23.702325+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Jebli",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3068320055008",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_evian_15l",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:18.012995+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Evian 500ml",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3168930009078",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G2_lipton",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:23.281528+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Flocons d'avoine complète",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3083680085304",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_canned_bonduelle",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:27.730528+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Petits Pois sélection 'tendres et fondants'",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3038350208507",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_pates_panzani",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:21:32.291539+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3036810203208",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_soupe_liebig",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:21:36.765785+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3228021170015",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_butter_president",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:41.487381+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Camembert de campagne",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3119780259625",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G6_beer_heineken",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:45.969388+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Heineken",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "100ml"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "3103220045602",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_haribo",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:50.430000+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "haribo Tagada",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "0051000012517",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_soup",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:55.180193+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Chicken Noodle",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "0051500255162",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_peanut",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:21:59.797380+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Creamy Peanut Butter",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch3_probe.json",
+      "submitted_identifier": "0012345678905",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_not_found_check",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:22:04.804558+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Sphère plaisir",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3083680085106",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_bonduelle_mais",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:36.624582+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3083680015103",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_bonduelle_haricots",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:41.076942+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3083681092127",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_cassegrain",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:45.554238+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "5410673001207",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_uncle_bens",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:50.008395+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3038359002533",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_rice_taureau",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:54.469304+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "6111035000041",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_morocco1",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:22:58.922845+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "6111242100015",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_morocco2",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:23:03.376189+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "0021000615261",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_kraft",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:23:07.836838+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "American",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "0013000006408",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_heinz",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:23:12.523161+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Tomato Ketchup",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "0030000010204",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_oats",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:23:16.996749+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Old Fashioned 100% Whole Grain Rolled Oats",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "0039400016144",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_upca_beans",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:23:22.783882+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Original Baked Beans",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "03017620422003",
+      "identifier_format": "GTIN_14",
+      "identifier_scope": "off_evidence_only",
+      "hint": "G7_gtin14_test",
+      "http_status": 200,
+      "envelope_status": "success_with_warnings",
+      "retrieved_at_utc": "2026-12-15T14:23:27.400316+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Nutella",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3017760000017",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_legacy",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:23:31.999745+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch4_probe.json",
+      "submitted_identifier": "3560070123452",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_2",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:23:36.452766+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "041570054161",
+      "identifier_format": "UPC_A",
+      "identifier_scope": "application_supported",
+      "hint": "G2/G6_upca_almond",
+      "http_status": 200,
+      "envelope_status": "success_with_warnings",
+      "retrieved_at_utc": "2026-12-15T14:24:01.938839+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Almond Breeze Unsweetened Vanilla almondmilk",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "030000010204",
+      "identifier_format": "UPC_A",
+      "identifier_scope": "application_supported",
+      "hint": "G1_upca_oats",
+      "http_status": 200,
+      "envelope_status": "success_with_warnings",
+      "retrieved_at_utc": "2026-12-15T14:24:06.585453+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Old Fashioned 100% Whole Grain Rolled Oats",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g",
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "3083680085113",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_canned_mais",
+      "http_status": 404,
+      "envelope_status": "failure",
+      "retrieved_at_utc": "2026-12-15T14:24:11.032281+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": null,
+      "tags_sources_keys": [],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [],
+      "disposition": "rejected_http_404_not_found"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "3560070472888",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G4_carrefour",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:24:15.498090+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Pâte à tartiner",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "6111203006653",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_jb",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:24:19.962816+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "La Hollandaise Cheddar",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "6111259092495",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_sparse_gold",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:24:24.976852+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Goldium crémeux",
+      "tags_sources_keys": [
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "8076802085738",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G1_barilla_other",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:24:29.644257+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "Rigatoni Penne Rigate Nº73",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": true,
+      "observed_nutrition_pers": [
+        "100g"
+      ],
+      "disposition": "inspected_clean_omitted_as_redundant"
+    },
+    {
+      "batch": "batch5_probe.json",
+      "submitted_identifier": "8000500037560",
+      "identifier_format": "EAN_13",
+      "identifier_scope": "application_supported",
+      "hint": "G7_ferrero_ean13",
+      "http_status": 200,
+      "envelope_status": "success",
+      "retrieved_at_utc": "2026-12-15T14:24:34.287453+00:00",
+      "audit_status": "clean",
+      "quarantine_status": "clean",
+      "product_name": "bueno",
+      "tags_sources_keys": [
+        "manufacturer",
+        "packaging"
+      ],
+      "has_added_sugars": false,
+      "observed_nutrition_pers": [
+        "serving"
+      ],
+      "disposition": "accepted_saved_fixture"
+    }
+  ]
+}

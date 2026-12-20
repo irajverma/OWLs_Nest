@@ -1,0 +1,503 @@
+{
+  "code": "3068320115160",
+  "errors": [],
+  "product": {
+    "allergens_from_ingredients": "",
+    "allergens_from_user": "(fr) ",
+    "allergens_tags": [],
+    "brands": "Salvetat",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:beverages",
+      "en:non-alcoholic-beverages",
+      "en:waters",
+      "en:carbonated-drinks",
+      "en:spring-waters",
+      "en:mineral-waters",
+      "en:unsweetened-beverages",
+      "en:carbonated-waters",
+      "en:natural-mineral-waters",
+      "en:carbonated-mineral-waters"
+    ],
+    "code": "3068320115160",
+    "completeness": 1.0875,
+    "countries_tags": [
+      "en:france",
+      "en:switzerland"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:nutrition-packaging-as-sold-100ml-value-under-0-01-g-salt",
+      "en:nutrition-value-under-0-01-g-salt",
+      "en:serving-quantity-over-500g",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "Eau",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/306/832/011/5160/front_fr.219.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/306/832/011/5160/front_fr.219.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/306/832/011/5160/front_fr.219.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "18066",
+        "ecobalyse_code": "36b3ffec-51e7-4e26-b1b5-7d52554e0aa6",
+        "id": "en:natural-mineral-water",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 75,
+        "percent_max": 100,
+        "percent_min": 50,
+        "text": "EAU MINÉRALE NATURELLE",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:e290",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 25,
+        "percent_max": 50,
+        "percent_min": 0,
+        "text": "GAZ CARBONIQUE",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "EAU MINÉRALE NATURELLE, GAZ CARBONIQUE",
+    "lang": "fr",
+    "languages_tags": [
+      "en:french",
+      "en:1"
+    ],
+    "last_modified_t": 1773789650,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "bicarbonate": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.053
+          },
+          "calcium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.016
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "chloride": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.0005
+          },
+          "energy": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 0
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kcal",
+            "value": 0,
+            "value_computed": 0
+          },
+          "energy-kj": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 0
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "magnesium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.00075
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "",
+            "value": 4
+          },
+          "ph": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "",
+            "value": 6
+          },
+          "potassium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.0002
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.00125,
+            "value_computed": 0.00125
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "silica": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.0055
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.0005,
+            "value_computed": 0.0005
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "sulphate": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.002
+          }
+        },
+        "per": "100ml",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1773789650,
+          "nutrients": {
+            "bicarbonate": {
+              "unit": "g",
+              "value": 0.053,
+              "value_string": "0.053"
+            },
+            "calcium": {
+              "unit": "g",
+              "value": 0.016,
+              "value_string": "0.016"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "chloride": {
+              "unit": "g",
+              "value": 0.0005,
+              "value_string": "0.0005"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 0,
+              "value_computed": 0,
+              "value_string": "0"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 0
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "magnesium": {
+              "unit": "g",
+              "value": 0.00075,
+              "value_string": "0.00075"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "ph": {
+              "unit": "",
+              "value": 6,
+              "value_string": "6"
+            },
+            "potassium": {
+              "unit": "g",
+              "value": 0.0002,
+              "value_string": "0.0002"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.00125,
+              "value_computed": 0.00125,
+              "value_string": "0.00125"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "silica": {
+              "unit": "g",
+              "value": 0.0055,
+              "value_string": "0.0055"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.0005,
+              "value_computed": 0.0005,
+              "value_string": "0.0005"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sulphate": {
+              "unit": "g",
+              "value": 0.002,
+              "value_string": "0.002"
+            }
+          },
+          "per": "100ml",
+          "per_quantity": 100,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "product_name": "La salvetat",
+    "product_type": "food",
+    "quantity": "1.25 l",
+    "schema_version": 1004,
+    "serving_quantity": 1000,
+    "serving_quantity_unit": "ml",
+    "serving_size": "1 L",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-completed",
+      "en:characteristics-completed",
+      "en:origins-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "xx:Salvetat"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "en:non-alcoholic-beverages",
+            "en:unsweetened-beverages",
+            "en:natural-mineral-waters",
+            "en:carbonated-mineral-waters"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "en:france",
+            "en:switzerland"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "EMB 34293",
+            "FR 22.225.001 EC"
+          ]
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "en:green-dot",
+            "fr:sud-de-france"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "Salvetat-sur-Agoût",
+            "France"
+          ]
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "en:france"
+          ]
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "Grenoble",
+            "France"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1773789650,
+          "tags": [
+            "Auchan"
+          ]
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

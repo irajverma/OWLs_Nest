@@ -1,0 +1,1475 @@
+{
+  "code": "3017620422003",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(fr) en:milk,en:nuts,en:soybeans",
+    "allergens_tags": [
+      "en:milk",
+      "en:nuts",
+      "en:soybeans"
+    ],
+    "brands": "Ferrero, Nutella",
+    "categories_tags": [
+      "en:breakfasts",
+      "en:desserts",
+      "en:spreads",
+      "en:sweet-spreads",
+      "fr:pates-a-tartiner",
+      "en:chocolate-spreads",
+      "en:hazelnut-spreads",
+      "en:cocoa-and-hazelnuts-spreads",
+      "en:confectionary-based-spreads"
+    ],
+    "code": "3017620422003",
+    "completeness": 0.9,
+    "countries_tags": [
+      "en:belgium",
+      "en:france",
+      "en:germany",
+      "en:luxembourg"
+    ],
+    "data_quality_errors_tags": [
+      "en:nutrition-data-per-serving-missing-serving-size"
+    ],
+    "data_quality_warnings_tags": [
+      "en:environmental-score-origins-of-ingredients-origins-are-100-percent-unknown",
+      "en:environmental-score-packaging-unscored-shape",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "Hazelnut And Cocoa Spread",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.879.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.879.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.879.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sugar",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 52.26,
+        "quantity_estimate": 52.26,
+        "text": "sugar",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "16129",
+        "ecobalyse_proxy_id": "45658c32-66d9-4305-a34b-21d6a4cef89c",
+        "ecobalyse_proxy_name": "Huile de palme -raffinée- par défaut -2025-",
+        "from_palm_oil": "yes",
+        "id": "en:palm-oil",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 18.94,
+        "quantity_estimate": 18.94,
+        "text": "palm oil",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "15004",
+        "ecobalyse_id": "79b53a3e-0cad-4a78-a779-a6e88e1549b7",
+        "ecobalyse_name": "Noisette, décortiquée Origine Inconnue",
+        "id": "en:hazelnut",
+        "is_in_taxonomy": 1,
+        "percent": 13,
+        "percent_estimate": 13.5,
+        "quantity_estimate": 14.56,
+        "text": "HAZELNUTS",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "19054",
+        "ecobalyse_id": "b6776a28-ec84-4bf3-988c-07b3c29f6136",
+        "ecobalyse_name": "Poudre de lait écrémé FR -2025-",
+        "id": "en:skimmed-milk-powder",
+        "is_in_taxonomy": 1,
+        "percent": 8.7,
+        "percent_estimate": 8.45,
+        "quantity_estimate": 8.45,
+        "text": "skimmed MILK powder",
+        "vegan": "no",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "18100",
+        "ciqual_proxy_food_code": "18100",
+        "ecobalyse_proxy_id": "3d7f808b-77c5-4207-968d-feea6dfd9496",
+        "ecobalyse_proxy_name": "Poudre de cacao par défaut -2025-",
+        "id": "en:fat-reduced-cocoa",
+        "is_in_taxonomy": 1,
+        "percent": 7.4,
+        "percent_estimate": 7.15,
+        "quantity_estimate": 7.15,
+        "text": "low-fat cocoa",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:emulsifier",
+        "id": "en:e322",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "lecithins",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "id": "en:vanillin",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "vanillin",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "sugar, palm oil, HAZELNUTS (13%), skimmed MILK powder (8.7%), low-fat cocoa (7.4%), emulsifiers: lecithins (SOYA), vanillin.",
+    "lang": "en",
+    "languages_tags": [
+      "en:abkhaz",
+      "en:arabic",
+      "en:chamorro",
+      "en:dutch",
+      "en:english",
+      "en:french",
+      "en:german",
+      "en:hindi",
+      "en:italian",
+      "en:odia",
+      "en:romanian",
+      "en:spanish",
+      "en:12",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1796748216,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 52.13
+          },
+          "alcohol": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "% vol",
+            "value": 0
+          },
+          "alpha-linolenic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.010793
+          },
+          "arachidonic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.002065
+          },
+          "beta-carotene": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 2.40975e-06
+          },
+          "butyric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0036705
+          },
+          "calcium": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.133763394
+          },
+          "capric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0033325
+          },
+          "caproic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0027579
+          },
+          "caprylic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00261425
+          },
+          "carbohydrates": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 57.5
+          },
+          "chloride": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.106143
+          },
+          "cholesterol": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0010985
+          },
+          "copper": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0005171393
+          },
+          "crude-ash": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 1.759779294
+          },
+          "docosahexaenoic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.002065
+          },
+          "eicosapentaenoic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.002065
+          },
+          "energy": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 2252,
+            "value_computed": 2227.9
+          },
+          "energy-kcal": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kcal",
+            "value": 539,
+            "value_computed": 533.3
+          },
+          "energy-kj": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 2252,
+            "value_computed": 2227.9
+          },
+          "fat": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 30.9
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "fructose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.020819
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 13
+          },
+          "galactose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.013669
+          },
+          "glucose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.047819
+          },
+          "iodine": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 3.83604e-06
+          },
+          "iron": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0039410792
+          },
+          "lactose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 4.5076
+          },
+          "lauric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.022357
+          },
+          "linoleic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.765072
+          },
+          "magnesium": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.06767629
+          },
+          "maltose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.020819
+          },
+          "manganese": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00074630943
+          },
+          "monounsaturated-fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 13.46295
+          },
+          "myristic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.1998655
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "",
+            "value": 4
+          },
+          "oleic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 6.336425
+          },
+          "palmitic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 9.04057
+          },
+          "pantothenic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00057578
+          },
+          "phosphorus": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.176862
+          },
+          "phylloquinone": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.8565e-06
+          },
+          "polyols": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.017875
+          },
+          "polyunsaturated-fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 2.537285
+          },
+          "potassium": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.5431201
+          },
+          "proteins": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 6.3
+          },
+          "salt": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.107,
+            "value_computed": 0.107
+          },
+          "saturated-fat": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 10.6
+          },
+          "selenium": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 7.197e-06
+          },
+          "sodium": {
+            "modifier": "~",
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0428
+          },
+          "starch": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.63205
+          },
+          "stearic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.515731
+          },
+          "sucrose": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 52.840999
+          },
+          "sugars": {
+            "source": "manufacturer",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 56.3
+          },
+          "vitamin-a": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 8.23875e-07
+          },
+          "vitamin-b1": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 8.9019e-05
+          },
+          "vitamin-b12": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 3.3969e-07
+          },
+          "vitamin-b2": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0001571394
+          },
+          "vitamin-b6": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 6.41975e-05
+          },
+          "vitamin-b9": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.945225e-05
+          },
+          "vitamin-c": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.000567075
+          },
+          "vitamin-d": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 2.14266e-07
+          },
+          "vitamin-e": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0052578565
+          },
+          "vitamin-pp": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00025497
+          },
+          "water": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.489367
+          },
+          "zinc": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.001156267
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 57.5,
+              "value_string": "57.5"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 539,
+              "value_computed": 533.3,
+              "value_string": "539"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 2252,
+              "value_computed": 2227.9,
+              "value_string": "2252"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 30.9,
+              "value_string": "30.9"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 6.3,
+              "value_string": "6.3"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.107,
+              "value_computed": 0.107,
+              "value_string": "0.107"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 10.6,
+              "value_string": "10.6"
+            },
+            "sodium": {
+              "unit": "g",
+              "value_computed": 0.0428
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 56.3,
+              "value_string": "56.3"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "manufacturer"
+        },
+        {
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 8.6,
+              "value_string": "8.6"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 80,
+              "value_computed": 79.4,
+              "value_string": "80"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 336,
+              "value_computed": 331.7,
+              "value_string": "336"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 4.6,
+              "value_string": "4.6"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0.9,
+              "value_string": "0.9"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.016,
+              "value_string": "0.016"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 1.6,
+              "value_string": "1.6"
+            },
+            "sodium": {
+              "unit": "g",
+              "value_computed": 0.0064
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 8.4,
+              "value_string": "8.4"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 15,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "manufacturer"
+        },
+        {
+          "last_updated_t": 1772535280,
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 52.13,
+              "value_string": "52.13"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 57.5,
+              "value_string": "57.5"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 539,
+              "value_computed": 533.3,
+              "value_string": "539"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 2252,
+              "value_computed": 2227.9,
+              "value_string": "2252"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 30.9,
+              "value_string": "30.9"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 6.3,
+              "value_string": "6.3"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.107,
+              "value_computed": 0.107,
+              "value_string": "0.107"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 10.6,
+              "value_string": "10.6"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.0428,
+              "value_computed": 0.0428,
+              "value_string": "0.0428"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 56.3,
+              "value_string": "56.3"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 52.26,
+              "value_string": "52.26"
+            },
+            "alcohol": {
+              "modifier": "~",
+              "unit": "% vol",
+              "value": 0,
+              "value_string": "0"
+            },
+            "alpha-linolenic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.010793,
+              "value_string": "0.010793"
+            },
+            "arachidonic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.002065,
+              "value_string": "0.002065"
+            },
+            "beta-carotene": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.40975e-06,
+              "value_string": "2.40975e-06"
+            },
+            "butyric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0036705,
+              "value_string": "0.0036705"
+            },
+            "calcium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.133763394,
+              "value_string": "0.133763394"
+            },
+            "capric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0033325,
+              "value_string": "0.0033325"
+            },
+            "caproic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0027579,
+              "value_string": "0.0027579"
+            },
+            "caprylic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00261425,
+              "value_string": "0.00261425"
+            },
+            "carbohydrates": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 58.51448,
+              "value_string": "58.51448"
+            },
+            "chloride": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.106143,
+              "value_string": "0.106143"
+            },
+            "cholesterol": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0010985,
+              "value_string": "0.0010985"
+            },
+            "copper": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0005171393,
+              "value_string": "0.0005171393"
+            },
+            "crude-ash": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 1.759779294,
+              "value_string": "1.759779294"
+            },
+            "docosahexaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.002065,
+              "value_string": "0.002065"
+            },
+            "eicosapentaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.002065,
+              "value_string": "0.002065"
+            },
+            "energy": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 2180.045,
+              "value_string": "2180.045"
+            },
+            "energy-kcal": {
+              "modifier": "~",
+              "unit": "kcal",
+              "value": 521.3759,
+              "value_computed": 520.87557,
+              "value_string": "521.3759"
+            },
+            "energy-kj": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 2180.045,
+              "value_computed": 2176.688035,
+              "value_string": "2180.045"
+            },
+            "fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 28.15355,
+              "value_string": "28.15355"
+            },
+            "fiber": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 3.67525,
+              "value_string": "3.67525"
+            },
+            "fructose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.020819,
+              "value_string": "0.020819"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 13,
+              "value_string": "13"
+            },
+            "galactose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.013669,
+              "value_string": "0.013669"
+            },
+            "glucose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.047819,
+              "value_string": "0.047819"
+            },
+            "iodine": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 3.83604e-06,
+              "value_string": "3.83604e-06"
+            },
+            "iron": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0039410792,
+              "value_string": "0.0039410792"
+            },
+            "lactose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 4.5076,
+              "value_string": "4.5076"
+            },
+            "lauric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.022357,
+              "value_string": "0.022357"
+            },
+            "linoleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.765072,
+              "value_string": "0.765072"
+            },
+            "magnesium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.06767629,
+              "value_string": "0.06767629"
+            },
+            "maltose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.020819,
+              "value_string": "0.020819"
+            },
+            "manganese": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00074630943,
+              "value_string": "0.00074630943"
+            },
+            "monounsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 13.46295,
+              "value_string": "13.46295"
+            },
+            "myristic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.1998655,
+              "value_string": "0.1998655"
+            },
+            "oleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 6.336425,
+              "value_string": "6.336425"
+            },
+            "palmitic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 9.04057,
+              "value_string": "9.04057"
+            },
+            "pantothenic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00057578,
+              "value_string": "0.00057578"
+            },
+            "phosphorus": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.176862,
+              "value_string": "0.176862"
+            },
+            "phylloquinone": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.8565e-06,
+              "value_string": "1.8565e-06"
+            },
+            "polyols": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.017875,
+              "value_string": "0.017875"
+            },
+            "polyunsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.537285,
+              "value_string": "2.537285"
+            },
+            "potassium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.5431201,
+              "value_string": "0.5431201"
+            },
+            "proteins": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 6.52845,
+              "value_string": "6.52845"
+            },
+            "salt": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.11378254,
+              "value_computed": 0.113545105,
+              "value_string": "0.11378254"
+            },
+            "saturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 10.894,
+              "value_string": "10.894"
+            },
+            "selenium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 7.197e-06,
+              "value_string": "7.197e-06"
+            },
+            "sodium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.045418042,
+              "value_computed": 0.045513016,
+              "value_string": "0.045418042"
+            },
+            "starch": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.63205,
+              "value_string": "0.63205"
+            },
+            "stearic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.515731,
+              "value_string": "1.515731"
+            },
+            "sucrose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 52.840999,
+              "value_string": "52.840999"
+            },
+            "sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 57.36828,
+              "value_string": "57.36828"
+            },
+            "vitamin-a": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8.23875e-07,
+              "value_string": "8.23875e-07"
+            },
+            "vitamin-b1": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8.9019e-05,
+              "value_string": "8.9019e-05"
+            },
+            "vitamin-b12": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 3.3969e-07,
+              "value_string": "3.3969e-07"
+            },
+            "vitamin-b2": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0001571394,
+              "value_string": "0.0001571394"
+            },
+            "vitamin-b6": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 6.41975e-05,
+              "value_string": "6.41975e-05"
+            },
+            "vitamin-b9": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.945225e-05,
+              "value_string": "1.945225e-05"
+            },
+            "vitamin-c": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.000567075,
+              "value_string": "0.000567075"
+            },
+            "vitamin-d": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.14266e-07,
+              "value_string": "2.14266e-07"
+            },
+            "vitamin-e": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0052578565,
+              "value_string": "0.0052578565"
+            },
+            "vitamin-pp": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00025497,
+              "value_string": "0.00025497"
+            },
+            "water": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.489367,
+              "value_string": "1.489367"
+            },
+            "zinc": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.001156267,
+              "value_string": "0.001156267"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "Nutella",
+    "product_type": "food",
+    "quantity": "400 g e",
+    "schema_version": 1004,
+    "serving_quantity_unit": "g",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-to-be-completed",
+      "en:origins-to-be-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-validated",
+      "en:packaging-photo-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1796748214,
+          "tags": [
+            "en:soybeans",
+            "en:milk",
+            "en:nuts"
+          ]
+        },
+        "manufacturer": {
+          "last_updated_t": 1780103780,
+          "tags": [
+            "en:milk",
+            "en:nuts",
+            "en:soybeans"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "en:milk",
+            "en:nuts",
+            "en:soybeans"
+          ]
+        }
+      },
+      "brands": {
+        "manufacturer": {
+          "last_updated_t": 1780103780,
+          "tags": [
+            "xx:nutella"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "xx:ferrero"
+          ]
+        }
+      },
+      "categories": {
+        "manufacturer": {
+          "last_updated_t": 1780103780,
+          "tags": [
+            "en:confectionary-based-spreads"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "en:desserts",
+            "en:cocoa-and-hazelnuts-spreads",
+            "en:confectionary-based-spreads"
+          ]
+        }
+      },
+      "countries": {
+        "manufacturer": {
+          "last_updated_t": 1780103780,
+          "tags": [
+            "en:france"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "en:belgium",
+            "en:france",
+            "en:germany",
+            "en:luxembourg"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": []
+        }
+      },
+      "labels": {
+        "manufacturer": {
+          "last_updated_t": 1780103780,
+          "tags": [
+            "en:vegetarian"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "en:vegetarian",
+            "en:no-gluten",
+            "fr:triman"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": []
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": []
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": []
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": [
+            "Aldi",
+            "Auchan",
+            "Carrefour",
+            "Casino",
+            "Intermarché",
+            "Leclerc",
+            "Lidl",
+            "Super U"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1796748214,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1796748213,
+          "tags": []
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success_with_warnings",
+  "warnings": [
+    {
+      "field": {
+        "id": "code",
+        "value": "3017620422003"
+      },
+      "impact": {
+        "id": "none",
+        "lc_name": "None",
+        "name": "None"
+      },
+      "message": {
+        "id": "different_normalized_product_code",
+        "lc_name": "",
+        "name": ""
+      }
+    }
+  ]
+}

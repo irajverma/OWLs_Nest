@@ -1,0 +1,486 @@
+{
+  "code": "0013000006408",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(en) ",
+    "allergens_tags": [
+      "en:celery"
+    ],
+    "brands": "Heinz",
+    "categories_tags": [
+      "en:plant-based-foods-and-beverages",
+      "en:plant-based-foods",
+      "en:fruits-and-vegetables-based-foods",
+      "en:vegetable-based-foods-and-beverages",
+      "en:condiments",
+      "en:vegetables-based-foods",
+      "en:tomatoes-and-their-products",
+      "en:sauces",
+      "en:tomato-sauces",
+      "en:ketchup",
+      "en:Groceries"
+    ],
+    "code": "0013000006408",
+    "completeness": 0.6875,
+    "countries_tags": [
+      "en:united-states"
+    ],
+    "data_quality_errors_tags": [
+      "en:nutrition-packaging-as-sold-100g-energy-value-in-kcal-does-not-match-value-in-kj"
+    ],
+    "data_quality_warnings_tags": [
+      "en:nutrition-energy-value-in-kcal-does-not-match-value-in-kj",
+      "en:environmental-score-origins-of-ingredients-origins-are-100-percent-unknown",
+      "en:environmental-score-packaging-packaging-data-missing",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/001/300/000/6408/front_en.26.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/001/300/000/6408/front_en.26.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/001/300/000/6408/front_en.26.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "20047",
+        "ecobalyse_id": "a96c560e-7959-4698-b533-23f922bb62b9",
+        "ecobalyse_name": "Tomate sous serre chauffée par défaut",
+        "id": "en:tomato",
+        "ingredients": [
+          {
+            "id": "en:per 100g ketchup",
+            "is_in_taxonomy": 0,
+            "percent_estimate": 60.98,
+            "quantity": "148 g",
+            "quantity_estimate": 60.98,
+            "quantity_g": 148,
+            "text": "per 100g ketchup"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 60.98,
+        "quantity_estimate": 60.98,
+        "text": "Tomatoes",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:Natural Vinegar",
+        "is_in_taxonomy": 0,
+        "percent_estimate": 20.4,
+        "quantity_estimate": 20.4,
+        "text": "Natural Vinegar"
+      },
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sugar",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 11.42,
+        "quantity_estimate": 11.42,
+        "text": "Sugar",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11058",
+        "ecobalyse_id": "77defb24-cec3-4de9-8388-63229d1052fb",
+        "ecobalyse_name": "Sel -2025-",
+        "id": "en:salt",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 1.8,
+        "quantity_estimate": 1.8,
+        "text": "Salt",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11081",
+        "id": "en:spice",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 1.8,
+        "quantity_estimate": 1.8,
+        "text": "Spice",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11080",
+        "ecobalyse_proxy_id": "d6dd0011-30df-5509-bc5e-b6d47a71b6e3",
+        "ecobalyse_proxy_name": "Herbes séchées -marjolaine, origan, sarriette, thym, basilic, romarin, sauge- HORS UE",
+        "id": "en:herb-extract",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 1.8,
+        "quantity_estimate": 1.8,
+        "text": "Herb Extracts",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11081",
+        "id": "en:spice",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 1.8,
+        "quantity_estimate": 1.8,
+        "text": "Spices",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "Tomatoes (148g per 100g ketchup), Natural Vinegar, Sugar, Salt, Spice and Herb Extracts (contains Celery), Spices.",
+    "lang": "en",
+    "languages_tags": [
+      "en:english",
+      "en:1"
+    ],
+    "last_modified_t": 1795198543,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 20
+          },
+          "calcium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 24
+          },
+          "cholesterol": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "energy": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 500,
+            "value_computed": 434
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kcal",
+            "value": 97,
+            "value_computed": 102.2
+          },
+          "energy-kj": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 500,
+            "value_computed": 434
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.7
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 62.78
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 62.78
+          },
+          "iron": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "",
+            "value": 4
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.2
+          },
+          "salt": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.8
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.72,
+            "value_computed": 0.941
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 23
+          },
+          "trans-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1775210919,
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 20,
+              "value_string": "20"
+            },
+            "calcium": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 24,
+              "value_string": "24"
+            },
+            "cholesterol": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 97,
+              "value_computed": 102.2,
+              "value_string": "97"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 500,
+              "value_computed": 434,
+              "value_string": "500"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 0.7,
+              "value_string": "0.7"
+            },
+            "iron": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 1.2,
+              "value_string": "1.2"
+            },
+            "salt": {
+              "unit": "g",
+              "value_computed": 1.8
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.72,
+              "value_computed": 0.941,
+              "value_string": "0.72"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 23,
+              "value_string": "23"
+            },
+            "trans-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 11.42,
+              "value_string": "11.42"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 62.78,
+              "value_string": "62.78"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 62.78,
+              "value_string": "62.78"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "Tomato Ketchup",
+    "product_type": "food",
+    "quantity": "20 oz - 570g",
+    "schema_version": 1004,
+    "serving_quantity": 17,
+    "serving_quantity_unit": "g",
+    "serving_size": "1 Tbsp (17 g)",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-to-be-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-to-be-completed",
+      "en:origins-to-be-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-to-be-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1795198543,
+          "tags": [
+            "en:celery"
+          ]
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1781022113,
+          "tags": [
+            "xx:heinz"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1775210938,
+          "tags": [
+            "en:ketchup",
+            "en:Groceries"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1775210938,
+          "tags": [
+            "en:united-states"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1795198543,
+          "tags": []
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

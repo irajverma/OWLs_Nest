@@ -1,0 +1,1072 @@
+{
+  "code": "3274080005003",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(en) en:none",
+    "allergens_tags": [
+      "en:none"
+    ],
+    "brands": "Cristaline",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:beverages",
+      "en:waters",
+      "en:spring-waters",
+      "en:unsweetened-beverages"
+    ],
+    "code": "3274080005003",
+    "completeness": 0.9875,
+    "countries_tags": [
+      "en:belgium",
+      "en:cote-d-ivoire",
+      "en:france",
+      "en:germany",
+      "en:guadeloupe",
+      "en:italy",
+      "en:luxembourg",
+      "en:mali",
+      "en:martinique",
+      "en:netherlands",
+      "en:new-caledonia",
+      "en:switzerland",
+      "en:united-kingdom",
+      "en:united-states"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:nutrition-packaging-as-sold-100g-value-under-0-01-g-salt",
+      "en:nutrition-value-under-0-01-g-salt",
+      "en:serving-quantity-over-500g",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "Eau De Source",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/327/408/000/5003/front_en.797.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/327/408/000/5003/front_en.797.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/327/408/000/5003/front_en.797.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "18066",
+        "ecobalyse_id": "ff4bfbab-b234-5427-847e-ad10a30c3e49",
+        "ecobalyse_name": "Eau de source Origine Inconnue",
+        "id": "en:spring-water",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 100,
+        "quantity_estimate": 100,
+        "text": "Eau de source",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "Eau de source",
+    "lang": "fr",
+    "languages_tags": [
+      "en:arabic",
+      "en:chinese",
+      "en:dutch",
+      "en:english",
+      "en:french",
+      "en:german",
+      "en:italian",
+      "en:romanian",
+      "en:8",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1797271504,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "alcohol": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "% vol",
+            "value": 0
+          },
+          "alpha-linolenic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "arachidonic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "bicarbonate": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.435
+          },
+          "butyric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "calcium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.113
+          },
+          "capric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "caproic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "caprylic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "carbohydrates": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "chloride": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.007
+          },
+          "cholesterol": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "copper": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 8e-06
+          },
+          "docosahexaenoic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "eicosapentaenoic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "energy": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 0,
+            "value_computed": 0
+          },
+          "energy-kcal": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "kcal",
+            "value": 0,
+            "value_computed": 0
+          },
+          "energy-kj": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 0,
+            "value_computed": 0
+          },
+          "fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "fiber": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "fluoride": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0006
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "iron": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 2.3e-05
+          },
+          "lauric-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "linoleic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "magnesium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.028
+          },
+          "manganese": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 8.9e-07
+          },
+          "monounsaturated-fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "myristic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "nitrate": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.001
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 1,
+            "source_per": "100ml",
+            "unit": "",
+            "value": 1
+          },
+          "oleic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "palmitic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "ph": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "",
+            "value": 7.3
+          },
+          "polyols": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "polyunsaturated-fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "potassium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.002
+          },
+          "proteins": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00275,
+            "value_computed": 0.01575
+          },
+          "saturated-fat": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "selenium": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 5e-06
+          },
+          "silica": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.015
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0063,
+            "value_computed": 0.0011
+          },
+          "starch": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "stearic-acid": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sugars": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "vitamin-d3": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "zinc": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 3,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 1.1e-05
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "bicarbonate": {
+              "unit": "g",
+              "value": 0.435,
+              "value_string": "0.435"
+            },
+            "calcium": {
+              "unit": "g",
+              "value": 0.113,
+              "value_string": "0.113"
+            },
+            "chloride": {
+              "unit": "g",
+              "value": 0.007,
+              "value_string": "0.007"
+            },
+            "fluoride": {
+              "unit": "g",
+              "value": 0.0006,
+              "value_string": "0.0006"
+            },
+            "magnesium": {
+              "unit": "g",
+              "value": 0.028,
+              "value_string": "0.028"
+            },
+            "nitrate": {
+              "unit": "g",
+              "value": 0.001,
+              "value_string": "0.001"
+            },
+            "ph": {
+              "unit": "",
+              "value": 7.3,
+              "value_string": "7.3"
+            },
+            "potassium": {
+              "unit": "g",
+              "value": 0.002,
+              "value_string": "0.002"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.00275,
+              "value_computed": 0.01575,
+              "value_string": "0.00275"
+            },
+            "silica": {
+              "unit": "g",
+              "value": 0.015,
+              "value_string": "0.015"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.0063,
+              "value_computed": 0.0011,
+              "value_string": "0.0063"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "last_updated_t": 1772881317,
+          "nutrients": {
+            "nova-group": {
+              "unit": "",
+              "value": 1,
+              "value_string": "1"
+            }
+          },
+          "per": "100ml",
+          "per_quantity": 100,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "bicarbonate": {
+              "unit": "mg",
+              "value": 190,
+              "value_string": "190"
+            },
+            "calcium": {
+              "unit": "mg",
+              "value": 38,
+              "value_string": "38"
+            },
+            "chloride": {
+              "unit": "mg",
+              "value": 10.4,
+              "value_string": "10.4"
+            },
+            "fluoride": {
+              "unit": "mg",
+              "value": 0.1,
+              "value_string": "0.1"
+            },
+            "magnesium": {
+              "unit": "mg",
+              "value": 15,
+              "value_string": "15"
+            },
+            "nitrate": {
+              "modifier": "<",
+              "unit": "mg",
+              "value": 2,
+              "value_string": "2"
+            },
+            "ph": {
+              "unit": "",
+              "value": 7.2,
+              "value_string": "7.2"
+            },
+            "potassium": {
+              "unit": "mg",
+              "value": 15,
+              "value_string": "15"
+            },
+            "salt": {
+              "unit": "mg",
+              "value_computed": 27.5
+            },
+            "silica": {
+              "unit": "mg",
+              "value": 12.5,
+              "value_string": "12.5"
+            },
+            "sodium": {
+              "unit": "mg",
+              "value": 11,
+              "value_string": "11"
+            }
+          },
+          "per": "1l",
+          "per_quantity": 1000,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "alcohol": {
+              "modifier": "~",
+              "unit": "% vol",
+              "value": 0,
+              "value_string": "0"
+            },
+            "alpha-linolenic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "arachidonic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "butyric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "calcium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0169,
+              "value_string": "0.0169"
+            },
+            "capric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "caproic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "caprylic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "cholesterol": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "copper": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8e-06,
+              "value_string": "8e-06"
+            },
+            "docosahexaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "eicosapentaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "modifier": "~",
+              "unit": "kcal",
+              "value": 0,
+              "value_computed": 0,
+              "value_string": "0"
+            },
+            "energy-kj": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 0,
+              "value_computed": 0,
+              "value_string": "0"
+            },
+            "fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fiber": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "iron": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.3e-05,
+              "value_string": "2.3e-05"
+            },
+            "lauric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "linoleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "magnesium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00181,
+              "value_string": "0.00181"
+            },
+            "manganese": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8.9e-07,
+              "value_string": "8.9e-07"
+            },
+            "monounsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "myristic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "oleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "palmitic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "polyols": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "polyunsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "potassium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00099,
+              "value_string": "0.00099"
+            },
+            "proteins": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.005425,
+              "value_computed": 0.005425,
+              "value_string": "0.005425"
+            },
+            "saturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "selenium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 5e-06,
+              "value_string": "5e-06"
+            },
+            "sodium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00217,
+              "value_computed": 0.00217,
+              "value_string": "0.00217"
+            },
+            "starch": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "stearic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-d3": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "zinc": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.1e-05,
+              "value_string": "1.1e-05"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "product_name": "isabelle",
+    "product_type": "food",
+    "quantity": "1500 ml",
+    "schema_version": 1004,
+    "serving_quantity": 1500,
+    "serving_quantity_unit": "ml",
+    "serving_size": "1,5L",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-completed",
+      "en:origins-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-to-be-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1797226006,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "en:none"
+          ]
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1789228140,
+          "tags": [
+            "xx:cristaline"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "en:spring-waters",
+            "en:unsweetened-beverages"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "en:belgium",
+            "en:cote-d-ivoire",
+            "en:france",
+            "en:germany",
+            "en:guadeloupe",
+            "en:italy",
+            "en:luxembourg",
+            "en:mali",
+            "en:martinique",
+            "en:netherlands",
+            "en:new-caledonia",
+            "en:switzerland",
+            "en:united-kingdom",
+            "en:united-states"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1783967335,
+          "tags": [
+            "emb-07012a",
+            "emb-44068a"
+          ]
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "fr:triman"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "saint-martin-de-gurson",
+            "france",
+            "24610"
+          ]
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1783967320,
+          "tags": [
+            "en:france",
+            "fr:Saint-Martin de Gurson",
+            "fr:Chambon-la-forêt",
+            "fr:Jandun",
+            "fr:Saint-Cyr-en-Val",
+            "fr:Chelles",
+            "fr:Ardenay-sur-Mérize",
+            "fr:Saint-Hippolyte",
+            "fr:Les Neyrolles",
+            "fr:Chambon-la-Forêt",
+            "fr:Guenrouet",
+            "fr:Pont-Saint-Pierre",
+            "fr:Avelin"
+          ]
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "france",
+            "lacaune"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1783969503,
+          "tags": [
+            "auchan",
+            "carrefour",
+            "e-leclerc",
+            "leclerc",
+            "lidl",
+            "super-u",
+            "Intermarché"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1797226006,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1779348471,
+          "tags": [
+            "en:none"
+          ]
+        }
+      }
+    },
+    "traces_tags": [
+      "en:none"
+    ]
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

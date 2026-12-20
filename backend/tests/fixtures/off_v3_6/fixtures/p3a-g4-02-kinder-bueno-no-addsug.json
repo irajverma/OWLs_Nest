@@ -1,0 +1,1294 @@
+{
+  "code": "8000500037560",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(fr) en:gluten,en:milk,en:nuts,en:soybeans, en:soybeans, en:soybeans, en:soybeans",
+    "allergens_tags": [
+      "en:gluten",
+      "en:milk",
+      "en:nuts",
+      "en:soybeans"
+    ],
+    "brands": "Kinder",
+    "categories_tags": [
+      "en:snacks",
+      "en:sweet-snacks",
+      "en:cocoa-and-its-products",
+      "en:confectioneries",
+      "en:chocolate-candies",
+      "en:bars",
+      "en:candy-chocolate-bars",
+      "en:candy-chocolate-bars-filled-with-biscuit",
+      "en:chocolate-nuts-cookie-bars",
+      "fr:Snc"
+    ],
+    "code": "8000500037560",
+    "completeness": 0.8625,
+    "countries_tags": [
+      "en:algeria",
+      "en:belgium",
+      "en:france",
+      "en:germany",
+      "en:italy",
+      "en:morocco",
+      "en:spain",
+      "en:switzerland",
+      "en:tunisia",
+      "en:united-kingdom",
+      "en:united-states"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:ingredients-en-ending-comma",
+      "en:nutrition-data-prepared-without-category-dried-products-to-be-rehydrated",
+      "en:nutrition-energy-value-in-kj-does-not-match-value-computed-from-other-nutrients",
+      "en:nutrition-energy-value-in-kj-may-not-match-value-computed-from-other-nutrients",
+      "en:nutrition-energy-value-in-kcal-does-not-match-value-computed-from-other-nutrients",
+      "en:nutrition-energy-value-in-kcal-may-not-match-value-computed-from-other-nutrients",
+      "en:environmental-score-origins-of-ingredients-origins-are-100-percent-unknown",
+      "en:environmental-score-packaging-unspecified-material",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/800/050/003/7560/front_en.298.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/800/050/003/7560/front_en.298.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/800/050/003/7560/front_en.298.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "31004",
+        "ecobalyse_proxy_id": "6f3939f7-408c-45d5-8653-61f3336bf305",
+        "ecobalyse_proxy_name": "Chocolat noir par défaut -2025-",
+        "id": "en:milk-chocolate",
+        "ingredients": [
+          {
+            "ciqual_food_code": "31016",
+            "ciqual_proxy_food_code": "31016",
+            "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+            "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+            "id": "en:sugar",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 12.93,
+            "quantity_estimate": 12.93,
+            "text": "sugar",
+            "vegan": "maybe",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "16030",
+            "ecobalyse_id": "0ea5f5a0-51d9-41da-9ac4-cb60f3ddb86c",
+            "ecobalyse_name": "Beurre de cacao par défaut -2025-",
+            "from_palm_oil": "no",
+            "id": "en:cocoa-butter",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 6.21,
+            "quantity_estimate": 6.21,
+            "text": "cocoa butter",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "16030",
+            "ciqual_proxy_food_code": "16030",
+            "ecobalyse_proxy_id": "35d0ffc8-3043-5012-86f3-4401ab37c5cf",
+            "ecobalyse_proxy_name": "Fève de cacao HORS UE",
+            "id": "en:cocoa-paste",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 6.19,
+            "quantity_estimate": 6.19,
+            "text": "cocoa mass",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "19054",
+            "ecobalyse_id": "b6776a28-ec84-4bf3-988c-07b3c29f6136",
+            "ecobalyse_name": "Poudre de lait écrémé FR -2025-",
+            "id": "en:skimmed-milk-powder",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 6.06,
+            "quantity_estimate": 6.06,
+            "text": "skimmed milk powder",
+            "vegan": "no",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "16401",
+            "ecobalyse_proxy_id": "9f7ca704-e3b6-4ad9-b376-6c0662ebeeec",
+            "ecobalyse_proxy_name": "Beurre à 82% MG ou huile de beurre Origine Inconnue",
+            "from_palm_oil": "no",
+            "id": "en:butterfat",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0.49,
+            "quantity_estimate": 0.49,
+            "text": "concentrated butter",
+            "vegan": "no",
+            "vegetarian": "yes"
+          },
+          {
+            "additive_class": "en:emulsifier",
+            "id": "en:e322",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "lecithins",
+            "vegan": "maybe",
+            "vegetarian": "maybe"
+          },
+          {
+            "id": "en:vanillin",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "vanillin",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent": 31.5,
+        "percent_estimate": 31.73,
+        "quantity_estimate": 31.87,
+        "text": "milk chocolate",
+        "vegan": "no",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sugar",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 19.13,
+        "quantity_estimate": 19.13,
+        "text": "sugar",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "16129",
+        "ecobalyse_proxy_id": "45658c32-66d9-4305-a34b-21d6a4cef89c",
+        "ecobalyse_proxy_name": "Huile de palme -raffinée- par défaut -2025-",
+        "from_palm_oil": "yes",
+        "id": "en:palm-oil",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 18.04,
+        "quantity_estimate": 18.04,
+        "text": "palm oil",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "9410",
+        "ciqual_proxy_food_code": "9410",
+        "ecobalyse_id": "a2e25aca-1f42-4bc8-bc0e-4d7c751775aa",
+        "ecobalyse_name": "Farine UE agrégée -2025-",
+        "id": "en:wheat-flour",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 10.55,
+        "quantity_estimate": 10.55,
+        "text": "wheat flour",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "15004",
+        "ecobalyse_id": "79b53a3e-0cad-4a78-a779-a6e88e1549b7",
+        "ecobalyse_name": "Noisette, décortiquée Origine Inconnue",
+        "id": "en:ground-hazelnuts",
+        "is_in_taxonomy": 1,
+        "percent": 10.8,
+        "percent_estimate": 10.55,
+        "quantity_estimate": 10.55,
+        "text": "ground hazelnuts",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "19054",
+        "ecobalyse_id": "b6776a28-ec84-4bf3-988c-07b3c29f6136",
+        "ecobalyse_name": "Poudre de lait écrémé FR -2025-",
+        "id": "en:skimmed-milk-powder",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 10.49,
+        "quantity_estimate": 10.49,
+        "text": "skimmed milk powder",
+        "vegan": "no",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "19044",
+        "ciqual_proxy_food_code": "19044",
+        "ecobalyse_id": "b6776a28-ec84-4bf3-988c-07b3c29f6136",
+        "ecobalyse_name": "Poudre de lait écrémé FR -2025-",
+        "id": "en:milk-powder",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "milk powder",
+        "vegan": "no",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_proxy_food_code": "31074",
+        "ecobalyse_id": "6f3939f7-408c-45d5-8653-61f3336bf305",
+        "ecobalyse_name": "Chocolat noir par défaut -2025-",
+        "id": "en:dark-chocolate",
+        "ingredients": [
+          {
+            "ciqual_food_code": "31016",
+            "ciqual_proxy_food_code": "31016",
+            "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+            "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+            "id": "en:sugar",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "sugar",
+            "vegan": "maybe",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "16030",
+            "ciqual_proxy_food_code": "16030",
+            "ecobalyse_proxy_id": "35d0ffc8-3043-5012-86f3-4401ab37c5cf",
+            "ecobalyse_proxy_name": "Fève de cacao HORS UE",
+            "id": "en:cocoa-paste",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "cocoa mass",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          },
+          {
+            "ciqual_food_code": "16030",
+            "ecobalyse_id": "0ea5f5a0-51d9-41da-9ac4-cb60f3ddb86c",
+            "ecobalyse_name": "Beurre de cacao par défaut -2025-",
+            "from_palm_oil": "no",
+            "id": "en:cocoa-butter",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "cocoa butter",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          },
+          {
+            "additive_class": "en:emulsifier",
+            "id": "en:e322",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "lecithins",
+            "vegan": "maybe",
+            "vegetarian": "maybe"
+          },
+          {
+            "id": "en:vanillin",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "vanillin",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "dark chocolate",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "18100",
+        "ciqual_proxy_food_code": "18100",
+        "ecobalyse_proxy_id": "3d7f808b-77c5-4207-968d-feea6dfd9496",
+        "ecobalyse_proxy_name": "Poudre de cacao par défaut -2025-",
+        "id": "en:fat-reduced-cocoa",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "lean cocoa",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:emulsifier",
+        "id": "en:e322",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "lecithins",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "additive_class": "en:raising-agent",
+        "id": "en:e500ii",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "sodium acid carbonate",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:raising-agent",
+        "id": "en:e503ii",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "ammonium acid carbonate",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11058",
+        "ecobalyse_proxy_id": "9e3c5bdd-474a-561a-8d5f-ea03b9c537a3",
+        "ecobalyse_proxy_name": "Sel de mer, sel de céleri ou fleur de sel Origine Inconnue",
+        "id": "en:salt",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "salt",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:vanillin",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "vanillin",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "milk chocolate 31,5 % (sugar, cocoa butter, cocoa mass, skimmed milk powder, concentrated butter, emulsifiers: lecithins [soya], vanillin), sugar, palm oil, wheat flour, ground hazelnuts 10,8%, skimmed milk powder, milk powder, dark chocolate (sugar, cocoa mass, cocoa butter, emulsifiers: lecithins [soya], vanillin), lean cocoa, emulsifiers: lecithins [soya], raising agents (sodium acid carbonate, ammonium acid carbonate), salt, vanillin,",
+    "lang": "en",
+    "languages_tags": [
+      "en:bulgarian",
+      "en:english",
+      "en:french",
+      "en:spanish",
+      "en:unknown-language",
+      "en:5",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1795941264,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 49.3023255813954
+          },
+          "energy": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kJ",
+            "value": 2372.09302325581,
+            "value_computed": 506.8
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kcal",
+            "value": 567.441860465116,
+            "value_computed": 121.6
+          },
+          "energy-kj": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kJ",
+            "value": 2372.09302325581,
+            "value_computed": 506.8
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 37.2093023255814
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 0.0
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 8.37209302325581
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 0.269767441860465,
+            "value_computed": 0.058
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 17.2093023255814
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 0.107906976744186,
+            "value_computed": 0.0232
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 41.3953488372093
+          }
+        },
+        "per": "100g",
+        "preparation": "prepared"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1771846687,
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 10.6,
+              "value_string": "10.6"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 122,
+              "value_computed": 121.6,
+              "value_string": "122"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 510,
+              "value_computed": 506.8,
+              "value_string": "510"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 8,
+              "value_string": "8"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 1.8,
+              "value_string": "1.8"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.058,
+              "value_computed": 0.058,
+              "value_string": "0.058"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 3.7,
+              "value_string": "3.7"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.0232,
+              "value_computed": 0.0232,
+              "value_string": "0.0232"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 8.9,
+              "value_string": "8.9"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 21.5,
+          "per_unit": "g",
+          "preparation": "prepared",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 49.5,
+              "value_string": "49.5"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 572,
+              "value_computed": 568.1,
+              "value_string": "572"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 2384,
+              "value_computed": 2367.8,
+              "value_string": "2384"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 37.3,
+              "value_string": "37.3"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 8.6,
+              "value_string": "8.6"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.272,
+              "value_computed": 0.272,
+              "value_string": "0.272"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 17.3,
+              "value_string": "17.3"
+            },
+            "sodium": {
+              "unit": "g",
+              "value_computed": 0.1088
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 41.2,
+              "value_string": "41.2"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "manufacturer"
+        },
+        {
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 10.6,
+              "value_string": "10.6"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 122,
+              "value_computed": 121.6,
+              "value_string": "122"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 510,
+              "value_computed": 506.8,
+              "value_string": "510"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 8,
+              "value_string": "8"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 1.8,
+              "value_string": "1.8"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.058,
+              "value_string": "0.058"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 3.7,
+              "value_string": "3.7"
+            },
+            "sodium": {
+              "unit": "g",
+              "value_computed": 0.0232
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 8.9,
+              "value_string": "8.9"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 21.5,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "manufacturer"
+        },
+        {
+          "last_updated_t": 1771846687,
+          "nutrients": {
+            "alcohol": {
+              "unit": "% vol",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 49.5,
+              "value_string": "49.5"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 572,
+              "value_computed": 568.1,
+              "value_string": "572"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 2384,
+              "value_computed": 2367.8,
+              "value_string": "2384"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 37.3,
+              "value_string": "37.3"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 8.6,
+              "value_string": "8.6"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.272,
+              "value_computed": 0.272,
+              "value_string": "0.272"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 17.3,
+              "value_string": "17.3"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.1088,
+              "value_computed": 0.1088,
+              "value_string": "0.1088"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 41.2,
+              "value_string": "41.2"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 32.06,
+              "value_string": "32.06"
+            },
+            "alcohol": {
+              "modifier": "~",
+              "unit": "% vol",
+              "value": 0,
+              "value_string": "0"
+            },
+            "alpha-linolenic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0384576,
+              "value_string": "0.0384576"
+            },
+            "arachidonic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.005283,
+              "value_string": "0.005283"
+            },
+            "beta-carotene": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.271729e-05,
+              "value_string": "1.271729e-05"
+            },
+            "butyric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0548711,
+              "value_string": "0.0548711"
+            },
+            "calcium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.217145397,
+              "value_string": "0.217145397"
+            },
+            "capric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0481055,
+              "value_string": "0.0481055"
+            },
+            "caproic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.03470018,
+              "value_string": "0.03470018"
+            },
+            "caprylic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.03134885,
+              "value_string": "0.03134885"
+            },
+            "carbohydrates": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 50.3909,
+              "value_string": "50.3909"
+            },
+            "chloride": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.2124248,
+              "value_string": "0.2124248"
+            },
+            "cholesterol": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00837603,
+              "value_string": "0.00837603"
+            },
+            "copper": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00030930215,
+              "value_string": "0.00030930215"
+            },
+            "crude-ash": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 1.869772004,
+              "value_string": "1.869772004"
+            },
+            "docosahexaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.005283,
+              "value_string": "0.005283"
+            },
+            "eicosapentaenoic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.005283,
+              "value_string": "0.005283"
+            },
+            "energy": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 2286.988,
+              "value_string": "2286.988"
+            },
+            "energy-kcal": {
+              "modifier": "~",
+              "unit": "kcal",
+              "value": 548.7534,
+              "value_computed": 548.17667,
+              "value_string": "548.7534"
+            },
+            "energy-kj": {
+              "modifier": "~",
+              "unit": "kJ",
+              "value": 2286.988,
+              "value_computed": 2285.760825,
+              "value_string": "2286.988"
+            },
+            "fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 34.04747,
+              "value_string": "34.04747"
+            },
+            "fiber": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.86137,
+              "value_string": "2.86137"
+            },
+            "fructose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0371748,
+              "value_string": "0.0371748"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 10.8,
+              "value_string": "10.8"
+            },
+            "galactose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0266248,
+              "value_string": "0.0266248"
+            },
+            "glucose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0582748,
+              "value_string": "0.0582748"
+            },
+            "iodine": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.456886e-05,
+              "value_string": "1.456886e-05"
+            },
+            "iron": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0017399331,
+              "value_string": "0.0017399331"
+            },
+            "lactose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 9.01813,
+              "value_string": "9.01813"
+            },
+            "lauric-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0852884,
+              "value_string": "0.0852884"
+            },
+            "linoleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.9540484,
+              "value_string": "0.9540484"
+            },
+            "magnesium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.055366645,
+              "value_string": "0.055366645"
+            },
+            "maltose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.1363448,
+              "value_string": "0.1363448"
+            },
+            "manganese": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.00069789049,
+              "value_string": "0.00069789049"
+            },
+            "monounsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 14.403871,
+              "value_string": "14.403871"
+            },
+            "myristic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.3780161,
+              "value_string": "0.3780161"
+            },
+            "oleic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 7.537852,
+              "value_string": "7.537852"
+            },
+            "palmitic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 10.716854,
+              "value_string": "10.716854"
+            },
+            "pantothenic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.000990608,
+              "value_string": "0.000990608"
+            },
+            "phosphorus": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.2333924,
+              "value_string": "0.2333924"
+            },
+            "phylloquinone": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 3.400641e-06,
+              "value_string": "3.400641e-06"
+            },
+            "polyols": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "polyunsaturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.670226,
+              "value_string": "2.670226"
+            },
+            "potassium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.45985855,
+              "value_string": "0.45985855"
+            },
+            "proteins": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8.615775,
+              "value_string": "8.615775"
+            },
+            "salt": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.19873317,
+              "value_computed": 0.1906345525,
+              "value_string": "0.19873317"
+            },
+            "saturated-fat": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 15.392506,
+              "value_string": "15.392506"
+            },
+            "selenium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 8.9562e-06,
+              "value_string": "8.9562e-06"
+            },
+            "sodium": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.076253821,
+              "value_computed": 0.079493268,
+              "value_string": "0.076253821"
+            },
+            "starch": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 7.052525,
+              "value_string": "7.052525"
+            },
+            "stearic-acid": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 3.8296102,
+              "value_string": "3.8296102"
+            },
+            "sucrose": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 33.0581198,
+              "value_string": "33.0581198"
+            },
+            "sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 42.19631,
+              "value_string": "42.19631"
+            },
+            "vitamin-a": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.3746505e-05,
+              "value_string": "1.3746505e-05"
+            },
+            "vitamin-b1": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0001319903,
+              "value_string": "0.0001319903"
+            },
+            "vitamin-b12": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 5.9304e-07,
+              "value_string": "5.9304e-07"
+            },
+            "vitamin-b2": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0002532942,
+              "value_string": "0.0002532942"
+            },
+            "vitamin-b6": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 9.87598e-05,
+              "value_string": "9.87598e-05"
+            },
+            "vitamin-b9": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 1.924741e-05,
+              "value_string": "1.924741e-05"
+            },
+            "vitamin-c": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.001193974,
+              "value_string": "0.001193974"
+            },
+            "vitamin-d": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 5.052682e-07,
+              "value_string": "5.052682e-07"
+            },
+            "vitamin-e": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.0048169723,
+              "value_string": "0.0048169723"
+            },
+            "vitamin-pp": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.000232753,
+              "value_string": "0.000232753"
+            },
+            "water": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.537536,
+              "value_string": "2.537536"
+            },
+            "zinc": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0.001264859,
+              "value_string": "0.001264859"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "product_name": "bueno",
+    "product_type": "food",
+    "quantity": "43g",
+    "schema_version": 1004,
+    "serving_quantity": 21.5,
+    "serving_quantity_unit": "g",
+    "serving_size": "21.5 g (Portion)",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-to-be-completed",
+      "en:origins-to-be-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-to-be-selected",
+      "en:ingredients-photo-to-be-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1795941259,
+          "tags": [
+            "en:soybeans",
+            "en:milk",
+            "en:nuts",
+            "en:gluten"
+          ]
+        },
+        "manufacturer": {
+          "last_updated_t": 1785633386,
+          "tags": [
+            "en:milk",
+            "en:nuts",
+            "en:soybeans"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "en:gluten",
+            "en:milk",
+            "en:nuts",
+            "en:soybeans"
+          ]
+        }
+      },
+      "brands": {
+        "manufacturer": {
+          "last_updated_t": 1785633386,
+          "tags": [
+            "xx:kinder"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "xx:Kinder"
+          ]
+        }
+      },
+      "categories": {
+        "manufacturer": {
+          "last_updated_t": 1785633386,
+          "tags": [
+            "en:chocolate-candies"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1790714905,
+          "tags": [
+            "en:candy-chocolate-bars-filled-with-biscuit",
+            "en:chocolate-nuts-cookie-bars",
+            "fr:Snc"
+          ]
+        }
+      },
+      "countries": {
+        "manufacturer": {
+          "last_updated_t": 1785633386,
+          "tags": [
+            "en:france"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "en:algeria",
+            "en:belgium",
+            "en:france",
+            "en:germany",
+            "en:italy",
+            "en:morocco",
+            "en:spain",
+            "en:switzerland",
+            "en:tunisia",
+            "en:united-kingdom",
+            "en:united-states"
+          ]
+        }
+      },
+      "labels": {
+        "manufacturer": {
+          "last_updated_t": 1785633386,
+          "tags": [
+            "en:vegetarian"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "en:Point Vert",
+            "en:Pur beurre de cacao",
+            "en:Végétarien"
+          ]
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "Toulouse",
+            "France",
+            "Courrières",
+            "Normandie"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1776105420,
+          "tags": [
+            "Cora"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1795941259,
+          "tags": []
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

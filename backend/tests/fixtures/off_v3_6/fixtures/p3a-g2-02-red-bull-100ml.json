@@ -1,0 +1,648 @@
+{
+  "code": "9002490100070",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(en) ",
+    "allergens_tags": [],
+    "brands": "Red Bull",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:beverages",
+      "en:non-alcoholic-beverages",
+      "en:soft-drinks",
+      "en:carbonated-drinks",
+      "en:flavoured-soft-drinks",
+      "en:sodas",
+      "en:functional-drinks",
+      "en:energy-drinks",
+      "en:Napoje",
+      "en:Napoje-energetyczne",
+      "en:Napoje-i-składniki-do-napojow"
+    ],
+    "code": "9002490100070",
+    "completeness": 0.9875,
+    "countries_tags": [
+      "en:austria",
+      "en:chile",
+      "en:croatia",
+      "en:france",
+      "en:germany",
+      "en:italy",
+      "en:morocco",
+      "en:poland",
+      "en:portugal",
+      "en:south-africa",
+      "en:spain"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:ingredients-en-ending-comma",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "Bebida energética",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/900/249/010/0070/front_en.245.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/900/249/010/0070/front_en.245.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/900/249/010/0070/front_en.245.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "18066",
+        "ecobalyse_id": "36b3ffec-51e7-4e26-b1b5-7d52554e0aa6",
+        "ecobalyse_name": "Eau du robinet UE -2025-",
+        "id": "en:water",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 80.56,
+        "quantity_estimate": 80.56,
+        "text": "Agua",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sucrose",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 8.29,
+        "quantity_estimate": 8.29,
+        "text": "Sacarosa",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "id": "en:glucose",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2.74,
+        "quantity_estimate": 2.74,
+        "text": "Glucosa",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:acid",
+        "id": "en:e330",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "Ácido Cítrico",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:acid",
+        "id": "en:e290",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "Dióxido de carbono",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:taurine",
+        "is_in_taxonomy": 1,
+        "percent": 0.4,
+        "percent_estimate": 0.65,
+        "quantity_estimate": 0.65,
+        "text": "Taurina",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "id": "es:CaRED BULLonatos de Sodio",
+        "is_in_taxonomy": 0,
+        "percent_estimate": 0.65,
+        "quantity_estimate": 0.65,
+        "text": "CaRED BULLonatos de Sodio"
+      },
+      {
+        "id": "es:CaRED BULLonato Magnésico",
+        "is_in_taxonomy": 0,
+        "percent_estimate": 0.65,
+        "quantity_estimate": 0.65,
+        "text": "CaRED BULLonato Magnésico"
+      },
+      {
+        "id": "en:caffeine",
+        "is_in_taxonomy": 1,
+        "percent": 0.03,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Cafeína",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:vitamins",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "vitaminas",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:acidity-regulator",
+        "id": "en:e375",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Niacina",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "id": "en:pantothenic-acid",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Ácido Pantoténico",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:vitamin-b6",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "vitamina B6",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:vitamin-b12",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "vitamina B12",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:flavouring",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Aromas",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "additive_class": "en:colour",
+        "id": "en:e150",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Caramelo",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:colour",
+        "id": "en:e101i",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Riboflavina",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "Agua, Sacarosa, Glucosa, Acidulante Ácido Cítrico, Dióxido de carbono, Taurina 0,4%, Regulador de Acidez (CaRED BULLonatos de Sodio, CaRED BULLonato Magnésico), Cafeína 0,03%, Vitaminas (Niacina, Ácido Pantoténico, B6, B12), Aromas, Colorantes (Caramelo, Riboflavina)",
+    "lang": "es",
+    "languages_tags": [
+      "en:arabic",
+      "en:english",
+      "en:french",
+      "en:german",
+      "en:italian",
+      "en:polish",
+      "en:portuguese",
+      "en:romanian",
+      "en:russian",
+      "en:spanish",
+      "en:turkish",
+      "en:11",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1797074635,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 11.03
+          },
+          "caffeine": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.032
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 11
+          },
+          "energy": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 195,
+            "value_computed": 187
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kcal",
+            "value": 46,
+            "value_computed": 44
+          },
+          "energy-kj": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 195,
+            "value_computed": 187
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 1,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "",
+            "value": 4
+          },
+          "pantothenic-acid": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.002
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.1,
+            "value_computed": 0.1
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "sodium": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.04
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 11
+          },
+          "vitamin-b12": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 2e-06
+          },
+          "vitamin-b6": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.002
+          },
+          "vitamin-pp": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.008
+          }
+        },
+        "per": "100ml",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1771784412,
+          "nutrients": {
+            "caffeine": {
+              "unit": "mg",
+              "value": 32,
+              "value_string": "32"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 11,
+              "value_string": "11"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 46,
+              "value_computed": 44,
+              "value_string": "46"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 195,
+              "value_computed": 187,
+              "value_string": "195"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "pantothenic-acid": {
+              "unit": "mg",
+              "value": 2,
+              "value_string": "2"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.1,
+              "value_computed": 0.1,
+              "value_string": "0.1"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value_computed": 0.04
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 11,
+              "value_string": "11"
+            },
+            "vitamin-b12": {
+              "unit": "µg",
+              "value": 2,
+              "value_string": "2"
+            },
+            "vitamin-b6": {
+              "unit": "mg",
+              "value": 2,
+              "value_string": "2"
+            },
+            "vitamin-pp": {
+              "unit": "mg",
+              "value": 8,
+              "value_string": "8"
+            }
+          },
+          "per": "100ml",
+          "per_quantity": 100,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 11.03,
+              "value_string": "11.03"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "red bull 250cl",
+    "product_type": "food",
+    "quantity": "250 ml",
+    "schema_version": 1004,
+    "serving_quantity": 250,
+    "serving_quantity_unit": "ml",
+    "serving_size": "250ml",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-completed",
+      "en:origins-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1797074632,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": []
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1794483099,
+          "tags": [
+            "xx:red-bull"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "en:sodas",
+            "en:energy-drinks",
+            "en:Napoje",
+            "en:Napoje-energetyczne",
+            "en:Napoje-i-składniki-do-napojow"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1794483099,
+          "tags": [
+            "en:austria",
+            "en:croatia",
+            "en:france",
+            "en:germany",
+            "en:italy",
+            "en:morocco",
+            "en:poland",
+            "en:portugal",
+            "en:south-africa",
+            "en:spain",
+            "en:chile"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "6192-ma"
+          ]
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "en:not-advised-for-children-and-pregnant-women",
+            "en:Déconseillé-à-certaines-catégories-de-personnes",
+            "en:Pasteurisé",
+            "en:Point-vert"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "morocco"
+          ]
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "en:austria"
+          ]
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "austria"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": [
+            "mercadona",
+            "todos",
+            "Michus Supermercados"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1797074632,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1792317110,
+          "tags": []
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

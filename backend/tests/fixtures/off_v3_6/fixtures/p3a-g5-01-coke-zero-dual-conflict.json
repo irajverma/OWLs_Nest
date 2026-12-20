@@ -1,0 +1,628 @@
+{
+  "code": "5449000131805",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(de) ",
+    "allergens_tags": [],
+    "brands": "Coca Cola",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:beverages",
+      "en:non-alcoholic-beverages",
+      "en:soft-drinks",
+      "en:artificially-sweetened-beverages",
+      "en:carbonated-drinks",
+      "en:flavoured-soft-drinks",
+      "en:diet-beverages",
+      "en:sodas",
+      "en:colas",
+      "en:diet-sodas",
+      "en:caffeinated-colas",
+      "en:diet-cola-soft-drink"
+    ],
+    "code": "5449000131805",
+    "completeness": 0.8,
+    "countries_tags": [
+      "en:austria",
+      "en:belgium",
+      "en:bulgaria",
+      "en:france",
+      "en:germany",
+      "en:greece",
+      "en:italy",
+      "en:moldova",
+      "en:morocco",
+      "en:poland",
+      "en:romania",
+      "en:spain",
+      "en:switzerland",
+      "en:united-arab-emirates",
+      "en:united-kingdom"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:ingredients-de-ending-comma",
+      "en:ingredients-bg-ending-comma",
+      "en:environmental-score-origins-of-ingredients-origins-are-100-percent-unknown",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "Boisson rafraîchissante aux extraits végétaux, avec édulcorants",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/544/900/013/1805/front_en.810.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/544/900/013/1805/front_en.810.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/544/900/013/1805/front_en.810.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "18066",
+        "ecobalyse_id": "36b3ffec-51e7-4e26-b1b5-7d52554e0aa6",
+        "ecobalyse_name": "Eau du robinet UE -2025-",
+        "id": "en:carbonated-water",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 84,
+        "quantity_estimate": 84,
+        "text": "carbonated water",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:colour",
+        "id": "en:e150d",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "e150d",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:acid",
+        "id": "en:e338",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "phosphoric acid",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:sweetener",
+        "id": "en:e951",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "aspartame",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:sweetener",
+        "id": "en:e950",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "acesulfame-k",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "additive_class": "en:sweetener",
+        "id": "en:e960c",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "enzymatically produced steviol glycosides"
+      },
+      {
+        "id": "en:natural-flavouring",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "natural flavourings",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "id": "en:caffeine-flavour",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "caffeine flavouring",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "additive_class": "en:acidity-regulator",
+        "id": "en:e331",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "sodium citrates",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "carbonated water, colour (e150d), acid (phosphoric acid), sweeteners (aspartame, acesulfame-k, enzymatically produced steviol glycosides), natural flavourings, caffeine flavouring, acidity regulator (sodium citrates)",
+    "lang": "en",
+    "languages_tags": [
+      "en:bulgarian",
+      "en:chinese",
+      "en:dutch",
+      "en:english",
+      "en:french",
+      "en:german",
+      "en:korean",
+      "en:polish",
+      "en:portuguese",
+      "en:romanian",
+      "en:russian",
+      "en:spanish",
+      "en:12",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1796278296,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "choline": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "energy": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 0.9,
+            "value_computed": 0
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kcal",
+            "value": 0,
+            "value_computed": 0
+          },
+          "energy-kj": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 0.9,
+            "value_computed": 0
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 1,
+            "source_per": "serving",
+            "unit": "",
+            "value": 4
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.02,
+            "value_computed": 0.025
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.01,
+            "value_computed": 0.008
+          },
+          "starch": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "choline": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 0,
+              "value_computed": 0,
+              "value_string": "0"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 0.9,
+              "value_computed": 0,
+              "value_string": "0.9"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.02,
+              "value_computed": 0.025,
+              "value_string": "0.02"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.01,
+              "value_computed": 0.008,
+              "value_string": "0.01"
+            },
+            "starch": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "last_updated_t": 1772189779,
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "choline": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 1,
+              "value_computed": 0,
+              "value_string": "1"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 0
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.066,
+              "value_computed": 0.03,
+              "value_string": "0.066"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.012,
+              "value_computed": 0.0264,
+              "value_string": "0.012"
+            },
+            "starch": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 330,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "Coca-Cola Zero Sugar",
+    "product_type": "food",
+    "quantity": "330 ml",
+    "schema_version": 1004,
+    "serving_quantity": 330,
+    "serving_quantity_unit": "ml",
+    "serving_size": "1 can (330 ml)",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-to-be-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-to-be-completed",
+      "en:origins-to-be-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-validated",
+      "en:packaging-photo-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1796745852,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": []
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "xx:Coca Cola"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "en:diet-cola-soft-drink"
+          ]
+        },
+        "rules": {
+          "last_updated_t": 1795700747,
+          "rules": {
+            "en:caffeinated-colas": [
+              "colas-caffeinated"
+            ]
+          },
+          "tags": [
+            "en:caffeinated-colas"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1793195355,
+          "tags": [
+            "en:austria",
+            "en:belgium",
+            "en:bulgaria",
+            "en:france",
+            "en:germany",
+            "en:italy",
+            "en:morocco",
+            "en:poland",
+            "en:romania",
+            "en:spain",
+            "en:switzerland",
+            "en:united-arab-emirates",
+            "en:united-kingdom",
+            "en:greece",
+            "en:moldova"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": []
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "en:contains-a-source-of-phenylalanine",
+            "en:green-dot",
+            "en:made-in-france",
+            "en:made-in-the-eu",
+            "en:no-added-sugar",
+            "en:no-sugar",
+            "en:with-sweeteners",
+            "es:Recicla-amarillo"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": []
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": []
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "united-kingdom",
+            "france",
+            "barcelona"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "Todos"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1796745852,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1792743134,
+          "tags": [
+            "en:nuts"
+          ]
+        }
+      }
+    },
+    "traces_tags": [
+      "en:nuts"
+    ]
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

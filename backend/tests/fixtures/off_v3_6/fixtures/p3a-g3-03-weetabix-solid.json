@@ -1,0 +1,876 @@
+{
+  "code": "5010029000016",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(en) en:gluten",
+    "allergens_tags": [
+      "en:gluten"
+    ],
+    "brands": "Weetabix",
+    "categories_tags": [
+      "en:plant-based-foods-and-beverages",
+      "en:plant-based-foods",
+      "en:breakfasts",
+      "en:cereals-and-potatoes",
+      "en:cereals-and-their-products",
+      "en:breakfast-cereals"
+    ],
+    "code": "5010029000016",
+    "completeness": 0.8875,
+    "countries_tags": [
+      "en:france",
+      "en:ireland",
+      "en:united-kingdom"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:environmental-score-packaging-unscored-shape",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/501/002/900/0016/front_en.44.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/501/002/900/0016/front_en.44.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/501/002/900/0016/front_en.44.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "9410",
+        "ciqual_proxy_food_code": "9410",
+        "ecobalyse_proxy_id": "eb95f8d6-e3c0-556b-acff-91c7773f5b33",
+        "ecobalyse_proxy_name": "Blé tendre Origine Inconnue",
+        "id": "en:wheat",
+        "is_in_taxonomy": 1,
+        "labels": "en:whole-grain",
+        "percent": 95,
+        "percent_estimate": 94.5,
+        "quantity_estimate": 94.5,
+        "text": "Wheat",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:barley-malt-extract",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 12.83,
+        "quantity_estimate": 12.83,
+        "text": "Malted Barley Extract",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "31016",
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sugar",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 4.12,
+        "quantity_estimate": 4.12,
+        "text": "Sugar",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_food_code": "11058",
+        "ecobalyse_id": "77defb24-cec3-4de9-8388-63229d1052fb",
+        "ecobalyse_name": "Sel -2025-",
+        "id": "en:salt",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0.28,
+        "quantity_estimate": 0.28,
+        "text": "Salt",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:e375",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "Niacin",
+        "vegan": "maybe",
+        "vegetarian": "maybe"
+      },
+      {
+        "id": "en:iron",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "Iron",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:e101i",
+        "ingredients": [
+          {
+            "id": "en:e101i",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "B2",
+            "vegan": "maybe",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "Riboflavin",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:thiamin",
+        "ingredients": [
+          {
+            "id": "en:thiamin",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 0,
+            "quantity_estimate": 0,
+            "text": "B1",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "Thiamin",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:folic-acid",
+        "is_in_taxonomy": 1,
+        "percent_estimate": 0,
+        "quantity_estimate": 0,
+        "text": "Folic Acid",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      }
+    ],
+    "ingredients_text": "Wholegrain Wheat (95%), Malted Barley Extract, Sugar, Salt, Niacin, Iron, Riboflavin (B2), Thiamin (B1), Folic Acid.",
+    "lang": "en",
+    "languages_tags": [
+      "en:english",
+      "en:french",
+      "en:2",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1794043844,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "caffeine": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 68
+          },
+          "choline": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "copper": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "energy": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 1531,
+            "value_computed": 1497
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kcal",
+            "value": 354,
+            "value_computed": 354
+          },
+          "energy-kj": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "kJ",
+            "value": 1531,
+            "value_computed": 1497
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 2
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 10
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 0
+          },
+          "iron": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.0121621621621622
+          },
+          "magnesium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "manganese": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 1,
+            "source_per": "serving",
+            "unit": "",
+            "value": 3
+          },
+          "phosphorus": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 11
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.28,
+            "value_computed": 0.275
+          },
+          "saturated-fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.6
+          },
+          "selenium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.11,
+            "value_computed": 0.112
+          },
+          "starch": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 4.2
+          },
+          "vitamin-a": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "vitamin-b1": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00113513513513514
+          },
+          "vitamin-b2": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.000459459459459459
+          },
+          "vitamin-b6": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.000459459459459459
+          },
+          "vitamin-b9": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.00017
+          },
+          "vitamin-c": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "vitamin-e": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "vitamin-k": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          },
+          "vitamin-pp": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0.014
+          },
+          "zinc": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100g",
+            "unit": "g",
+            "value": 0
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "caffeine": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 68,
+              "value_string": "68"
+            },
+            "choline": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "copper": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 354,
+              "value_computed": 354,
+              "value_string": "354"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value": 1531,
+              "value_computed": 1497,
+              "value_string": "1531"
+            },
+            "fat": {
+              "unit": "g",
+              "value": 2,
+              "value_string": "2"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 10,
+              "value_string": "10"
+            },
+            "iron": {
+              "unit": "mg",
+              "value": 12.1621621621622,
+              "value_string": "12.1621621621622"
+            },
+            "magnesium": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "manganese": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "phosphorus": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 11,
+              "value_string": "11"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.28,
+              "value_computed": 0.275,
+              "value_string": "0.28"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0.6,
+              "value_string": "0.6"
+            },
+            "selenium": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.11,
+              "value_computed": 0.112,
+              "value_string": "0.11"
+            },
+            "starch": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 4.2,
+              "value_string": "4.2"
+            },
+            "vitamin-a": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-b1": {
+              "unit": "mg",
+              "value": 1.13513513513514,
+              "value_string": "1.13513513513514"
+            },
+            "vitamin-b2": {
+              "unit": "mg",
+              "value": 0.459459459459459,
+              "value_string": "0.459459459459459"
+            },
+            "vitamin-b6": {
+              "unit": "mg",
+              "value": 0.459459459459459,
+              "value_string": "0.459459459459459"
+            },
+            "vitamin-b9": {
+              "unit": "g",
+              "value": 0.00017,
+              "value_string": "0.00017"
+            },
+            "vitamin-c": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-e": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-k": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-pp": {
+              "unit": "g",
+              "value": 0.014,
+              "value_string": "0.014"
+            },
+            "zinc": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "last_updated_t": 1772905564,
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "caffeine": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 26,
+              "value_string": "26"
+            },
+            "choline": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "copper": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 136,
+              "value_computed": 136.8,
+              "value_string": "136"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 578.5
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0.8,
+              "value_string": "0.8"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 3.8,
+              "value_string": "3.8"
+            },
+            "iron": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "magnesium": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "manganese": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 3,
+              "value_string": "3"
+            },
+            "phosphorus": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 4.5,
+              "value_string": "4.5"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.0975,
+              "value_computed": 0.0975,
+              "value_string": "0.0975"
+            },
+            "saturated-fat": {
+              "unit": "g",
+              "value": 0.2,
+              "value_string": "0.2"
+            },
+            "selenium": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.039,
+              "value_computed": 0.039,
+              "value_string": "0.039"
+            },
+            "starch": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 1.6,
+              "value_string": "1.6"
+            },
+            "vitamin-a": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-c": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-e": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "vitamin-k": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "zinc": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 38,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 4.12,
+              "value_string": "4.12"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 0,
+              "value_string": "0"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "100g",
+    "product_name": "Weetabix",
+    "product_type": "food",
+    "quantity": "430 g",
+    "schema_version": 1004,
+    "serving_quantity": 38,
+    "serving_quantity_unit": "g",
+    "serving_size": "2 biscuits (38 g)",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-to-be-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-completed",
+      "en:origins-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1794043844,
+          "tags": [
+            "en:gluten"
+          ]
+        },
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "en:gluten"
+          ]
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1780593583,
+          "tags": [
+            "xx:weetabix"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "en:breakfast-cereals"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "en:france",
+            "en:ireland",
+            "en:united-kingdom"
+          ]
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "en:low-fat",
+            "en:low-salt",
+            "en:low-sugar",
+            "en:vegan",
+            "en:Red Tractor Certified Standards",
+            "en:Verified"
+          ]
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "en:united-kingdom"
+          ]
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "france",
+            "irlande"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1776681883,
+          "tags": [
+            "sainsbury-s",
+            "waitrose",
+            "tesco",
+            "morrisons"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1794043844,
+          "tags": []
+        }
+      }
+    },
+    "traces_tags": []
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

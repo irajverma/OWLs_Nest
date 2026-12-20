@@ -1,0 +1,563 @@
+{
+  "code": "5449000011527",
+  "errors": [],
+  "product": {
+    "allergens_from_user": "(es) ",
+    "allergens_tags": [],
+    "brands": "COCA-COLA SERVICES SA/NV",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:plant-based-foods-and-beverages",
+      "en:beverages",
+      "en:fruit-based-foods-and-beverages",
+      "en:non-alcoholic-beverages",
+      "en:plant-based-beverages",
+      "en:soft-drinks",
+      "en:artificially-sweetened-beverages",
+      "en:carbonated-drinks",
+      "en:flavoured-soft-drinks",
+      "en:fruit-based-beverages",
+      "en:sodas",
+      "en:fruit-sodas",
+      "en:orange-soft-drinks"
+    ],
+    "code": "5449000011527",
+    "completeness": 0.8875,
+    "countries_tags": [
+      "en:benin",
+      "en:bulgaria",
+      "en:democratic-republic-of-the-congo",
+      "en:france",
+      "en:germany",
+      "en:senegal",
+      "en:spain",
+      "en:united-kingdom"
+    ],
+    "data_quality_errors_tags": [],
+    "data_quality_warnings_tags": [
+      "en:ingredients-en-ending-comma",
+      "en:environmental-score-origins-of-ingredients-origins-are-100-percent-unknown",
+      "en:environmental-score-production-system-no-label"
+    ],
+    "generic_name": "",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/544/900/001/1527/front_en.376.400.jpg",
+    "image_thumb_url": "https://images.openfoodfacts.org/images/products/544/900/001/1527/front_en.376.100.jpg",
+    "image_url": "https://images.openfoodfacts.org/images/products/544/900/001/1527/front_en.376.400.jpg",
+    "ingredients": [
+      {
+        "ciqual_food_code": "18046",
+        "ecobalyse_id": "36b3ffec-51e7-4e26-b1b5-7d52554e0aa6",
+        "ecobalyse_name": "Eau du robinet UE -2025-",
+        "id": "en:carbonated-water",
+        "ingredients": [
+          {
+            "ciqual_food_code": "2070",
+            "ecobalyse_id": "4649b3db-d927-4ea5-baa0-d74fa3c768d2",
+            "ecobalyse_name": "Jus d'orange par défaut -2025-",
+            "id": "en:concentrated-orange-juice",
+            "is_in_taxonomy": 1,
+            "percent": 10,
+            "percent_estimate": 10.5,
+            "quantity_estimate": 59.67,
+            "text": "concentrated orange juice",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 10.5,
+        "quantity_estimate": 59.67,
+        "text": "carbonated water",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "ciqual_proxy_food_code": "31016",
+        "ecobalyse_id": "5fc8032f-ca1c-4497-844b-f9213075eab3",
+        "ecobalyse_name": "Sucre de betterave par défaut -2025-",
+        "id": "en:sugar",
+        "ingredients": [
+          {
+            "ciqual_food_code": "2028",
+            "ecobalyse_id": "fd79d142-7e34-45a4-a0d1-59922b4c8d09",
+            "ecobalyse_name": "Jus de citron UE -2025-",
+            "id": "en:concentrated-lemon-juice",
+            "is_in_taxonomy": 1,
+            "percent": 2,
+            "percent_estimate": 2.5,
+            "quantity_estimate": 33.33,
+            "text": "concentrated lemon juice",
+            "vegan": "yes",
+            "vegetarian": "yes"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2.5,
+        "quantity_estimate": 33.33,
+        "text": "sugar",
+        "vegan": "maybe",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:natural orange aromas with other natural aromas",
+        "ingredients": [
+          {
+            "id": "en:preservative",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 2.5,
+            "quantity_estimate": 2.5,
+            "text": "preservative"
+          }
+        ],
+        "is_in_taxonomy": 0,
+        "percent_estimate": 2.5,
+        "quantity_estimate": 2.5,
+        "text": "natural orange aromas with other natural aromas"
+      },
+      {
+        "id": "en:e202",
+        "ingredients": [
+          {
+            "id": "en:stabilizing guar gum",
+            "is_in_taxonomy": 0,
+            "percent_estimate": 2.5,
+            "quantity_estimate": 2.5,
+            "text": "stabilizing guar gum"
+          }
+        ],
+        "is_in_taxonomy": 1,
+        "percent_estimate": 2.5,
+        "quantity_estimate": 2.5,
+        "text": "potassium sorbate",
+        "vegan": "yes",
+        "vegetarian": "yes"
+      },
+      {
+        "id": "en:honey extracts coloring",
+        "ingredients": [
+          {
+            "id": "en:e160",
+            "is_in_taxonomy": 1,
+            "percent_estimate": 2,
+            "quantity_estimate": 2,
+            "text": "carotenoids",
+            "vegan": "maybe",
+            "vegetarian": "maybe"
+          }
+        ],
+        "is_in_taxonomy": 0,
+        "percent_estimate": 2,
+        "quantity_estimate": 2,
+        "text": "honey extracts coloring"
+      }
+    ],
+    "ingredients_text": "carbonated water: concentrated orange juice (10%): sugar: concentrated lemon juice (2%): natural orange aromas with other natural aromas: preservative: potassium sorbate: stabilizing guar gum: honey extracts coloring: carotenoids,",
+    "lang": "en",
+    "languages_tags": [
+      "en:bulgarian",
+      "en:chinese",
+      "en:dutch",
+      "en:english",
+      "en:french",
+      "en:german",
+      "en:greek",
+      "en:romanian",
+      "en:russian",
+      "en:spanish",
+      "en:10",
+      "en:multilingual"
+    ],
+    "last_modified_t": 1796278203,
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "added-sugars": {
+            "source": "packaging",
+            "source_index": 1,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 2.51515151515152
+          },
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 4.5
+          },
+          "energy": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 76.5
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kcal",
+            "value": 19,
+            "value_computed": 18
+          },
+          "energy-kj": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "kJ",
+            "value": 76.5
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "fruits-vegetables-legumes": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 12
+          },
+          "fruits-vegetables-nuts": {
+            "modifier": "~",
+            "source": "estimate",
+            "source_index": 2,
+            "source_per": "100g",
+            "unit": "%",
+            "value": 12
+          },
+          "nova-group": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "",
+            "value": 4
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.02,
+            "value_computed": 0.02
+          },
+          "sodium": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 0.008,
+            "value_computed": 0.008
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "100ml",
+            "unit": "g",
+            "value": 4.5
+          }
+        },
+        "per": "100ml",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1771783158,
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 4.5,
+              "value_string": "4.5"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 19,
+              "value_computed": 18,
+              "value_string": "19"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 76.5
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "nova-group": {
+              "unit": "",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.02,
+              "value_computed": 0.02,
+              "value_string": "0.02"
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.008,
+              "value_computed": 0.008,
+              "value_string": "0.008"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 4.5,
+              "value_string": "4.5"
+            }
+          },
+          "per": "100ml",
+          "per_quantity": 100,
+          "per_unit": "ml",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "unit": "g",
+              "value": 8.3,
+              "value_string": "8.3"
+            },
+            "carbohydrates": {
+              "unit": "g",
+              "value": 14.8,
+              "value_string": "14.8"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 59,
+              "value_computed": 59.2,
+              "value_string": "59"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 251.6
+            },
+            "fat": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 0,
+              "value_string": "0"
+            },
+            "salt": {
+              "unit": "g",
+              "value_computed": 0.066
+            },
+            "sodium": {
+              "unit": "g",
+              "value": 0.0264,
+              "value_string": "0.0264"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 14.8,
+              "value_string": "14.8"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 330,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        },
+        {
+          "nutrients": {
+            "added-sugars": {
+              "modifier": "~",
+              "unit": "g",
+              "value": 2.5,
+              "value_string": "2.5"
+            },
+            "fruits-vegetables-legumes": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 12,
+              "value_string": "12"
+            },
+            "fruits-vegetables-nuts": {
+              "modifier": "~",
+              "unit": "%",
+              "value": 12,
+              "value_string": "12"
+            }
+          },
+          "per": "100g",
+          "per_quantity": 100,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "estimate",
+          "source_description": "Estimate from ingredients"
+        }
+      ]
+    },
+    "nutrition_data_per": "serving",
+    "product_name": "fanta Orange 0,33",
+    "product_type": "food",
+    "quantity": "330 ml",
+    "schema_version": 1004,
+    "serving_quantity": 330,
+    "serving_quantity_unit": "g",
+    "serving_size": "1 can (330 g)",
+    "states_tags": [
+      "en:to-be-completed",
+      "en:nutrition-facts-completed",
+      "en:ingredients-completed",
+      "en:expiration-date-completed",
+      "en:packaging-code-to-be-completed",
+      "en:characteristics-to-be-completed",
+      "en:origins-to-be-completed",
+      "en:categories-completed",
+      "en:brands-completed",
+      "en:packaging-completed",
+      "en:quantity-completed",
+      "en:product-name-completed",
+      "en:photos-to-be-validated",
+      "en:packaging-photo-to-be-selected",
+      "en:nutrition-photo-selected",
+      "en:ingredients-photo-selected",
+      "en:front-photo-selected",
+      "en:photos-uploaded"
+    ],
+    "tags_sources": {
+      "allergens": {
+        "ingredients": {
+          "last_updated_t": 1796278201,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": []
+        }
+      },
+      "brands": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "xx:COCA-COLA SERVICES SA/NV"
+          ]
+        }
+      },
+      "categories": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "en:artificially-sweetened-beverages",
+            "en:orange-soft-drinks"
+          ]
+        }
+      },
+      "countries": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "en:benin",
+            "en:bulgaria",
+            "en:democratic-republic-of-the-congo",
+            "en:france",
+            "en:germany",
+            "en:senegal",
+            "en:spain",
+            "en:united-kingdom"
+          ]
+        }
+      },
+      "emb_codes": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": []
+        }
+      },
+      "labels": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "en:contains-a-source-of-phenylalanine",
+            "en:green-dot",
+            "en:natural-flavors",
+            "en:with-sweeteners"
+          ]
+        }
+      },
+      "manufacturing_places": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": []
+        }
+      },
+      "origins": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": []
+        }
+      },
+      "purchase_places": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "France",
+            "United Kingdom"
+          ]
+        }
+      },
+      "stores": {
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "Carrefour",
+            "Ahorramas",
+            "Mercadona",
+            "Asda",
+            "Michus Supermercados"
+          ]
+        }
+      },
+      "traces": {
+        "ingredients": {
+          "last_updated_t": 1796278201,
+          "tags": []
+        },
+        "packaging": {
+          "last_updated_t": 1790625375,
+          "tags": [
+            "en:\u001fen:nuts\u001f"
+          ]
+        }
+      }
+    },
+    "traces_tags": [
+      "en:\u001fen:nuts\u001f"
+    ]
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}
