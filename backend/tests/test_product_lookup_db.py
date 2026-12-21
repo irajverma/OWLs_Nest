@@ -514,7 +514,8 @@ async def test_live_db_transient_cooldown_and_option_b2_local_rate_limit(
         )
         assert src is not None
         assert src.last_refresh_status == "failed_rate_limit"
-        assert src.last_refresh_attempt_at is None
+        assert src.last_refresh_attempt_at is not None
+        assert src.cooldown_until is None
         assert src.refresh_claim_id is None
         latest_prov = await session.scalar(
             select(DataProvenanceLog)

@@ -22,6 +22,7 @@ from app.models import (
     ProductAllergen,
     ProductIngredient,
     ProductNutrition,
+    ProductNutritionObservation,
     ProductSourceRecord,
 )
 
@@ -41,14 +42,15 @@ def _unique_constraint_names(table_name: str) -> set[str]:
     return {c.name for c in table.constraints if c.name and c.name.startswith("uq_")}
 
 
-def test_metadata_registers_exactly_six_m1_tables() -> None:
-    """Ensure Base.metadata registers only the six approved M1 tables."""
+def test_metadata_registers_exactly_seven_proposal_b_tables() -> None:
+    """Ensure Base.metadata registers the six M1 tables plus product_nutrition_observations."""
     configure_mappers()
     assert sorted(Base.metadata.tables.keys()) == [
         "data_provenance_log",
         "product_allergens",
         "product_ingredients",
         "product_nutrition",
+        "product_nutrition_observations",
         "product_source_records",
         "products",
     ]
@@ -116,13 +118,35 @@ def test_nutrition_and_source_record_constraints_declared() -> None:
 
     source_table = Base.metadata.tables["product_source_records"]
     assert "refresh_claim_id" in source_table.c
+    assert "refresh_lease_expires_at" in source_table.c
+    assert "cooldown_until" in source_table.c
+    assert "write_version" in source_table.c
+    assert "source_revision" in source_table.c
+    assert "normalization_generation" in source_table.c
+    assert "observation_set_hash" in source_table.c
     assert "source_status" in source_table.c
     assert "source_warnings" in source_table.c
     assert {
         "ck_source_record_source_status",
         "ck_source_record_last_refresh_status",
-        "ck_source_record_in_progress_lease",
+        "ck_source_record_claim_state_consistency",
+        "ck_source_record_api_version",
+        "ck_source_record_source_revision_positive",
+        "ck_source_record_normalization_generation_positive",
+        "ck_source_record_write_version_positive",
+        "ck_source_record_obs_hash_pair",
+        "ck_source_record_hash_formats",
     }.issubset(_check_constraint_names("product_source_records"))
+
+    obs_table = Base.metadata.tables["product_nutrition_observations"]
+    assert len(obs_table.c) == 24
+    assert "uq_obs_source_set_obs_ordinal" in _unique_constraint_names(
+        "product_nutrition_observations"
+    )
+    assert len(_check_constraint_names("product_nutrition_observations")) == 22
+    assert inspect(ProductSourceRecord).relationships["observations"].mapper.class_ is (
+        ProductNutritionObservation
+    )
 
     provenance_table = Base.metadata.tables["data_provenance_log"]
     assert provenance_table.c.barcode.type.length == 64
@@ -189,7 +213,6 @@ async def test_live_db_relationships_and_cascade_semantics() -> None:
     """Verify ORM round-trip, conflicting number retention, and cascade/SET NULL rules."""
     async for session in _get_live_session():
         now = datetime.now(UTC)
-        claim_id = uuid.uuid4()
         product = _make_sample_product()
         product.nutrition_facts = [
             ProductNutrition(
@@ -253,7 +276,7 @@ async def test_live_db_relationships_and_cascade_semantics() -> None:
                 normalized_at=now,
                 expires_at=now + timedelta(days=30),
                 last_refresh_status="success",
-                refresh_claim_id=claim_id,
+                refresh_claim_id=None,
                 raw_payload={"code": "3017620422003"},
             )
         ]
@@ -363,8 +386,8 @@ async def test_live_db_allows_fine_precision_and_rejects_magnitude_overflow() ->
     """Verify unconstrained NUMERIC preserves >4 decimal places while enforcing <10^8."""
     async for session in _get_live_session():
         ver = await session.scalar(text("SELECT version_num FROM alembic_version"))
-        if ver != "0002":
-            pytest.skip("Migration 0002 has not been applied to public schema.")
+        if ver not in ("0002", "0003"):
+            pytest.skip("Migration 0002+ has not been applied to public schema.")
 
         product = _make_sample_product()
         product.nutrition_facts = [
@@ -508,11 +531,41 @@ async def test_live_db_enforces_source_record_in_progress_lease_fields() -> None
                 )
                 await session.flush()
 
+        with pytest.raises(IntegrityError):
+            async with session.begin_nested():
+                session.add(
+                    ProductSourceRecord(
+                        **base_kwargs,
+                        refresh_claim_id=uuid.uuid4(),
+                        last_refresh_attempt_at=now,
+                        refresh_lease_expires_at=None,
+                    )
+                )
+                await session.flush()
+
+        with pytest.raises(IntegrityError):
+            async with session.begin_nested():
+                session.add(
+                    ProductSourceRecord(
+                        product_id=product.id,
+                        source_product_id="3017620422003",
+                        source_api_version="v3",
+                        retrieved_at=now,
+                        normalized_at=now,
+                        expires_at=now + timedelta(days=30),
+                        last_refresh_status="success",
+                        refresh_claim_id=uuid.uuid4(),
+                        raw_payload={"code": "3017620422003"},
+                    )
+                )
+                await session.flush()
+
         session.add(
             ProductSourceRecord(
                 **base_kwargs,
                 refresh_claim_id=uuid.uuid4(),
                 last_refresh_attempt_at=now,
+                refresh_lease_expires_at=now + timedelta(seconds=45),
             )
         )
         await session.flush()

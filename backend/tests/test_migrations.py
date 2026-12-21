@@ -29,10 +29,10 @@ def _alembic_config() -> Config:
 
 
 def test_alembic_has_single_head_revision() -> None:
-    """Verify migration graph has single head 0002_product_nutrition_precision chained from 0001."""
+    """Verify migration graph has single head 0003 chained cleanly from 0001 -> 0002 -> 0003."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0002"]
+    assert heads == ["0003"]
     rev_0001 = script.get_revision("0001")
     assert rev_0001 is not None
     assert rev_0001.down_revision is None
@@ -42,6 +42,11 @@ def test_alembic_has_single_head_revision() -> None:
     assert rev_0002 is not None
     assert rev_0002.down_revision == "0001"
     assert Path(rev_0002.path).name == "0002_product_nutrition_precision.py"
+
+    rev_0003 = script.get_revision("0003")
+    assert rev_0003 is not None
+    assert rev_0003.down_revision == "0002"
+    assert Path(rev_0003.path).name == "0003_proposal_b_source_snapshots_and_observations.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -65,12 +70,20 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "ck_source_record_source_status",
         "ck_source_record_last_refresh_status",
         "ck_source_record_in_progress_lease",
+        "ck_source_record_claim_state_consistency",
+        "ck_obs_selected_eligibility_consistency",
+        "ck_obs_canonical_unit_key_match",
         "ck_provenance_log_outcome",
     ):
         assert constraint_name in up_sql
 
     assert "ALTER COLUMN value_numeric TYPE NUMERIC" in up_sql
     assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
+
+    command.downgrade(_alembic_config(), "0003:0002", sql=True)
+    down_0003_sql = capsys.readouterr().out
+    assert "DROP TABLE product_nutrition_observations" in down_0003_sql
+    assert "DROP CONSTRAINT ck_source_record_claim_state_consistency" in down_0003_sql
 
     command.downgrade(_alembic_config(), "0002:0001", sql=True)
     down_0002_sql = capsys.readouterr().out
@@ -79,8 +92,9 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
 
     command.downgrade(_alembic_config(), "0001:base", sql=True)
     down_sql = capsys.readouterr().out
+    combined_down_sql = down_0003_sql + down_sql
     for table_name in Base.metadata.tables:
-        assert f"DROP TABLE {table_name}" in down_sql
+        assert f"DROP TABLE {table_name}" in combined_down_sql
 
 
 def test_live_postgres_schema_matches_models() -> None:
@@ -113,8 +127,8 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables) or rev != "0002":
-        pytest.skip("Migration 0002 has not been applied to local PostgreSQL public schema yet.")
+    if not expected.issubset(tables) or rev != "0003":
+        pytest.skip("Migration 0003 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
 
@@ -192,9 +206,10 @@ def test_isolated_db_migration_0001_to_0002_and_downgrade_rounding() -> None:
             )
         )
 
-        # 2. Upgrade to 0002 -> preserves data and yields zero model drift
+        # 2. Upgrade to 0002 -> preserves data (command.check requires head, verified at step 4)
         command.upgrade(cfg, "0002")
-        command.check(cfg)
+        rev_0002 = asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version"))
+        assert rev_0002 == "0002"
         val_after_up = asyncio.run(
             _run_temp_sql(
                 "SELECT value_numeric FROM product_nutrition WHERE id = :nid", {"nid": nid}
@@ -231,6 +246,130 @@ def test_isolated_db_migration_0001_to_0002_and_downgrade_rounding() -> None:
         # 4. Upgrade cleanly back to head
         command.upgrade(cfg, "head")
         command.check(cfg)
+    finally:
+        settings.database_url = original_db_url
+        asyncio.run(_drop_temp_db())
+
+
+def test_live_db_migration_0003_proposal_b_backfill_and_fail_closed_downgrade() -> None:
+    """Live PG test verifying 0002->0003 cooldown backfill, model parity, and fail-closed downgrade."""
+    from sqlalchemy.engine import make_url
+
+    base_url = make_url(settings.database_url)
+    admin_url = base_url.set(database="postgres")
+    temp_db_name = f"owls_mig03_test_{uuid.uuid4().hex[:10]}"
+    temp_url = base_url.set(database=temp_db_name)
+
+    async def _create_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _drop_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                        "WHERE datname = :db AND pid <> pg_backend_pid()"
+                    ),
+                    {"db": temp_db_name},
+                )
+                await conn.execute(text(f'DROP DATABASE IF EXISTS "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _run_temp_sql(stmt: str, params: dict[str, object] | None = None) -> object:
+        eng = create_async_engine(temp_url, poolclass=pool.NullPool)
+        try:
+            async with eng.begin() as conn:
+                res = await conn.execute(text(stmt), params or {})
+                if res.returns_rows:
+                    return res.scalar()
+                return None
+        finally:
+            await eng.dispose()
+
+    try:
+        asyncio.run(_create_temp_db())
+    except (OperationalError, OSError) as exc:
+        pytest.skip(f"PostgreSQL 16 not reachable for isolated 0003 migration test: {exc}")
+
+    original_db_url = settings.database_url
+    try:
+        settings.database_url = temp_url.render_as_string(hide_password=False)
+        cfg = _alembic_config()
+
+        command.upgrade(cfg, "0002")
+        pid_rl = uuid.uuid4()
+        sr_rl = uuid.uuid4()
+        pid_fail = uuid.uuid4()
+        sr_fail = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO products (id, gtin14, barcode, barcode_format, product_type) VALUES "
+                "(:p1, '03017620422003', '3017620422003', 'EAN_13', 'food'), "
+                "(:p2, '08076800195057', '8076800195057', 'EAN_13', 'food')",
+                {"p1": pid_rl, "p2": pid_fail},
+            )
+        )
+        # Seed one legacy Option B2 local_rate_limit row (attempt=NULL) and one upstream failure row
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO product_source_records "
+                "(id, product_id, source_name, source_product_id, source_api_version, source_status, "
+                "retrieved_at, normalized_at, expires_at, last_refresh_attempt_at, last_refresh_status, "
+                "refresh_claim_id, raw_payload) VALUES "
+                "(:sr1, :p1, 'open_food_facts', '3017620422003', 'v3', 'active', "
+                "now(), now(), now() + interval '1 day', NULL, 'failed_rate_limit', NULL, '{}'::jsonb), "
+                "(:sr2, :p2, 'open_food_facts', '8076800195057', 'v3', 'active', "
+                "now(), now(), now() + interval '1 day', now(), 'failed_upstream', NULL, '{}'::jsonb)",
+                {"sr1": sr_rl, "p1": pid_rl, "sr2": sr_fail, "p2": pid_fail},
+            )
+        )
+
+        # Upgrade 0002 -> 0003: local_rate_limit keeps cooldown_until=NULL, upstream failure gets cooldown
+        command.upgrade(cfg, "0003")
+        command.check(cfg)
+
+        rl_cooldown = asyncio.run(
+            _run_temp_sql(
+                "SELECT cooldown_until FROM product_source_records WHERE id = :sr",
+                {"sr": sr_rl},
+            )
+        )
+        fail_cooldown = asyncio.run(
+            _run_temp_sql(
+                "SELECT cooldown_until FROM product_source_records WHERE id = :sr",
+                {"sr": sr_fail},
+            )
+        )
+        assert rl_cooldown is None
+        assert fail_cooldown is not None
+
+        # Downgrade fails closed if v3.6 data exists
+        asyncio.run(
+            _run_temp_sql(
+                "UPDATE product_source_records SET source_api_version = 'v3.6' WHERE id = :sr",
+                {"sr": sr_fail},
+            )
+        )
+        with pytest.raises(RuntimeError, match="v3.6"):
+            command.downgrade(cfg, "0002")
+
+        # Restore v3 and confirm clean 0003 -> 0002 downgrade succeeds when v3-only
+        asyncio.run(
+            _run_temp_sql(
+                "UPDATE product_source_records SET source_api_version = 'v3' WHERE id = :sr",
+                {"sr": sr_fail},
+            )
+        )
+        command.downgrade(cfg, "0002")
+        command.upgrade(cfg, "head")
     finally:
         settings.database_url = original_db_url
         asyncio.run(_drop_temp_db())

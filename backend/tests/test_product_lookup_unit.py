@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError
 
+from app.integrations.open_food_facts.bounded_json import (
+    compute_observation_set_hash,
+    compute_source_snapshot_hash,
+)
 from app.integrations.open_food_facts.exceptions import (
     OFFInvalidBarcodeError,
     OFFMalformedResponseError,
@@ -18,12 +26,14 @@ from app.integrations.open_food_facts.exceptions import (
     OFFRateLimitError,
     OFFUpstreamError,
 )
+from app.integrations.open_food_facts.mapper import map_off_v36_product_response
 from app.integrations.open_food_facts.schemas import OFFFetchedProduct, OFFProductRaw
 from app.models import (
     Product,
     ProductAllergen,
     ProductIngredient,
     ProductNutrition,
+    ProductNutritionObservation,
     ProductSourceRecord,
 )
 from app.services.barcode import validate_barcode
@@ -35,8 +45,13 @@ from app.services.normalization_types import (
     NormalizedProduct,
 )
 from app.services.product_lookup import (
+    AttemptIdentity,
     KeyedLockRegistry,
     LookupInvalidBarcodeError,
+    MalformedClaimStateError,
+    NormalizationContractRegistryError,
+    ObservationIntegrityError,
+    OfflineRenormalizationFencedError,
     ProductLookupResult,
     ProductLookupService,
     ProductNotFoundError,
@@ -45,8 +60,10 @@ from app.services.product_lookup import (
     build_lookup_result_from_models,
     build_lookup_result_from_normalized,
     classify_off_failure,
+    classify_p2_conflict,
     classify_provenance_success_outcome,
     reconstruct_allergen_conflicts,
+    validate_claim_state_invariants,
     validate_lookup_barcode,
 )
 
@@ -606,3 +623,909 @@ def test_deserialize_ingredients_and_build_result_from_models_offline() -> None:
                 ),
             ]
         )
+
+
+def _make_unit_source_record(
+    *,
+    now: datetime,
+    source_status: str = "active",
+    expires_offset: timedelta = timedelta(days=10),
+    last_refresh_status: str = "success",
+    refresh_claim_id: uuid.UUID | None = None,
+    last_refresh_attempt_at: datetime | None = None,
+    refresh_lease_expires_at: datetime | None = None,
+    cooldown_until: datetime | None = None,
+    source_api_version: str = "v3.6",
+    normalization_contract_version: str = "norm-propb-v1",
+    normalization_generation: int = 2,
+    source_snapshot_hash: str | None = "a" * 64,
+    source_envelope_hash: str | None = "b" * 64,
+    observation_hash_version: str | None = "obs-v2",
+    observation_set_hash: str | None = "c" * 64,
+    write_version: int = 1,
+    source_revision: int = 1,
+) -> ProductSourceRecord:
+    return ProductSourceRecord(
+        id=uuid.uuid4(),
+        product_id=uuid.uuid4(),
+        source_name="open_food_facts",
+        source_product_id="3017620422003",
+        source_api_version=source_api_version,
+        source_status=source_status,
+        source_warnings=[],
+        retrieved_at=now,
+        normalized_at=now,
+        expires_at=now + expires_offset,
+        last_refresh_attempt_at=last_refresh_attempt_at,
+        last_refresh_status=last_refresh_status,
+        refresh_claim_id=refresh_claim_id,
+        refresh_lease_expires_at=refresh_lease_expires_at,
+        cooldown_until=cooldown_until,
+        write_version=write_version,
+        source_revision=source_revision,
+        source_snapshot_hash=source_snapshot_hash,
+        source_envelope_hash=source_envelope_hash,
+        normalization_contract_version=normalization_contract_version,
+        normalization_generation=normalization_generation,
+        observation_hash_version=observation_hash_version,
+        observation_set_hash=observation_set_hash,
+        raw_payload={"code": "3017620422003"},
+    )
+
+
+def test_validate_claim_state_invariants_and_p2_conflict_partition() -> None:
+    """Verify fail-closed claim invariant checks and exhaustive P2 conflict classification."""
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+    claim_id = uuid.uuid4()
+
+    valid_in_progress = _make_unit_source_record(
+        now=now,
+        last_refresh_status="in_progress",
+        refresh_claim_id=claim_id,
+        last_refresh_attempt_at=now,
+        refresh_lease_expires_at=now + timedelta(seconds=45),
+    )
+    validate_claim_state_invariants(valid_in_progress, gtin14="03017620422003")
+
+    bad_cases = [
+        _make_unit_source_record(
+            now=now,
+            last_refresh_status="in_progress",
+            refresh_claim_id=None,
+            last_refresh_attempt_at=now,
+            refresh_lease_expires_at=now + timedelta(seconds=45),
+        ),
+        _make_unit_source_record(
+            now=now,
+            last_refresh_status="in_progress",
+            refresh_claim_id=claim_id,
+            last_refresh_attempt_at=None,
+            refresh_lease_expires_at=now + timedelta(seconds=45),
+        ),
+        _make_unit_source_record(
+            now=now,
+            last_refresh_status="in_progress",
+            refresh_claim_id=claim_id,
+            last_refresh_attempt_at=now,
+            refresh_lease_expires_at=None,
+        ),
+        _make_unit_source_record(
+            now=now,
+            last_refresh_status="success",
+            refresh_claim_id=claim_id,
+            refresh_lease_expires_at=None,
+        ),
+        _make_unit_source_record(
+            now=now,
+            last_refresh_status="failed_upstream",
+            refresh_claim_id=None,
+            refresh_lease_expires_at=now + timedelta(seconds=10),
+        ),
+        _make_unit_source_record(
+            now=now,
+            normalization_contract_version="unknown-v99",
+            normalization_generation=2,
+        ),
+        _make_unit_source_record(
+            now=now,
+            normalization_contract_version="norm-propb-v1",
+            normalization_generation=1,
+        ),
+    ]
+    for bad in bad_cases:
+        with pytest.raises(MalformedClaimStateError):
+            validate_claim_state_invariants(bad, gtin14="03017620422003")
+
+    incoming_norm = NormalizedProduct(
+        gtin14="03017620422003",
+        barcode="3017620422003",
+        barcode_format="EAN_13",
+        source_product_id="3017620422003",
+        source_api_version="v3.6",
+        normalization_contract_version="norm-propb-v1",
+        normalization_generation=2,
+        source_snapshot_hash="a" * 64,
+        source_envelope_hash="b" * 64,
+        observation_hash_version="obs-v2",
+        observation_set_hash="c" * 64,
+    )
+
+    # 1. Malformed -> p2_malformed
+    assert classify_p2_conflict(bad_cases[0], normalized=incoming_norm, now=now) == "p2_malformed"
+    # 2. Fresh active + matching identity -> p2_b_replay_verified
+    fresh_match = _make_unit_source_record(now=now)
+    assert (
+        classify_p2_conflict(fresh_match, normalized=incoming_norm, now=now)
+        == "p2_b_replay_verified"
+    )
+    # 3. Fresh active + mismatched snapshot -> p2_d_blocked (never overwrite fresh record!)
+    fresh_mismatch = _make_unit_source_record(now=now, source_snapshot_hash="f" * 64)
+    assert classify_p2_conflict(fresh_mismatch, normalized=incoming_norm, now=now) == "p2_d_blocked"
+    # 4. Expired active + live unexpired claim -> p2_d_blocked
+    assert (
+        classify_p2_conflict(
+            _make_unit_source_record(
+                now=now,
+                expires_offset=timedelta(seconds=-1),
+                last_refresh_status="in_progress",
+                refresh_claim_id=claim_id,
+                last_refresh_attempt_at=now,
+                refresh_lease_expires_at=now + timedelta(seconds=30),
+            ),
+            normalized=incoming_norm,
+            now=now,
+        )
+        == "p2_d_blocked"
+    )
+    # 5. Expired active + active cooldown -> p2_d_blocked
+    assert (
+        classify_p2_conflict(
+            _make_unit_source_record(
+                now=now,
+                expires_offset=timedelta(seconds=-1),
+                last_refresh_status="failed_upstream",
+                last_refresh_attempt_at=now - timedelta(minutes=1),
+                cooldown_until=now + timedelta(minutes=14),
+            ),
+            normalized=incoming_norm,
+            now=now,
+        )
+        == "p2_d_blocked"
+    )
+    # 6. Expired active + higher normalization generation -> p2_d_blocked
+    legacy_incoming = NormalizedProduct(
+        gtin14="03017620422003",
+        barcode="3017620422003",
+        barcode_format="EAN_13",
+        source_product_id="3017620422003",
+        source_api_version="v3",
+        normalization_contract_version="norm-m1-v1",
+        normalization_generation=1,
+    )
+    assert (
+        classify_p2_conflict(
+            _make_unit_source_record(now=now, expires_offset=timedelta(seconds=-1)),
+            normalized=legacy_incoming,
+            now=now,
+        )
+        == "p2_d_blocked"
+    )
+    # 7. Expired active / invalidated + expired lease or expired cooldown -> p2_c_cas_replace
+    assert (
+        classify_p2_conflict(
+            _make_unit_source_record(
+                now=now,
+                expires_offset=timedelta(seconds=-1),
+                last_refresh_status="in_progress",
+                refresh_claim_id=claim_id,
+                last_refresh_attempt_at=now - timedelta(seconds=60),
+                refresh_lease_expires_at=now - timedelta(seconds=1),
+            ),
+            normalized=incoming_norm,
+            now=now,
+        )
+        == "p2_c_cas_replace"
+    )
+    assert (
+        classify_p2_conflict(
+            _make_unit_source_record(
+                now=now,
+                source_status="invalidated_not_found",
+                expires_offset=timedelta(seconds=-1),
+                last_refresh_status="failed_rate_limit",
+                last_refresh_attempt_at=now - timedelta(seconds=30),
+                cooldown_until=None,
+            ),
+            normalized=incoming_norm,
+            now=now,
+        )
+        == "p2_c_cas_replace"
+    )
+
+
+async def test_attempt_refresh_claim_sql_predicates_and_db_clock_compilation() -> None:
+    """Verify Path A/B claim UPDATE emits clock_timestamp(), write_version, and generation fence."""
+    executed_statements: list[str] = []
+    dialect = postgresql.dialect()
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+    new_claim = uuid.uuid4()
+    prior_claim = uuid.uuid4()
+
+    class _Row:
+        def __init__(self, sr: ProductSourceRecord, claim: uuid.UUID) -> None:
+            self.id = sr.id
+            self.product_id = sr.product_id
+            self.source_product_id = sr.source_product_id
+            self.write_version = sr.write_version + 1
+            self.last_refresh_attempt_at = now
+            self.refresh_lease_expires_at = now + timedelta(seconds=45)
+
+    class _Res:
+        def __init__(self, row: Any) -> None:
+            self._row = row
+
+        def first(self) -> Any:
+            return self._row
+
+    class _StubSession:
+        def __init__(self, sr: ProductSourceRecord, claim: uuid.UUID) -> None:
+            self._sr = sr
+            self._claim = claim
+
+        async def execute(self, stmt: Any) -> Any:
+            executed_statements.append(str(stmt.compile(dialect=dialect)))
+            return _Res(_Row(self._sr, self._claim))
+
+    service = ProductLookupService(
+        session_factory=None,  # type: ignore[arg-type]
+        off_client=None,  # type: ignore[arg-type]
+        worker_contract_version="norm-propb-v1",
+    )
+    assert service._use_db_clock is True
+
+    sr_path_a = _make_unit_source_record(
+        now=now, expires_offset=timedelta(seconds=-10), write_version=3
+    )
+    id_a = await service._attempt_refresh_claim(
+        _StubSession(sr_path_a, new_claim),  # type: ignore[arg-type]
+        source_record=sr_path_a,
+        claim_id=new_claim,
+    )
+    assert isinstance(id_a, AttemptIdentity)
+    assert id_a.prior_claim_id is None
+    assert id_a.expected_write_version == 4
+    sql_a = executed_statements[-1]
+    assert "clock_timestamp()" in sql_a
+    assert "write_version=(product_source_records.write_version +" in sql_a
+    assert "normalization_generation <=" in sql_a
+    assert "refresh_claim_id IS NULL" in sql_a
+    assert "cooldown_until" in sql_a
+
+    sr_path_b = _make_unit_source_record(
+        now=now,
+        expires_offset=timedelta(seconds=-10),
+        last_refresh_status="in_progress",
+        refresh_claim_id=prior_claim,
+        last_refresh_attempt_at=now - timedelta(minutes=2),
+        refresh_lease_expires_at=now - timedelta(seconds=1),
+        write_version=7,
+    )
+    id_b = await service._attempt_refresh_claim(
+        _StubSession(sr_path_b, new_claim),  # type: ignore[arg-type]
+        source_record=sr_path_b,
+        claim_id=new_claim,
+    )
+    assert id_b is not None
+    assert id_b.prior_claim_id == prior_claim
+    assert id_b.expected_write_version == 8
+    sql_b = executed_statements[-1]
+    assert "refresh_claim_id = " in sql_b
+    assert "refresh_lease_expires_at <= clock_timestamp()" in sql_b
+
+    with pytest.raises(NormalizationContractRegistryError):
+        ProductLookupService(
+            session_factory=None,  # type: ignore[arg-type]
+            off_client=None,  # type: ignore[arg-type]
+            worker_contract_version="nonexistent-v99",
+        )
+
+
+def test_phase3a_v36_fixture_observations_and_payload_hash_roundtrip() -> None:
+    """Real Phase 3A v3.6 fixture produces deterministic 21-field hash and raw Decimal JSON."""
+    fixture_path = (
+        Path(__file__).resolve().parent
+        / "fixtures"
+        / "off_v3_6"
+        / "fixtures"
+        / "p3a-g3-01-barilla-spaghetti.json"
+    )
+    raw_bytes = fixture_path.read_bytes()
+    fetched = map_off_v36_product_response(
+        raw_body=raw_bytes,
+        http_status=200,
+        expected_gtin14="08076800195057",
+    )
+    validated = validate_barcode("8076800195057")
+    normalized = normalize_product(fetched, validated_barcode=validated)
+    assert normalized.source_api_version == "v3.6"
+    assert normalized.normalization_contract_version == "norm-propb-v1"
+    assert normalized.normalization_generation == 2
+    assert normalized.observation_hash_version == "obs-v2"
+    assert normalized.observation_set_hash is not None
+    assert len(normalized.nutrition_observations) > 0
+
+    # Roundtrip persisted-shape ProductNutritionObservation rows match hash identically
+    orm_obs = [
+        ProductNutritionObservation(
+            source_record_id=uuid.uuid4(),
+            set_kind=item.set_kind,
+            set_ordinal=item.set_ordinal,
+            observation_ordinal=item.observation_ordinal,
+            preparation=item.preparation,
+            source_class=item.source_class,
+            basis=item.basis,
+            raw_nutrient_key=item.raw_nutrient_key,
+            raw_basis=item.raw_basis,
+            raw_basis_truncated=item.raw_basis_truncated,
+            raw_basis_value_type=item.raw_basis_value_type,
+            raw_value_text=item.raw_value_text,
+            raw_value_numeric=item.raw_value_numeric,
+            raw_unit=item.raw_unit,
+            raw_modifier=item.raw_modifier,
+            modifier=item.modifier,
+            value_computed_numeric=item.value_computed_numeric,
+            canonical_nutrient_key=item.canonical_nutrient_key,
+            canonical_value_numeric=item.canonical_value_numeric,
+            canonical_unit=item.canonical_unit,
+            eligibility_status=item.eligibility_status,
+            notes=item.notes,
+        )
+        for item in normalized.nutrition_observations
+    ]
+    assert compute_observation_set_hash(orm_obs) == normalized.observation_set_hash
+
+
+async def test_branch_b_readonly_verifier_retries_40001_and_rolls_back() -> None:
+    """verify_committed_observations_readonly uses REPEATABLE READ READ ONLY, retries 40001, never commits."""
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+    sr = _make_unit_source_record(
+        now=now,
+        observation_hash_version="obs-v2",
+        observation_set_hash=compute_observation_set_hash(()),
+    )
+
+    tx_events: list[str] = []
+    exec_opts_seen: list[dict[str, Any]] = []
+    attempt_counter = [0]
+
+    class _FakeOrig(Exception):
+        def __init__(self, sqlstate: str) -> None:
+            self.sqlstate = sqlstate
+
+    class _FakeScalarSeq:
+        def __init__(self, items: list[Any]) -> None:
+            self._items = items
+
+        def all(self) -> list[Any]:
+            return self._items
+
+    class _FakeTx:
+        async def commit(self) -> None:
+            tx_events.append("commit")
+
+        async def rollback(self) -> None:
+            tx_events.append("rollback")
+
+    class _FakeSession:
+        async def __aenter__(self) -> _FakeSession:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def begin(self) -> _FakeTx:
+            attempt_counter[0] += 1
+            return _FakeTx()
+
+        async def connection(self, *, execution_options: dict[str, Any]) -> None:
+            exec_opts_seen.append(dict(execution_options))
+            if attempt_counter[0] == 1:
+                raise DBAPIError("SELECT 1", {}, _FakeOrig("40001"))
+
+        async def scalar(self, stmt: Any) -> Any:
+            return sr
+
+        async def scalars(self, stmt: Any) -> _FakeScalarSeq:
+            return _FakeScalarSeq([])
+
+    service = ProductLookupService(
+        session_factory=lambda: _FakeSession(),  # type: ignore[arg-type]
+        off_client=None,  # type: ignore[arg-type]
+    )
+    res = await service.verify_committed_observations_readonly(sr.id)
+    assert res.verified is True
+    assert res.observation_count == 0
+    assert attempt_counter[0] == 2
+    assert "commit" not in tx_events
+    assert tx_events == ["rollback", "rollback"]
+    assert all(
+        opt == {"isolation_level": "REPEATABLE READ", "postgresql_readonly": True}
+        for opt in exec_opts_seen
+    )
+
+    # Mismatched expected hash fails closed with ObservationIntegrityError and rollback
+    with pytest.raises(ObservationIntegrityError, match="mismatch"):
+        await service.verify_committed_observations_readonly(
+            sr.id,
+            expected_hash_version="obs-v2",
+            expected_hash="0" * 64,
+        )
+    assert "commit" not in tx_events
+
+
+async def test_p4_offline_renormalization_lifecycle_and_snapshot_fences() -> None:
+    """P4 rotates active claim UUID at -1ms, preserves source_revision, and fences hash corruption."""
+    fixture_path = (
+        Path(__file__).resolve().parent
+        / "fixtures"
+        / "off_v3_6"
+        / "fixtures"
+        / "p3a-g3-01-barilla-spaghetti.json"
+    )
+    raw_text = fixture_path.read_text(encoding="utf-8")
+    fetched = map_off_v36_product_response(
+        raw_body=raw_text.encode("utf-8"),
+        http_status=200,
+        expected_gtin14="08076800195057",
+    )
+    expected_norm = normalize_product(fetched, validated_barcode=validate_barcode("8076800195057"))
+
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+    prior_claim_id = uuid.uuid4()
+    product = Product(
+        id=uuid.uuid4(),
+        gtin14="08076800195057",
+        barcode="8076800195057",
+        barcode_format="EAN_13",
+        product_type="food",
+        countries_tags=[],
+        languages_tags=[],
+        data_quality_errors=[],
+        data_quality_warnings=[],
+        field_states={},
+    )
+    sr = _make_unit_source_record(
+        now=now,
+        source_status="active",
+        last_refresh_status="in_progress",
+        refresh_claim_id=prior_claim_id,
+        last_refresh_attempt_at=now - timedelta(seconds=10),
+        refresh_lease_expires_at=now + timedelta(seconds=35),
+        source_api_version="v3.6",
+        normalization_contract_version="norm-m1-v1",
+        normalization_generation=1,
+        source_snapshot_hash=fetched.source_snapshot_hash,
+        source_envelope_hash=fetched.source_envelope_hash,
+        observation_hash_version=None,
+        observation_set_hash=None,
+        write_version=5,
+        source_revision=3,
+    )
+    sr.product_id = product.id
+
+    captured_obs: list[ProductNutritionObservation] = []
+    captured_update_values: list[dict[str, Any]] = []
+    tx_events: list[str] = []
+    cas_returns_empty = [False]
+    tamper_snapshot_hash = [False]
+
+    class _FakeScalarSeq:
+        def __init__(self, items: list[Any]) -> None:
+            self._items = items
+
+        def all(self) -> list[Any]:
+            return self._items
+
+    class _FakeExecResult:
+        def __init__(self, row: Any) -> None:
+            self._row = row
+
+        def first(self) -> Any:
+            return self._row
+
+    class _FakeWriteRow:
+        write_version = 6
+
+    class _FakeTx:
+        def __init__(self) -> None:
+            self.is_active = True
+
+        async def commit(self) -> None:
+            self.is_active = False
+            tx_events.append("commit")
+
+        async def rollback(self) -> None:
+            self.is_active = False
+            tx_events.append("rollback")
+
+    class _FakeP4Session:
+        def __init__(self) -> None:
+            self._scalar_idx = 0
+
+        async def __aenter__(self) -> _FakeP4Session:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def begin(self) -> _FakeTx:
+            return _FakeTx()
+
+        def add_all(self, objs: list[Any]) -> None:
+            for obj in objs:
+                if isinstance(obj, ProductNutritionObservation):
+                    captured_obs.append(obj)
+
+        async def flush(self) -> None:
+            return None
+
+        async def scalar(self, stmt: Any) -> Any:
+            self._scalar_idx += 1
+            sql = str(stmt)
+            if "CAST(" in sql:
+                return raw_text
+            if "FROM product_source_records" in sql and "product_source_records.product_id" in sql:
+                if self._scalar_idx == 1:
+                    return product.id
+                return sr
+            if "FROM product_source_records" in sql:
+                return sr
+            if "FROM products" in sql:
+                return product
+            return None
+
+        async def scalars(self, stmt: Any) -> _FakeScalarSeq:
+            return _FakeScalarSeq(captured_obs)
+
+        async def execute(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if sql.startswith("UPDATE product_source_records"):
+                params = stmt.compile().params
+                captured_update_values.append(params)
+                if cas_returns_empty[0]:
+                    return _FakeExecResult(None)
+                sr.normalization_contract_version = expected_norm.normalization_contract_version
+                sr.normalization_generation = expected_norm.normalization_generation
+                sr.observation_hash_version = expected_norm.observation_hash_version
+                sr.observation_set_hash = expected_norm.observation_set_hash
+                sr.write_version = 6
+                return _FakeExecResult(_FakeWriteRow())
+            return _FakeExecResult(None)
+
+    service = ProductLookupService(
+        session_factory=lambda: _FakeP4Session(),  # type: ignore[arg-type]
+        off_client=None,  # type: ignore[arg-type]
+        now_fn=lambda: now,
+        worker_contract_version="norm-propb-v1",
+    )
+
+    result = await service.renormalize_source_record_offline(sr.id)
+    assert result.source_revision == 3
+    assert result.prior_normalization_generation == 1
+    assert result.new_normalization_generation == 2
+    assert result.write_version == 6
+    assert result.rotated_claim_id is not None
+    assert result.rotated_claim_id != prior_claim_id
+    assert result.observation_set_hash == expected_norm.observation_set_hash
+    assert tx_events == ["commit"]
+    assert (
+        compute_source_snapshot_hash(fetched.raw_payload["product"]) == fetched.source_snapshot_hash
+    )
+
+    # Verify -1ms lease expiry and preserved source_revision / last_refresh_status in UPDATE params
+    upd = captured_update_values[-1]
+    assert upd["source_revision"] == 3
+    assert upd["last_refresh_status"] == "in_progress"
+    assert upd["refresh_lease_expires_at"] == now - timedelta(milliseconds=1)
+
+    # Attempting downgrade 2 -> 1 fences cleanly with rollback
+    tx_events.clear()
+    with pytest.raises(OfflineRenormalizationFencedError, match="downgrade"):
+        await service.renormalize_source_record_offline(sr.id, target_contract_version="norm-m1-v1")
+    assert tx_events == ["rollback"]
+
+    # Snapshot hash tamper fails closed before writing
+    tx_events.clear()
+    sr.normalization_generation = 1
+    sr.normalization_contract_version = "norm-m1-v1"
+    sr.source_snapshot_hash = "d" * 64
+    tamper_snapshot_hash[0] = True
+    with pytest.raises(ObservationIntegrityError, match="snapshot hash mismatch"):
+        await service.renormalize_source_record_offline(
+            sr.id, target_contract_version="norm-propb-v1"
+        )
+    assert tx_events == ["rollback"]
+
+    # CAS loss fails closed with OfflineRenormalizationFencedError
+    tx_events.clear()
+    sr.source_snapshot_hash = fetched.source_snapshot_hash
+    cas_returns_empty[0] = True
+    with pytest.raises(OfflineRenormalizationFencedError, match="concurrent writer"):
+        await service.renormalize_source_record_offline(
+            sr.id, target_contract_version="norm-propb-v1"
+        )
+    assert tx_events == ["rollback"]
+
+
+async def test_p2b_pre_rollback_materialization_and_branch_d_cooldown_separation() -> None:
+    """Verify P2b materializes DTO before tx.rollback() and Branch D preserves attempt history."""
+    fixture_path = (
+        Path(__file__).resolve().parent
+        / "fixtures"
+        / "off_v3_6"
+        / "fixtures"
+        / "p3a-g3-01-barilla-spaghetti.json"
+    )
+    raw_bytes = fixture_path.read_bytes()
+    fetched = map_off_v36_product_response(
+        raw_body=raw_bytes,
+        http_status=200,
+        expected_gtin14="08076800195057",
+    )
+    validated = validate_barcode("8076800195057")
+    normalized = normalize_product(fetched, validated_barcode=validated)
+
+    now = datetime(2026, 12, 20, 14, 0, 0, tzinfo=UTC)
+    existing_prod = Product(
+        id=uuid.uuid4(),
+        gtin14="08076800195057",
+        barcode="8076800195057",
+        barcode_format="EAN_13",
+        product_type="food",
+        name="Barilla Spaghetti",
+        countries_tags=[],
+        languages_tags=[],
+        data_quality_errors=[],
+        data_quality_warnings=[],
+        field_states={"nutrition": "known"},
+    )
+    existing_prod.nutrition_facts = []
+    existing_prod.ingredients = []
+    existing_prod.allergens = []
+
+    existing_sr = _make_unit_source_record(
+        now=now,
+        source_status="active",
+        expires_offset=timedelta(days=5),
+        last_refresh_status="success",
+        source_api_version="v3.6",
+        normalization_contract_version="norm-propb-v1",
+        normalization_generation=2,
+        source_snapshot_hash=normalized.source_snapshot_hash,
+        source_envelope_hash=normalized.source_envelope_hash,
+        observation_hash_version=normalized.observation_hash_version,
+        observation_set_hash=normalized.observation_set_hash,
+    )
+    existing_sr.product_id = existing_prod.id
+    orm_obs = [
+        ProductNutritionObservation(
+            source_record_id=existing_sr.id,
+            set_kind=item.set_kind,
+            set_ordinal=item.set_ordinal,
+            observation_ordinal=item.observation_ordinal,
+            preparation=item.preparation,
+            source_class=item.source_class,
+            basis=item.basis,
+            raw_nutrient_key=item.raw_nutrient_key,
+            raw_basis=item.raw_basis,
+            raw_basis_truncated=item.raw_basis_truncated,
+            raw_basis_value_type=item.raw_basis_value_type,
+            raw_value_text=item.raw_value_text,
+            raw_value_numeric=item.raw_value_numeric,
+            raw_unit=item.raw_unit,
+            raw_modifier=item.raw_modifier,
+            modifier=item.modifier,
+            value_computed_numeric=item.value_computed_numeric,
+            canonical_nutrient_key=item.canonical_nutrient_key,
+            canonical_value_numeric=item.canonical_value_numeric,
+            canonical_unit=item.canonical_unit,
+            eligibility_status=item.eligibility_status,
+            notes=item.notes,
+        )
+        for item in normalized.nutrition_observations
+    ]
+
+    tx_events: list[str] = []
+
+    class _FakeScalarSeq:
+        def __init__(self, items: list[Any]) -> None:
+            self._items = items
+
+        def one(self) -> Any:
+            return self._items[0]
+
+        def all(self) -> list[Any]:
+            return self._items
+
+    class _FakeExecResult:
+        def __init__(self, *, scalar_val: Any = None, row: Any = None) -> None:
+            self._scalar = scalar_val
+            self._row = row
+
+        def scalar_one(self) -> Any:
+            return self._scalar
+
+        def first(self) -> Any:
+            return self._row
+
+    class _FakeTx:
+        def __init__(self) -> None:
+            self.is_active = True
+
+        async def commit(self) -> None:
+            self.is_active = False
+            tx_events.append("commit")
+
+        async def rollback(self) -> None:
+            self.is_active = False
+            tx_events.append("rollback")
+
+    class _FakeP2bSession:
+        async def __aenter__(self) -> _FakeP2bSession:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def begin(self) -> _FakeTx:
+            return _FakeTx()
+
+        async def execute(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if "INSERT INTO products" in sql:
+                return _FakeExecResult()
+            if "FOR NO KEY UPDATE" in sql:
+                return _FakeExecResult(scalar_val=existing_prod.id)
+            if "INSERT INTO product_source_records" in sql:
+                # Simulate conflict -> returns None so Step 4 runs
+                return _FakeExecResult(row=None)
+            return _FakeExecResult()
+
+        async def scalars(self, stmt: Any) -> _FakeScalarSeq:
+            sql = str(stmt)
+            if "FROM product_nutrition_observations" in sql:
+                return _FakeScalarSeq(orm_obs)
+            return _FakeScalarSeq([existing_sr])
+
+        async def scalar(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if "FROM product_source_records" in sql:
+                return existing_sr
+            if "FROM products" in sql:
+                return existing_prod
+            return None
+
+    service = ProductLookupService(
+        session_factory=lambda: _FakeP2bSession(),  # type: ignore[arg-type]
+        off_client=None,  # type: ignore[arg-type]
+        now_fn=lambda: now,
+        worker_contract_version="norm-propb-v1",
+    )
+
+    replayed = await service._persist_cache_miss_or_p2_conflict(
+        fetched=fetched,
+        normalized=normalized,
+        outcome="found_with_warnings",
+        validated=validated,
+        miss_attempt_started_at=now - timedelta(seconds=1),
+    )
+    assert isinstance(replayed, ProductLookupResult)
+    assert replayed.cache_status == "fresh_hit"
+    assert replayed.name == "Barilla Spaghetti"
+    assert tx_events == ["rollback"]
+
+    # Branch D: local rate limit preserves last_refresh_attempt_at and keeps cooldown_until=None
+    branch_d_updates: list[dict[str, Any]] = []
+    added_logs: list[Any] = []
+    claimed_at = now - timedelta(seconds=2)
+
+    class _FakeBranchDSession:
+        async def __aenter__(self) -> _FakeBranchDSession:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+        async def begin(self) -> _FakeTx:
+            return _FakeTx()
+
+        def add(self, obj: Any) -> None:
+            added_logs.append(obj)
+
+        async def execute(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if sql.startswith("UPDATE product_source_records"):
+                branch_d_updates.append(stmt.compile().params)
+                return _FakeExecResult(scalar_val=existing_prod.id)
+            return _FakeExecResult()
+
+        async def scalar(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if "FROM products" in sql:
+                return existing_prod
+            if "FROM product_source_records" in sql:
+                return existing_sr
+            return None
+
+        def scalar_one_or_none(self) -> Any:
+            return existing_prod.id
+
+    class _FakeScalarOneExecSession(_FakeBranchDSession):
+        async def execute(self, stmt: Any) -> Any:
+            sql = str(stmt)
+            if sql.startswith("UPDATE product_source_records"):
+                branch_d_updates.append(stmt.compile().params)
+
+                class _ReturningScalar:
+                    def scalar_one_or_none(self_inner) -> uuid.UUID:
+                        return existing_prod.id
+
+                return _ReturningScalar()
+            return _FakeExecResult()
+
+    branch_d_service = ProductLookupService(
+        session_factory=lambda: _FakeScalarOneExecSession(),  # type: ignore[arg-type]
+        off_client=None,  # type: ignore[arg-type]
+        now_fn=lambda: now,
+        worker_contract_version="norm-propb-v1",
+    )
+    identity = AttemptIdentity(
+        attempt_token=uuid.uuid4(),
+        record_id=existing_sr.id,
+        product_id=existing_prod.id,
+        source_product_id="8076800195057",
+        prior_source_status="active",
+        prior_claim_id=None,
+        prior_refresh_attempt_at=None,
+        prior_refresh_lease_expires_at=None,
+        prior_last_refresh_status="success",
+        prior_cooldown_until=None,
+        prior_source_api_version="v3.6",
+        prior_source_revision=1,
+        prior_source_snapshot_hash=existing_sr.source_snapshot_hash,
+        prior_source_envelope_hash=existing_sr.source_envelope_hash,
+        prior_normalization_contract_version="norm-propb-v1",
+        prior_normalization_generation=2,
+        prior_observation_hash_version="obs-v2",
+        prior_observation_set_hash=existing_sr.observation_set_hash,
+        expected_write_version=2,
+        claimed_attempt_at=claimed_at,
+        claimed_lease_expires_at=now + timedelta(seconds=43),
+    )
+
+    tx_events.clear()
+    local_rl = classify_off_failure(
+        OFFRateLimitError("Local cap", retry_after_seconds=30, is_local_limit=True)
+    )
+    res_d = await branch_d_service._persist_fenced_refresh_failure(
+        identity=identity,
+        classification=local_rl,
+        validated=validated,
+        response_ms=5,
+    )
+    assert res_d.cache_status == "stale_fallback"
+    assert tx_events == ["commit"]
+    assert branch_d_updates[-1]["last_refresh_attempt_at"] == claimed_at
+    assert branch_d_updates[-1]["cooldown_until"] is None
+
+    # Remote upstream failure sets cooldown_until while still preserving last_refresh_attempt_at
+    tx_events.clear()
+    remote_fail = classify_off_failure(OFFUpstreamError("503", http_status=503))
+    await branch_d_service._persist_fenced_refresh_failure(
+        identity=identity,
+        classification=remote_fail,
+        validated=validated,
+        response_ms=5,
+    )
+    assert branch_d_updates[-1]["last_refresh_attempt_at"] == claimed_at
+    assert branch_d_updates[-1]["cooldown_until"] == now + timedelta(minutes=15)

@@ -14,11 +14,19 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import httpx
-from sqlalchemy import delete, select, update
+from sqlalchemy import DateTime, Text, cast, delete, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
+from app.integrations.open_food_facts.bounded_json import (
+    CanonicalSerializationError,
+    compute_observation_set_hash,
+    compute_source_snapshot_hash,
+    parse_bounded_json_text,
+)
 from app.integrations.open_food_facts.exceptions import (
     OFFIntegrationError,
     OFFInvalidBarcodeError,
@@ -28,12 +36,17 @@ from app.integrations.open_food_facts.exceptions import (
     OFFRateLimitError,
     OFFUpstreamError,
 )
+from app.integrations.open_food_facts.mapper import (
+    map_off_product_response,
+    map_off_v36_product_response,
+)
 from app.models import (
     DataProvenanceLog,
     Product,
     ProductAllergen,
     ProductIngredient,
     ProductNutrition,
+    ProductNutritionObservation,
     ProductSourceRecord,
 )
 from app.services.barcode import (
@@ -44,6 +57,7 @@ from app.services.barcode import (
 )
 from app.services.normalisation import NormalizationError, normalize_product
 from app.services.normalization_types import (
+    CONTRACT_REGISTRY,
     AllergenConflict,
     AllergenSource,
     AllergenStatus,
@@ -52,6 +66,7 @@ from app.services.normalization_types import (
     NormalizedIngredientNode,
     NormalizedNutritionItem,
     NormalizedProduct,
+    resolve_normalization_contract,
 )
 
 if TYPE_CHECKING:
@@ -94,6 +109,19 @@ ProvenanceOutcome = Literal[
     "rate_limited",
     "upstream_error",
     "malformed",
+]
+P2ConflictOutcome = Literal[
+    "p2_malformed",
+    "p2_b_replay_verified",
+    "p2_c_cas_replace",
+    "p2_d_blocked",
+]
+P3BranchOutcome = Literal[
+    "a1_new_revision",
+    "a2a_contract_upgrade",
+    "a2b_observation_backfill",
+    "a_renewal",
+    "branch_c_fenced",
 ]
 
 _ALLERGEN_STATUS_SORT_ORDER: dict[AllergenStatus, int] = {
@@ -255,6 +283,41 @@ class ProductUpstreamUnavailableError(ProductLookupError):
         self.outcome: ProvenanceOutcome = outcome
         self.retry_after_seconds = retry_after_seconds
         self.http_status = http_status
+
+
+class MalformedClaimStateError(ProductLookupError):
+    """Raised fail-closed when a source record violates claim-state or contract invariants."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        gtin14: str | None = None,
+        record_id: uuid.UUID | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.gtin14 = gtin14
+        self.record_id = record_id
+
+
+class ObservationIntegrityError(ProductLookupError):
+    """Raised when persisted observations fail the three-way SHA-256 integrity check."""
+
+
+class ObservationDeterminismError(ProductLookupError):
+    """Raised when normalized observation ordering or pre-persistence hashing disagrees."""
+
+
+class NormalizationContractRegistryError(ProductLookupError):
+    """Raised when a normalization contract version or generation is invalid."""
+
+
+class OfflineRenormalizationError(ProductLookupError):
+    """Base error for P4 offline source-record renormalization failures."""
+
+
+class OfflineRenormalizationFencedError(OfflineRenormalizationError):
+    """Raised when P4 offline renormalization loses a generation or CAS write fence."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -735,15 +798,171 @@ def build_lookup_result_from_models(
 
 
 @dataclass(frozen=True, slots=True)
-class _ClaimedRefresh:
+class AttemptIdentity:
+    """Immutable claim & prior-snapshot identity captured atomically at refresh claim acquisition."""
+
+    attempt_token: uuid.UUID
     record_id: uuid.UUID
     product_id: uuid.UUID
     source_product_id: str
     prior_source_status: SourceRecordStatus
+    prior_claim_id: uuid.UUID | None
+    prior_refresh_attempt_at: datetime | None
+    prior_refresh_lease_expires_at: datetime | None
+    prior_last_refresh_status: str
+    prior_cooldown_until: datetime | None
+    prior_source_api_version: str
+    prior_source_revision: int
+    prior_source_snapshot_hash: str | None
+    prior_source_envelope_hash: str | None
+    prior_normalization_contract_version: str
+    prior_normalization_generation: int
+    prior_observation_hash_version: str | None
+    prior_observation_set_hash: str | None
+    expected_write_version: int
+    claimed_attempt_at: datetime
+    claimed_lease_expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FetchedSnapshotResult:
+    """Immutable post-fetch OFF payload and deterministic normalization bundle."""
+
+    fetched: OFFFetchedProduct
+    normalized: NormalizedProduct
+    outcome: Literal["found", "found_with_warnings"]
+    validated: ValidatedBarcode
+
+
+@dataclass(frozen=True, slots=True)
+class CommittedObservationVerificationResult:
+    """Read-only three-way observation integrity verification outcome (Branch B)."""
+
+    source_record_id: uuid.UUID
+    observation_hash_version: str | None
+    observation_set_hash: str | None
+    observation_count: int
+    verified: bool
+
+
+@dataclass(frozen=True, slots=True)
+class OfflineRenormalizationResult:
+    """Result summary from a P4 offline source-record renormalization transaction."""
+
+    source_record_id: uuid.UUID
+    product_id: uuid.UUID
+    source_revision: int
+    prior_normalization_generation: int
+    new_normalization_generation: int
+    normalization_contract_version: str
+    observation_hash_version: str | None
+    observation_set_hash: str | None
+    observation_count: int
+    rotated_claim_id: uuid.UUID | None
+    write_version: int
+
+
+_ClaimedRefresh = AttemptIdentity
+
+
+def _nullable_col_eq(column: Any, value: Any) -> Any:
+    """Return a clean SQL equality / IS NULL predicate safe for nullable columns."""
+    if value is None:
+        return column.is_(None)
+    return column == value
+
+
+def validate_claim_state_invariants(
+    source_record: ProductSourceRecord,
+    *,
+    gtin14: str | None = None,
+) -> None:
+    """Verify source_record claim, lease, attempt, and contract invariants fail-closed."""
+    status = source_record.last_refresh_status
+    has_claim = source_record.refresh_claim_id is not None
+    has_lease = source_record.refresh_lease_expires_at is not None
+    has_attempt = source_record.last_refresh_attempt_at is not None
+
+    if status == "in_progress":
+        if not (has_claim and has_lease and has_attempt):
+            raise MalformedClaimStateError(
+                "Malformed active claim: 'in_progress' requires non-null claim ID, "
+                "lease expiry, and attempt timestamp.",
+                gtin14=gtin14,
+                record_id=source_record.id,
+            )
+    elif has_claim or has_lease:
+        raise MalformedClaimStateError(
+            f"Malformed terminal claim: status {status!r} cannot retain claim ID or lease expiry.",
+            gtin14=gtin14,
+            record_id=source_record.id,
+        )
+
+    contract_version = source_record.normalization_contract_version
+    expected_gen = CONTRACT_REGISTRY.get(contract_version)
+    if expected_gen is None or source_record.normalization_generation != expected_gen:
+        raise MalformedClaimStateError(
+            f"Malformed normalization contract metadata on source record "
+            f"(version={contract_version!r}, generation={source_record.normalization_generation!r}).",
+            gtin14=gtin14,
+            record_id=source_record.id,
+        )
+
+
+def classify_p2_conflict(
+    existing: ProductSourceRecord,
+    *,
+    normalized: NormalizedProduct,
+    now: datetime,
+) -> P2ConflictOutcome:
+    """Classify a locked P2 conflict row into one of 4 mutually exclusive conflict outcomes."""
+    try:
+        validate_claim_state_invariants(existing, gtin14=normalized.gtin14)
+    except MalformedClaimStateError:
+        return "p2_malformed"
+
+    utc_now = _ensure_utc(now)
+    is_fresh_active = existing.source_status == "active" and utc_now < _ensure_utc(
+        existing.expires_at
+    )
+    has_live_claim = (
+        existing.last_refresh_status == "in_progress"
+        and existing.refresh_lease_expires_at is not None
+        and utc_now < _ensure_utc(existing.refresh_lease_expires_at)
+    )
+
+    if has_live_claim:
+        return "p2_d_blocked"
+
+    if is_fresh_active:
+        matches_identity = (
+            existing.source_api_version == normalized.source_api_version
+            and existing.source_snapshot_hash == normalized.source_snapshot_hash
+            and existing.normalization_contract_version == normalized.normalization_contract_version
+            and existing.normalization_generation == normalized.normalization_generation
+            and existing.observation_hash_version == normalized.observation_hash_version
+            and existing.observation_set_hash == normalized.observation_set_hash
+        )
+        if matches_identity:
+            return "p2_b_replay_verified"
+        return "p2_d_blocked"
+
+    if existing.normalization_generation > normalized.normalization_generation:
+        return "p2_d_blocked"
+
+    cooldown_active = (
+        existing.last_refresh_status not in ("success", "in_progress")
+        and existing.cooldown_until is not None
+        and utc_now < _ensure_utc(existing.cooldown_until)
+    )
+    if cooldown_active:
+        return "p2_d_blocked"
+
+    return "p2_c_cas_replace"
 
 
 class ProductLookupService:
-    """Cache-first, single-process concurrency-safe product lookup orchestrator."""
+    """Cache-first, single-process and multi-worker concurrency-safe product lookup service."""
 
     def __init__(
         self,
@@ -755,6 +974,7 @@ class ProductLookupService:
         refresh_lease: timedelta | None = None,
         failure_cooldown: timedelta | None = None,
         now_fn: Callable[[], datetime] | None = None,
+        worker_contract_version: str | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._off_client = off_client
@@ -780,10 +1000,57 @@ class ProductLookupService:
             raise ValueError("refresh_lease must be positive.")
         if self._failure_cooldown <= timedelta(0):
             raise ValueError("failure_cooldown must be positive.")
+        self._use_db_clock = now_fn is None
         self._now_fn = now_fn or (lambda: datetime.now(UTC))
+
+        if worker_contract_version is None:
+            v36_active = bool(
+                getattr(
+                    self._off_client,
+                    "v36_enabled",
+                    getattr(self._off_client, "_v36_enabled", settings.off_v36_enabled),
+                )
+            )
+            self._worker_contract_version = "norm-propb-v1" if v36_active else "norm-m1-v1"
+        else:
+            if worker_contract_version not in CONTRACT_REGISTRY:
+                raise NormalizationContractRegistryError(
+                    f"Unregistered worker contract version: {worker_contract_version!r}."
+                )
+            self._worker_contract_version = worker_contract_version
+        self._worker_normalization_generation = resolve_normalization_contract(
+            self._worker_contract_version
+        )
 
     def _current_time(self) -> datetime:
         return _ensure_utc(self._now_fn())
+
+    def _sql_now(self, now_override: datetime | None = None) -> Any:
+        """Return DB clock_timestamp() expression in production or bound timestamp in tests."""
+        if self._use_db_clock and now_override is None:
+            return func.clock_timestamp(type_=DateTime(timezone=True))
+        return _ensure_utc(now_override) if now_override is not None else self._current_time()
+
+    async def _effective_now(
+        self,
+        session: AsyncSession,
+        now_override: datetime | None = None,
+    ) -> datetime:
+        """Read current DB clock_timestamp() in production or injected test clock."""
+        if now_override is not None:
+            return _ensure_utc(now_override)
+        if not self._use_db_clock:
+            return self._current_time()
+        db_now = await session.scalar(select(func.clock_timestamp(type_=DateTime(timezone=True))))
+        if db_now is None:
+            return datetime.now(UTC)
+        return _ensure_utc(db_now)
+
+    def _raw_payload_sql_value(self, normalized: NormalizedProduct) -> Any:
+        """Persist exact Decimal JSONB for v3.6 via CAST(:json AS JSONB), else legacy dict."""
+        if normalized.source_api_version == "v3.6":
+            return cast(literal(normalized.raw_payload_json, Text), JSONB)
+        return normalized.raw_payload_dict()
 
     async def _load_product_with_source(
         self,
@@ -791,6 +1058,7 @@ class ProductLookupService:
         gtin14: str,
         *,
         include_children: bool,
+        lock_for_claim: bool = False,
     ) -> tuple[Product | None, ProductSourceRecord | None]:
         stmt = (
             select(Product)
@@ -803,10 +1071,12 @@ class ProductLookupService:
                 selectinload(Product.ingredients),
                 selectinload(Product.allergens),
             )
+        if lock_for_claim:
+            stmt = stmt.with_for_update(key_share=True)
         product = await session.scalar(stmt)
         if product is None:
             return None, None
-        source_record = await session.scalar(
+        src_stmt = (
             select(ProductSourceRecord)
             .where(
                 ProductSourceRecord.product_id == product.id,
@@ -814,54 +1084,328 @@ class ProductLookupService:
             )
             .execution_options(populate_existing=True)
         )
+        if lock_for_claim:
+            src_stmt = src_stmt.with_for_update()
+        source_record = await session.scalar(src_stmt)
         return product, source_record
 
     async def _attempt_refresh_claim(
         self,
         session: AsyncSession,
         *,
-        product_id: uuid.UUID,
+        source_record: ProductSourceRecord,
         claim_id: uuid.UUID,
-        now: datetime,
-    ) -> _ClaimedRefresh | None:
-        lease_cutoff = now - self._refresh_lease
-        cooldown_cutoff = now - self._failure_cooldown
+        worker_normalization_generation: int | None = None,
+        now_override: datetime | None = None,
+    ) -> AttemptIdentity | None:
+        """Atomically acquire Path A (clean) or Path B (expired-lease) refresh claim."""
+        worker_gen = (
+            self._worker_normalization_generation
+            if worker_normalization_generation is None
+            else worker_normalization_generation
+        )
+        if source_record.normalization_generation > worker_gen:
+            return None
+
+        now_expr = self._sql_now(now_override)
+        lease_expires_expr = now_expr + self._refresh_lease
+
+        prior_claim_id = source_record.refresh_claim_id
+        prior_attempt_at = source_record.last_refresh_attempt_at
+        prior_lease_expires_at = source_record.refresh_lease_expires_at
+        prior_last_refresh_status = source_record.last_refresh_status
+        prior_cooldown_until = source_record.cooldown_until
+        prior_source_status: SourceRecordStatus = source_record.source_status  # type: ignore[assignment]
+        prior_api_version = source_record.source_api_version
+        prior_source_revision = source_record.source_revision
+        prior_snapshot_hash = source_record.source_snapshot_hash
+        prior_envelope_hash = source_record.source_envelope_hash
+        prior_contract_version = source_record.normalization_contract_version
+        prior_norm_generation = source_record.normalization_generation
+        prior_obs_hash_version = source_record.observation_hash_version
+        prior_obs_set_hash = source_record.observation_set_hash
+        prior_write_version = source_record.write_version
+
+        if prior_claim_id is None:
+            # Path A: clean un-claimed acquisition
+            claim_path_predicate = (
+                ProductSourceRecord.refresh_claim_id.is_(None)
+                & ProductSourceRecord.refresh_lease_expires_at.is_(None)
+                & (ProductSourceRecord.last_refresh_status != "in_progress")
+                & (
+                    ProductSourceRecord.last_refresh_status.in_(("success",))
+                    | ProductSourceRecord.cooldown_until.is_(None)
+                    | (ProductSourceRecord.cooldown_until <= now_expr)
+                )
+            )
+        else:
+            # Path B: expired-claim takeover
+            claim_path_predicate = (
+                (ProductSourceRecord.refresh_claim_id == prior_claim_id)
+                & (ProductSourceRecord.last_refresh_status == "in_progress")
+                & ProductSourceRecord.refresh_lease_expires_at.is_not(None)
+                & (ProductSourceRecord.refresh_lease_expires_at <= now_expr)
+            )
+
         claim_stmt = (
             update(ProductSourceRecord)
             .where(
-                ProductSourceRecord.product_id == product_id,
+                ProductSourceRecord.id == source_record.id,
                 ProductSourceRecord.source_name == _SOURCE_NAME,
+                ProductSourceRecord.write_version == prior_write_version,
+                ProductSourceRecord.normalization_generation == prior_norm_generation,
+                ProductSourceRecord.normalization_generation <= worker_gen,
                 (ProductSourceRecord.source_status != "active")
-                | (ProductSourceRecord.expires_at <= now),
-                (ProductSourceRecord.last_refresh_status != "in_progress")
-                | (ProductSourceRecord.last_refresh_attempt_at.is_(None))
-                | (ProductSourceRecord.last_refresh_attempt_at <= lease_cutoff),
-                ProductSourceRecord.last_refresh_status.in_(("success", "in_progress"))
-                | (ProductSourceRecord.last_refresh_attempt_at.is_(None))
-                | (ProductSourceRecord.last_refresh_attempt_at <= cooldown_cutoff),
+                | (ProductSourceRecord.expires_at <= now_expr),
+                claim_path_predicate,
             )
             .values(
                 last_refresh_status="in_progress",
-                last_refresh_attempt_at=now,
+                last_refresh_attempt_at=now_expr,
                 refresh_claim_id=claim_id,
-                updated_at=now,
+                refresh_lease_expires_at=lease_expires_expr,
+                cooldown_until=None,
+                write_version=ProductSourceRecord.write_version + 1,
+                updated_at=now_expr,
             )
             .returning(
                 ProductSourceRecord.id,
                 ProductSourceRecord.product_id,
                 ProductSourceRecord.source_product_id,
-                ProductSourceRecord.source_status,
+                ProductSourceRecord.write_version,
+                ProductSourceRecord.last_refresh_attempt_at,
+                ProductSourceRecord.refresh_lease_expires_at,
             )
         )
         row = (await session.execute(claim_stmt)).first()
         if row is None:
             return None
-        return _ClaimedRefresh(
+        return AttemptIdentity(
+            attempt_token=claim_id,
             record_id=row.id,
             product_id=row.product_id,
             source_product_id=row.source_product_id,
-            prior_source_status=row.source_status,
+            prior_source_status=prior_source_status,
+            prior_claim_id=prior_claim_id,
+            prior_refresh_attempt_at=prior_attempt_at,
+            prior_refresh_lease_expires_at=prior_lease_expires_at,
+            prior_last_refresh_status=prior_last_refresh_status,
+            prior_cooldown_until=prior_cooldown_until,
+            prior_source_api_version=prior_api_version,
+            prior_source_revision=prior_source_revision,
+            prior_source_snapshot_hash=prior_snapshot_hash,
+            prior_source_envelope_hash=prior_envelope_hash,
+            prior_normalization_contract_version=prior_contract_version,
+            prior_normalization_generation=prior_norm_generation,
+            prior_observation_hash_version=prior_obs_hash_version,
+            prior_observation_set_hash=prior_obs_set_hash,
+            expected_write_version=int(row.write_version),
+            claimed_attempt_at=_ensure_utc(row.last_refresh_attempt_at),
+            claimed_lease_expires_at=_ensure_utc(row.refresh_lease_expires_at),
         )
+
+    async def _replace_source_observations(
+        self,
+        session: AsyncSession,
+        *,
+        source_record_id: uuid.UUID,
+        normalized: NormalizedProduct,
+        now_expr: Any,
+    ) -> None:
+        """Delete and re-insert source observations, enforcing deterministic key & pre-hash."""
+        await session.execute(
+            delete(ProductNutritionObservation).where(
+                ProductNutritionObservation.source_record_id == source_record_id
+            )
+        )
+        await session.flush()
+
+        observations = normalized.nutrition_observations
+        if observations:
+            seen_keys: set[tuple[str, int, int]] = set()
+            for item in observations:
+                key = (item.set_kind, item.set_ordinal, item.observation_ordinal)
+                if key in seen_keys:
+                    raise ObservationDeterminismError(
+                        f"Duplicate normalized observation key {key!r} detected before persistence."
+                    )
+                seen_keys.add(key)
+
+        if normalized.observation_hash_version is not None:
+            computed = compute_observation_set_hash(observations)
+            if computed != normalized.observation_set_hash:
+                raise ObservationDeterminismError(
+                    "Normalized observation_set_hash disagrees with observation list before flush."
+                )
+
+        if observations:
+            session.add_all(
+                [
+                    ProductNutritionObservation(
+                        source_record_id=source_record_id,
+                        set_kind=item.set_kind,
+                        set_ordinal=item.set_ordinal,
+                        observation_ordinal=item.observation_ordinal,
+                        preparation=item.preparation,
+                        source_class=item.source_class,
+                        basis=item.basis,
+                        raw_nutrient_key=item.raw_nutrient_key,
+                        raw_basis=item.raw_basis,
+                        raw_basis_truncated=item.raw_basis_truncated,
+                        raw_basis_value_type=item.raw_basis_value_type,
+                        raw_value_text=item.raw_value_text,
+                        raw_value_numeric=item.raw_value_numeric,
+                        raw_unit=item.raw_unit,
+                        raw_modifier=item.raw_modifier,
+                        modifier=item.modifier,
+                        value_computed_numeric=item.value_computed_numeric,
+                        canonical_nutrient_key=item.canonical_nutrient_key,
+                        canonical_value_numeric=item.canonical_value_numeric,
+                        canonical_unit=item.canonical_unit,
+                        eligibility_status=item.eligibility_status,
+                        notes=item.notes,
+                        created_at=now_expr,
+                    )
+                    for item in observations
+                ]
+            )
+            await session.flush()
+
+    async def _verify_three_way_observation_hash(
+        self,
+        session: AsyncSession,
+        *,
+        source_record_id: uuid.UUID,
+        expected_hash_version: str | None,
+        expected_hash: str | None,
+    ) -> CommittedObservationVerificationResult:
+        """Read back stored source_record + observations and enforce 3-way hash equality."""
+        if (expected_hash_version is None) != (expected_hash is None):
+            raise ObservationIntegrityError(
+                "Expected observation_hash_version and observation_set_hash must both be null "
+                "or both be non-null."
+            )
+
+        row = await session.scalar(
+            select(ProductSourceRecord)
+            .where(ProductSourceRecord.id == source_record_id)
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            raise ObservationIntegrityError(
+                f"Source record {source_record_id} missing during observation verification."
+            )
+
+        if row.observation_hash_version != expected_hash_version or (
+            row.observation_set_hash != expected_hash
+        ):
+            raise ObservationIntegrityError(
+                f"Stored source record observation hash metadata mismatch for {source_record_id}: "
+                f"expected=({expected_hash_version!r}, {expected_hash!r}), "
+                f"actual=({row.observation_hash_version!r}, {row.observation_set_hash!r})."
+            )
+
+        db_rows = list(
+            (
+                await session.scalars(
+                    select(ProductNutritionObservation)
+                    .where(ProductNutritionObservation.source_record_id == source_record_id)
+                    .order_by(
+                        ProductNutritionObservation.set_kind.asc(),
+                        ProductNutritionObservation.set_ordinal.asc(),
+                        ProductNutritionObservation.observation_ordinal.asc(),
+                    )
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+
+        if expected_hash is None:
+            if db_rows:
+                raise ObservationIntegrityError(
+                    f"Source record {source_record_id} has {len(db_rows)} unexpected observation "
+                    "rows while observation_set_hash is null."
+                )
+            return CommittedObservationVerificationResult(
+                source_record_id=source_record_id,
+                observation_hash_version=None,
+                observation_set_hash=None,
+                observation_count=0,
+                verified=True,
+            )
+
+        recomputed_hash = compute_observation_set_hash(db_rows)
+        if recomputed_hash != expected_hash or recomputed_hash != row.observation_set_hash:
+            raise ObservationIntegrityError(
+                f"Three-way observation hash mismatch for source record {source_record_id}: "
+                f"expected={expected_hash!r}, stored={row.observation_set_hash!r}, "
+                f"recomputed={recomputed_hash!r}."
+            )
+
+        return CommittedObservationVerificationResult(
+            source_record_id=source_record_id,
+            observation_hash_version=row.observation_hash_version,
+            observation_set_hash=row.observation_set_hash,
+            observation_count=len(db_rows),
+            verified=True,
+        )
+
+    async def verify_committed_observations_readonly(
+        self,
+        source_record_id: uuid.UUID,
+        *,
+        expected_hash_version: str | None = None,
+        expected_hash: str | None = None,
+        max_serialization_retries: int = 2,
+    ) -> CommittedObservationVerificationResult:
+        """Execute standalone Branch B zero-write verification in REPEATABLE READ READ ONLY."""
+        attempt = 0
+        while True:
+            attempt += 1
+            async with self._session_factory() as session:
+                tx = await session.begin()
+                try:
+                    await session.connection(
+                        execution_options={
+                            "isolation_level": "REPEATABLE READ",
+                            "postgresql_readonly": True,
+                        }
+                    )
+                    row = await session.scalar(
+                        select(ProductSourceRecord)
+                        .where(ProductSourceRecord.id == source_record_id)
+                        .execution_options(populate_existing=True)
+                    )
+                    if row is None:
+                        raise ObservationIntegrityError(
+                            f"Source record {source_record_id} does not exist."
+                        )
+                    target_version = (
+                        row.observation_hash_version
+                        if expected_hash_version is None
+                        else expected_hash_version
+                    )
+                    target_hash = (
+                        row.observation_set_hash if expected_hash is None else expected_hash
+                    )
+                    result = await self._verify_three_way_observation_hash(
+                        session,
+                        source_record_id=source_record_id,
+                        expected_hash_version=target_version,
+                        expected_hash=target_hash,
+                    )
+                except DBAPIError as exc:
+                    await tx.rollback()
+                    sqlstate = getattr(exc.orig, "sqlstate", None)
+                    if sqlstate == "40001" and attempt <= max_serialization_retries:
+                        continue
+                    raise
+                except Exception:
+                    await tx.rollback()
+                    raise
+                else:
+                    await tx.rollback()
+                    return result
 
     async def _replace_product_children(
         self,
@@ -1035,204 +1579,94 @@ class ProductLookupService:
             reason=reason,
         )
 
-    async def _persist_cache_miss_success(
+    def _product_update_values(
         self,
-        *,
-        fetched: OFFFetchedProduct,
         normalized: NormalizedProduct,
-        outcome: Literal["found", "found_with_warnings"],
-        validated: ValidatedBarcode,
-        now: datetime,
-    ) -> ProductLookupResult:
-        expires_at = now + self._cache_ttl
-        field_states_dict = normalized.field_states_dict()
-        source_warnings_list = normalized.source_warnings_list()
-        raw_payload_dict = normalized.raw_payload_dict()
+        *,
+        field_states_dict: dict[str, str],
+        now_expr: Any,
+    ) -> dict[str, Any]:
+        """Build the shared Product column update dictionary without duplication."""
+        return {
+            "barcode": normalized.barcode,
+            "barcode_format": normalized.barcode_format,
+            "product_type": normalized.product_type,
+            "name": normalized.name,
+            "brand": normalized.brand,
+            "generic_name": normalized.generic_name,
+            "quantity_text": normalized.quantity_text,
+            "serving_size_text": normalized.serving_size_text,
+            "serving_quantity": normalized.serving_quantity,
+            "serving_quantity_unit": normalized.serving_quantity_unit,
+            "image_url": normalized.image_url,
+            "image_thumb_url": normalized.image_thumb_url,
+            "primary_lang": normalized.primary_lang,
+            "countries_tags": list(normalized.countries_tags),
+            "languages_tags": list(normalized.languages_tags),
+            "source_completeness_score": normalized.source_completeness_score,
+            "source_completeness_origin": normalized.source_completeness_origin,
+            "data_quality_errors": list(normalized.data_quality_errors),
+            "data_quality_warnings": list(normalized.data_quality_warnings),
+            "field_states": field_states_dict,
+            "updated_at": now_expr,
+        }
 
-        async with self._session_factory() as session, session.begin():
-            product_stmt = (
-                pg_insert(Product)
-                .values(
-                    gtin14=normalized.gtin14,
-                    barcode=normalized.barcode,
-                    barcode_format=normalized.barcode_format,
-                    product_type=normalized.product_type,
-                    name=normalized.name,
-                    brand=normalized.brand,
-                    generic_name=normalized.generic_name,
-                    quantity_text=normalized.quantity_text,
-                    serving_size_text=normalized.serving_size_text,
-                    serving_quantity=normalized.serving_quantity,
-                    serving_quantity_unit=normalized.serving_quantity_unit,
-                    image_url=normalized.image_url,
-                    image_thumb_url=normalized.image_thumb_url,
-                    primary_lang=normalized.primary_lang,
-                    countries_tags=list(normalized.countries_tags),
-                    languages_tags=list(normalized.languages_tags),
-                    source_completeness_score=normalized.source_completeness_score,
-                    source_completeness_origin=normalized.source_completeness_origin,
-                    data_quality_errors=list(normalized.data_quality_errors),
-                    data_quality_warnings=list(normalized.data_quality_warnings),
-                    field_states=field_states_dict,
-                    created_at=now,
-                    updated_at=now,
-                )
-                .on_conflict_do_update(
-                    constraint="uq_products_gtin14",
-                    set_={
-                        "barcode": normalized.barcode,
-                        "barcode_format": normalized.barcode_format,
-                        "product_type": normalized.product_type,
-                        "name": normalized.name,
-                        "brand": normalized.brand,
-                        "generic_name": normalized.generic_name,
-                        "quantity_text": normalized.quantity_text,
-                        "serving_size_text": normalized.serving_size_text,
-                        "serving_quantity": normalized.serving_quantity,
-                        "serving_quantity_unit": normalized.serving_quantity_unit,
-                        "image_url": normalized.image_url,
-                        "image_thumb_url": normalized.image_thumb_url,
-                        "primary_lang": normalized.primary_lang,
-                        "countries_tags": list(normalized.countries_tags),
-                        "languages_tags": list(normalized.languages_tags),
-                        "source_completeness_score": normalized.source_completeness_score,
-                        "source_completeness_origin": normalized.source_completeness_origin,
-                        "data_quality_errors": list(normalized.data_quality_errors),
-                        "data_quality_warnings": list(normalized.data_quality_warnings),
-                        "field_states": field_states_dict,
-                        "updated_at": now,
-                    },
-                )
-                .returning(Product.id)
-            )
-            product_id = (await session.execute(product_stmt)).scalar_one()
-
-            await self._replace_product_children(
-                session,
-                product_id=product_id,
-                normalized=normalized,
-                now=now,
-            )
-
-            source_stmt = (
-                pg_insert(ProductSourceRecord)
-                .values(
-                    product_id=product_id,
-                    source_name=normalized.source_name,
-                    source_product_id=normalized.source_product_id,
-                    source_api_version=normalized.source_api_version,
-                    source_schema_version=normalized.source_schema_version,
-                    source_language=normalized.source_language,
-                    source_last_modified_at=normalized.source_last_modified_at,
-                    source_status="active",
-                    source_warnings=source_warnings_list,
-                    retrieved_at=now,
-                    normalized_at=now,
-                    expires_at=expires_at,
-                    last_refresh_attempt_at=now,
-                    last_refresh_status="success",
-                    refresh_claim_id=None,
-                    raw_payload=raw_payload_dict,
-                    created_at=now,
-                    updated_at=now,
-                )
-                .on_conflict_do_update(
-                    constraint="uq_source_record_product_source",
-                    set_={
-                        "source_product_id": normalized.source_product_id,
-                        "source_api_version": normalized.source_api_version,
-                        "source_schema_version": normalized.source_schema_version,
-                        "source_language": normalized.source_language,
-                        "source_last_modified_at": normalized.source_last_modified_at,
-                        "source_status": "active",
-                        "source_warnings": source_warnings_list,
-                        "retrieved_at": now,
-                        "normalized_at": now,
-                        "expires_at": expires_at,
-                        "last_refresh_attempt_at": now,
-                        "last_refresh_status": "success",
-                        "refresh_claim_id": None,
-                        "raw_payload": raw_payload_dict,
-                        "updated_at": now,
-                    },
-                )
-            )
-            await session.execute(source_stmt)
-
-            await self._append_provenance_log(
-                session,
-                product_id=product_id,
-                submitted_barcode=validated.submitted,
-                gtin14=validated.gtin14,
-                outcome=outcome,
-                http_status=fetched.http_status,
-                response_ms=fetched.elapsed_ms,
-                error_detail=None,
-                fetched_at=now,
-            )
-
-        return build_lookup_result_from_normalized(
-            normalized,
-            retrieved_at=now,
-            normalized_at=now,
-            expires_at=expires_at,
-            source_status="active",
-            last_refresh_status="success",
-            freshness_warning=False,
-            cache_status="cache_miss_fetched",
+    def _identity_fencing_predicates(self, identity: AttemptIdentity) -> tuple[Any, ...]:
+        """Return complete AttemptIdentity SQL predicates shared by P3 and Branch D."""
+        return (
+            ProductSourceRecord.id == identity.record_id,
+            ProductSourceRecord.refresh_claim_id == identity.attempt_token,
+            ProductSourceRecord.last_refresh_status == "in_progress",
+            ProductSourceRecord.write_version == identity.expected_write_version,
+            ProductSourceRecord.source_api_version == identity.prior_source_api_version,
+            ProductSourceRecord.source_revision == identity.prior_source_revision,
+            ProductSourceRecord.normalization_contract_version
+            == identity.prior_normalization_contract_version,
+            ProductSourceRecord.normalization_generation == identity.prior_normalization_generation,
+            _nullable_col_eq(
+                ProductSourceRecord.source_snapshot_hash,
+                identity.prior_source_snapshot_hash,
+            ),
+            _nullable_col_eq(
+                ProductSourceRecord.source_envelope_hash,
+                identity.prior_source_envelope_hash,
+            ),
+            _nullable_col_eq(
+                ProductSourceRecord.observation_hash_version,
+                identity.prior_observation_hash_version,
+            ),
+            _nullable_col_eq(
+                ProductSourceRecord.observation_set_hash,
+                identity.prior_observation_set_hash,
+            ),
         )
 
-    async def _persist_fenced_refresh_success(
+    async def _persist_cache_miss_or_p2_conflict(
         self,
         *,
-        claim: _ClaimedRefresh,
-        claim_id: uuid.UUID,
         fetched: OFFFetchedProduct,
         normalized: NormalizedProduct,
         outcome: Literal["found", "found_with_warnings"],
         validated: ValidatedBarcode,
-        now: datetime,
+        miss_attempt_started_at: datetime,
+        now_override: datetime | None = None,
     ) -> ProductLookupResult:
-        expires_at = now + self._cache_ttl
+        """Execute strict Revision 19 5-step cache-miss insert and P2 conflict resolution."""
+        now_expr = self._sql_now(now_override)
+        expires_expr = now_expr + self._cache_ttl
         field_states_dict = normalized.field_states_dict()
         source_warnings_list = normalized.source_warnings_list()
-        raw_payload_dict = normalized.raw_payload_dict()
-        fenced_out = False
+        raw_payload_value = self._raw_payload_sql_value(normalized)
+        fenced_loss = False
 
-        async with self._session_factory() as session, session.begin():
-            fenced_source_stmt = (
-                update(ProductSourceRecord)
-                .where(
-                    ProductSourceRecord.id == claim.record_id,
-                    ProductSourceRecord.refresh_claim_id == claim_id,
-                )
-                .values(
-                    source_product_id=normalized.source_product_id,
-                    source_api_version=normalized.source_api_version,
-                    source_schema_version=normalized.source_schema_version,
-                    source_language=normalized.source_language,
-                    source_last_modified_at=normalized.source_last_modified_at,
-                    source_status="active",
-                    source_warnings=source_warnings_list,
-                    retrieved_at=now,
-                    normalized_at=now,
-                    expires_at=expires_at,
-                    last_refresh_attempt_at=now,
-                    last_refresh_status="success",
-                    refresh_claim_id=None,
-                    raw_payload=raw_payload_dict,
-                    updated_at=now,
-                )
-                .returning(ProductSourceRecord.product_id)
-            )
-            matched_product_id = (await session.execute(fenced_source_stmt)).scalar_one_or_none()
-            if matched_product_id is None:
-                fenced_out = True
-            else:
+        async with self._session_factory() as session:
+            tx = await session.begin()
+            try:
+                # Step 1: Ensure Product row exists without unsafe ON CONFLICT DO UPDATE
                 await session.execute(
-                    update(Product)
-                    .where(Product.id == matched_product_id)
+                    pg_insert(Product)
                     .values(
+                        gtin14=normalized.gtin14,
                         barcode=normalized.barcode,
                         barcode_format=normalized.barcode_format,
                         product_type=normalized.product_type,
@@ -1253,124 +1687,704 @@ class ProductLookupService:
                         data_quality_errors=list(normalized.data_quality_errors),
                         data_quality_warnings=list(normalized.data_quality_warnings),
                         field_states=field_states_dict,
-                        updated_at=now,
+                        created_at=now_expr,
+                        updated_at=now_expr,
                     )
+                    .on_conflict_do_nothing(constraint="uq_products_gtin14")
                 )
-                await self._replace_product_children(
-                    session,
-                    product_id=matched_product_id,
+
+                # Step 2: Acquire global lock 1 -> products FOR NO KEY UPDATE
+                product_id = (
+                    await session.execute(
+                        select(Product.id)
+                        .where(Product.gtin14 == normalized.gtin14)
+                        .with_for_update(key_share=True)
+                    )
+                ).scalar_one()
+
+                # Step 3 (P2a): Attempt clean source_record insert via ON CONFLICT DO NOTHING
+                inserted_row = (
+                    await session.execute(
+                        pg_insert(ProductSourceRecord)
+                        .values(
+                            product_id=product_id,
+                            source_name=normalized.source_name,
+                            source_product_id=normalized.source_product_id,
+                            source_api_version=normalized.source_api_version,
+                            source_schema_version=normalized.source_schema_version,
+                            source_language=normalized.source_language,
+                            source_last_modified_at=normalized.source_last_modified_at,
+                            source_status="active",
+                            source_warnings=source_warnings_list,
+                            retrieved_at=now_expr,
+                            normalized_at=now_expr,
+                            expires_at=expires_expr,
+                            last_refresh_attempt_at=miss_attempt_started_at,
+                            last_refresh_status="success",
+                            refresh_claim_id=None,
+                            refresh_lease_expires_at=None,
+                            cooldown_until=None,
+                            write_version=1,
+                            source_revision=1,
+                            source_snapshot_hash=normalized.source_snapshot_hash,
+                            source_envelope_hash=normalized.source_envelope_hash,
+                            normalization_contract_version=normalized.normalization_contract_version,
+                            normalization_generation=normalized.normalization_generation,
+                            observation_hash_version=normalized.observation_hash_version,
+                            observation_set_hash=normalized.observation_set_hash,
+                            raw_payload=raw_payload_value,
+                            created_at=now_expr,
+                            updated_at=now_expr,
+                        )
+                        .on_conflict_do_nothing(constraint="uq_source_record_product_source")
+                        .returning(
+                            ProductSourceRecord.id,
+                            ProductSourceRecord.retrieved_at,
+                            ProductSourceRecord.normalized_at,
+                            ProductSourceRecord.expires_at,
+                        )
+                    )
+                ).first()
+
+                if inserted_row is not None:
+                    await session.execute(
+                        update(Product)
+                        .where(Product.id == product_id)
+                        .values(
+                            **self._product_update_values(
+                                normalized,
+                                field_states_dict=field_states_dict,
+                                now_expr=now_expr,
+                            )
+                        )
+                    )
+                    await self._replace_product_children(
+                        session,
+                        product_id=product_id,
+                        normalized=normalized,
+                        now=now_expr,
+                    )
+                    await self._replace_source_observations(
+                        session,
+                        source_record_id=inserted_row.id,
+                        normalized=normalized,
+                        now_expr=now_expr,
+                    )
+                    await self._verify_three_way_observation_hash(
+                        session,
+                        source_record_id=inserted_row.id,
+                        expected_hash_version=normalized.observation_hash_version,
+                        expected_hash=normalized.observation_set_hash,
+                    )
+                    await self._append_provenance_log(
+                        session,
+                        product_id=product_id,
+                        submitted_barcode=validated.submitted,
+                        gtin14=validated.gtin14,
+                        outcome=outcome,
+                        http_status=fetched.http_status,
+                        response_ms=fetched.elapsed_ms,
+                        error_detail=None,
+                        fetched_at=now_expr,
+                    )
+                    await tx.commit()
+                    return build_lookup_result_from_normalized(
+                        normalized,
+                        retrieved_at=_ensure_utc(inserted_row.retrieved_at),
+                        normalized_at=_ensure_utc(inserted_row.normalized_at),
+                        expires_at=_ensure_utc(inserted_row.expires_at),
+                        source_status="active",
+                        last_refresh_status="success",
+                        freshness_warning=False,
+                        cache_status="cache_miss_fetched",
+                    )
+
+                # Step 4: Conflict -> acquire global lock 2 (product_source_records FOR UPDATE)
+                existing = (
+                    await session.scalars(
+                        select(ProductSourceRecord)
+                        .where(
+                            ProductSourceRecord.product_id == product_id,
+                            ProductSourceRecord.source_name == _SOURCE_NAME,
+                        )
+                        .with_for_update()
+                        .execution_options(populate_existing=True)
+                    )
+                ).one()
+                current_db_now = await self._effective_now(session, now_override)
+
+                # Step 5: Mutually exclusive P2 conflict classification
+                p2_outcome = classify_p2_conflict(
+                    existing,
                     normalized=normalized,
-                    now=now,
-                )
-                await self._append_provenance_log(
-                    session,
-                    product_id=matched_product_id,
-                    submitted_barcode=validated.submitted,
-                    gtin14=validated.gtin14,
-                    outcome=outcome,
-                    http_status=fetched.http_status,
-                    response_ms=fetched.elapsed_ms,
-                    error_detail=None,
-                    fetched_at=now,
+                    now=current_db_now,
                 )
 
-        if not fenced_out:
-            return build_lookup_result_from_normalized(
-                normalized,
-                retrieved_at=now,
-                normalized_at=now,
-                expires_at=expires_at,
-                source_status="active",
-                last_refresh_status="success",
-                freshness_warning=False,
-                cache_status="refreshed",
-            )
+                if p2_outcome == "p2_malformed":
+                    raise MalformedClaimStateError(
+                        f"Malformed claim state or normalization metadata on conflicted "
+                        f"source record {existing.id}.",
+                        gtin14=validated.gtin14,
+                        record_id=existing.id,
+                    )
 
+                if p2_outcome == "p2_b_replay_verified":
+                    if existing.observation_hash_version is not None:
+                        await self._verify_three_way_observation_hash(
+                            session,
+                            source_record_id=existing.id,
+                            expected_hash_version=existing.observation_hash_version,
+                            expected_hash=existing.observation_set_hash,
+                        )
+                    loaded_product, loaded_source = await self._load_product_with_source(
+                        session,
+                        validated.gtin14,
+                        include_children=True,
+                    )
+                    assert loaded_product is not None and loaded_source is not None
+                    materialized = build_lookup_result_from_models(
+                        loaded_product,
+                        loaded_source,
+                        freshness_warning=False,
+                        cache_status="fresh_hit",
+                    )
+                    await tx.rollback()
+                    return materialized
+
+                if p2_outcome == "p2_d_blocked":
+                    loaded_product, loaded_source = await self._load_product_with_source(
+                        session,
+                        validated.gtin14,
+                        include_children=True,
+                    )
+                    assert loaded_product is not None and loaded_source is not None
+                    if loaded_source.source_status == "active":
+                        materialized = self._result_from_loaded_bundle(
+                            product=loaded_product,
+                            source_record=loaded_source,
+                            validated=validated,
+                            now=current_db_now,
+                        )
+                        await tx.rollback()
+                        return materialized
+                    reason: NotFoundReason = (
+                        "non_food"
+                        if loaded_source.source_status == "invalidated_non_food"
+                        else "not_found"
+                    )
+                    await tx.rollback()
+                    raise ProductNotFoundError(
+                        f"Cached product for GTIN-14 {validated.gtin14} is "
+                        f"{loaded_source.source_status}.",
+                        gtin14=validated.gtin14,
+                        submitted_barcode=validated.submitted,
+                        reason=reason,
+                    )
+
+                # p2_outcome == "p2_c_cas_replace": safe conditional CAS replacement
+                snapshot_changed = (
+                    existing.source_api_version != normalized.source_api_version
+                    or existing.source_snapshot_hash is None
+                    or normalized.source_snapshot_hash is None
+                    or existing.source_snapshot_hash != normalized.source_snapshot_hash
+                )
+                next_source_revision = (
+                    existing.source_revision + 1 if snapshot_changed else existing.source_revision
+                )
+                cas_row = (
+                    await session.execute(
+                        update(ProductSourceRecord)
+                        .where(
+                            ProductSourceRecord.id == existing.id,
+                            ProductSourceRecord.write_version == existing.write_version,
+                            ProductSourceRecord.normalization_generation
+                            <= normalized.normalization_generation,
+                            (ProductSourceRecord.source_status != "active")
+                            | (ProductSourceRecord.expires_at <= now_expr),
+                            (ProductSourceRecord.last_refresh_status != "in_progress")
+                            | (
+                                ProductSourceRecord.refresh_lease_expires_at.is_not(None)
+                                & (ProductSourceRecord.refresh_lease_expires_at <= now_expr)
+                            ),
+                            ProductSourceRecord.last_refresh_status.in_(("success", "in_progress"))
+                            | ProductSourceRecord.cooldown_until.is_(None)
+                            | (ProductSourceRecord.cooldown_until <= now_expr),
+                        )
+                        .values(
+                            source_product_id=normalized.source_product_id,
+                            source_api_version=normalized.source_api_version,
+                            source_schema_version=normalized.source_schema_version,
+                            source_language=normalized.source_language,
+                            source_last_modified_at=normalized.source_last_modified_at,
+                            source_status="active",
+                            source_warnings=source_warnings_list,
+                            retrieved_at=now_expr,
+                            normalized_at=now_expr,
+                            expires_at=expires_expr,
+                            last_refresh_attempt_at=miss_attempt_started_at,
+                            last_refresh_status="success",
+                            refresh_claim_id=None,
+                            refresh_lease_expires_at=None,
+                            cooldown_until=None,
+                            write_version=ProductSourceRecord.write_version + 1,
+                            source_revision=next_source_revision,
+                            source_snapshot_hash=normalized.source_snapshot_hash,
+                            source_envelope_hash=normalized.source_envelope_hash,
+                            normalization_contract_version=normalized.normalization_contract_version,
+                            normalization_generation=normalized.normalization_generation,
+                            observation_hash_version=normalized.observation_hash_version,
+                            observation_set_hash=normalized.observation_set_hash,
+                            raw_payload=raw_payload_value,
+                            updated_at=now_expr,
+                        )
+                        .returning(
+                            ProductSourceRecord.id,
+                            ProductSourceRecord.retrieved_at,
+                            ProductSourceRecord.normalized_at,
+                            ProductSourceRecord.expires_at,
+                        )
+                    )
+                ).first()
+
+                if cas_row is None:
+                    fenced_loss = True
+                    await tx.rollback()
+                else:
+                    await session.execute(
+                        update(Product)
+                        .where(Product.id == product_id)
+                        .values(
+                            **self._product_update_values(
+                                normalized,
+                                field_states_dict=field_states_dict,
+                                now_expr=now_expr,
+                            )
+                        )
+                    )
+                    await self._replace_product_children(
+                        session,
+                        product_id=product_id,
+                        normalized=normalized,
+                        now=now_expr,
+                    )
+                    await self._replace_source_observations(
+                        session,
+                        source_record_id=cas_row.id,
+                        normalized=normalized,
+                        now_expr=now_expr,
+                    )
+                    await self._verify_three_way_observation_hash(
+                        session,
+                        source_record_id=cas_row.id,
+                        expected_hash_version=normalized.observation_hash_version,
+                        expected_hash=normalized.observation_set_hash,
+                    )
+                    await self._append_provenance_log(
+                        session,
+                        product_id=product_id,
+                        submitted_barcode=validated.submitted,
+                        gtin14=validated.gtin14,
+                        outcome=outcome,
+                        http_status=fetched.http_status,
+                        response_ms=fetched.elapsed_ms,
+                        error_detail=None,
+                        fetched_at=now_expr,
+                    )
+                    await tx.commit()
+                    return build_lookup_result_from_normalized(
+                        normalized,
+                        retrieved_at=_ensure_utc(cas_row.retrieved_at),
+                        normalized_at=_ensure_utc(cas_row.normalized_at),
+                        expires_at=_ensure_utc(cas_row.expires_at),
+                        source_status="active",
+                        last_refresh_status="success",
+                        freshness_warning=False,
+                        cache_status="cache_miss_fetched",
+                    )
+            except Exception:
+                if tx.is_active:
+                    await tx.rollback()
+                raise
+
+        assert fenced_loss is True
+        fence_ts = await self._standalone_effective_now(now_override)
         await self._record_isolated_provenance_log(
-            product_id=claim.product_id,
+            product_id=None,
             submitted_barcode=validated.submitted,
             gtin14=validated.gtin14,
             outcome=outcome,
             http_status=fetched.http_status,
             response_ms=fetched.elapsed_ms,
             error_detail=None,
-            fetched_at=now,
+            fetched_at=fence_ts,
         )
-        return await self._serve_after_fenced_loss(validated=validated, now=now)
+        return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
+
+    async def _standalone_effective_now(self, now_override: datetime | None = None) -> datetime:
+        """Read effective DB/injected clock outside an outer transaction."""
+        if now_override is not None:
+            return _ensure_utc(now_override)
+        if not self._use_db_clock:
+            return self._current_time()
+        async with self._session_factory() as session:
+            return await self._effective_now(session, None)
+
+    async def _persist_fenced_refresh_success(
+        self,
+        *,
+        identity: AttemptIdentity,
+        snapshot_result: FetchedSnapshotResult,
+        now_override: datetime | None = None,
+    ) -> ProductLookupResult:
+        """Persist P3 fenced refresh across A1/A2a/A2b/A-Renewal/Branch-C branches."""
+        fetched = snapshot_result.fetched
+        normalized = snapshot_result.normalized
+        outcome = snapshot_result.outcome
+        validated = snapshot_result.validated
+
+        # Monotonic generation enforcement prior to DB write
+        if normalized.normalization_generation < identity.prior_normalization_generation:
+            fence_ts = await self._standalone_effective_now(now_override)
+            await self._record_isolated_provenance_log(
+                product_id=identity.product_id,
+                submitted_barcode=validated.submitted,
+                gtin14=validated.gtin14,
+                outcome=outcome,
+                http_status=fetched.http_status,
+                response_ms=fetched.elapsed_ms,
+                error_detail="normalization_generation_downgrade_fenced",
+                fetched_at=fence_ts,
+            )
+            return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
+
+        now_expr = self._sql_now(now_override)
+        expires_expr = now_expr + self._cache_ttl
+        field_states_dict = normalized.field_states_dict()
+        source_warnings_list = normalized.source_warnings_list()
+        raw_payload_value = self._raw_payload_sql_value(normalized)
+        fenced_out = False
+
+        async with self._session_factory() as session:
+            tx = await session.begin()
+            try:
+                # Global lock order 1: products FOR NO KEY UPDATE
+                locked_prod_id = await session.scalar(
+                    select(Product.id)
+                    .where(Product.id == identity.product_id)
+                    .with_for_update(key_share=True)
+                )
+                # Global lock order 2: product_source_records FOR UPDATE
+                locked_src = await session.scalar(
+                    select(ProductSourceRecord)
+                    .where(ProductSourceRecord.id == identity.record_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                current_db_now = await self._effective_now(session, now_override)
+
+                if (
+                    locked_prod_id is None
+                    or locked_src is None
+                    or locked_src.refresh_claim_id != identity.attempt_token
+                    or locked_src.last_refresh_status != "in_progress"
+                    or locked_src.write_version != identity.expected_write_version
+                    or locked_src.refresh_lease_expires_at is None
+                    or _ensure_utc(locked_src.refresh_lease_expires_at) <= current_db_now
+                    or locked_src.source_api_version != identity.prior_source_api_version
+                    or locked_src.source_revision != identity.prior_source_revision
+                    or locked_src.normalization_contract_version
+                    != identity.prior_normalization_contract_version
+                    or locked_src.normalization_generation
+                    != identity.prior_normalization_generation
+                    or locked_src.source_snapshot_hash != identity.prior_source_snapshot_hash
+                    or locked_src.source_envelope_hash != identity.prior_source_envelope_hash
+                    or locked_src.observation_hash_version
+                    != identity.prior_observation_hash_version
+                    or locked_src.observation_set_hash != identity.prior_observation_set_hash
+                ):
+                    fenced_out = True
+
+                if fenced_out:
+                    await tx.rollback()
+                else:
+                    same_api = normalized.source_api_version == identity.prior_source_api_version
+                    same_snapshot = (
+                        same_api
+                        and normalized.source_snapshot_hash is not None
+                        and identity.prior_source_snapshot_hash is not None
+                        and normalized.source_snapshot_hash == identity.prior_source_snapshot_hash
+                    )
+                    same_contract = (
+                        normalized.normalization_contract_version
+                        == identity.prior_normalization_contract_version
+                        and normalized.normalization_generation
+                        == identity.prior_normalization_generation
+                    )
+                    same_obs_hash = (
+                        normalized.observation_hash_version
+                        == identity.prior_observation_hash_version
+                        and normalized.observation_set_hash == identity.prior_observation_set_hash
+                    )
+
+                    if (
+                        same_snapshot
+                        and same_contract
+                        and not same_obs_hash
+                        and identity.prior_observation_set_hash is not None
+                        and identity.prior_source_status == "active"
+                    ):
+                        raise ObservationDeterminismError(
+                            f"Determinism failure for source record {identity.record_id}: "
+                            "identical snapshot and contract produced differing observation_set_hash."
+                        )
+
+                    is_renewal = (
+                        same_snapshot
+                        and same_contract
+                        and same_obs_hash
+                        and identity.prior_source_status == "active"
+                    )
+                    if is_renewal and identity.prior_observation_hash_version is not None:
+                        # Step 8 read-only 3-way check on existing children before renewing lease
+                        await self._verify_three_way_observation_hash(
+                            session,
+                            source_record_id=identity.record_id,
+                            expected_hash_version=identity.prior_observation_hash_version,
+                            expected_hash=identity.prior_observation_set_hash,
+                        )
+
+                    next_revision = (
+                        identity.prior_source_revision
+                        if same_snapshot
+                        else identity.prior_source_revision + 1
+                    )
+                    update_values: dict[str, Any] = {
+                        "source_product_id": normalized.source_product_id,
+                        "source_api_version": normalized.source_api_version,
+                        "source_schema_version": normalized.source_schema_version,
+                        "source_language": normalized.source_language,
+                        "source_last_modified_at": normalized.source_last_modified_at,
+                        "source_status": "active",
+                        "source_warnings": source_warnings_list,
+                        "retrieved_at": now_expr,
+                        "expires_at": expires_expr,
+                        "last_refresh_attempt_at": identity.claimed_attempt_at,
+                        "last_refresh_status": "success",
+                        "refresh_claim_id": None,
+                        "refresh_lease_expires_at": None,
+                        "cooldown_until": None,
+                        "write_version": ProductSourceRecord.write_version + 1,
+                        "source_revision": next_revision,
+                        "source_envelope_hash": normalized.source_envelope_hash,
+                        "updated_at": now_expr,
+                    }
+                    if not is_renewal:
+                        update_values.update(
+                            {
+                                "normalized_at": now_expr,
+                                "source_snapshot_hash": normalized.source_snapshot_hash,
+                                "normalization_contract_version": (
+                                    normalized.normalization_contract_version
+                                ),
+                                "normalization_generation": normalized.normalization_generation,
+                                "observation_hash_version": normalized.observation_hash_version,
+                                "observation_set_hash": normalized.observation_set_hash,
+                                "raw_payload": raw_payload_value,
+                            }
+                        )
+
+                    fenced_row = (
+                        await session.execute(
+                            update(ProductSourceRecord)
+                            .where(
+                                *self._identity_fencing_predicates(identity),
+                                ProductSourceRecord.refresh_lease_expires_at.is_not(None),
+                                ProductSourceRecord.refresh_lease_expires_at > now_expr,
+                                ProductSourceRecord.normalization_generation
+                                <= normalized.normalization_generation,
+                            )
+                            .values(**update_values)
+                            .returning(
+                                ProductSourceRecord.product_id,
+                                ProductSourceRecord.retrieved_at,
+                                ProductSourceRecord.normalized_at,
+                                ProductSourceRecord.expires_at,
+                            )
+                        )
+                    ).first()
+
+                    if fenced_row is None:
+                        fenced_out = True
+                        await tx.rollback()
+                    else:
+                        if not is_renewal:
+                            await session.execute(
+                                update(Product)
+                                .where(Product.id == fenced_row.product_id)
+                                .values(
+                                    **self._product_update_values(
+                                        normalized,
+                                        field_states_dict=field_states_dict,
+                                        now_expr=now_expr,
+                                    )
+                                )
+                            )
+                            await self._replace_product_children(
+                                session,
+                                product_id=fenced_row.product_id,
+                                normalized=normalized,
+                                now=now_expr,
+                            )
+                            await self._replace_source_observations(
+                                session,
+                                source_record_id=identity.record_id,
+                                normalized=normalized,
+                                now_expr=now_expr,
+                            )
+                            await self._verify_three_way_observation_hash(
+                                session,
+                                source_record_id=identity.record_id,
+                                expected_hash_version=normalized.observation_hash_version,
+                                expected_hash=normalized.observation_set_hash,
+                            )
+                        await self._append_provenance_log(
+                            session,
+                            product_id=fenced_row.product_id,
+                            submitted_barcode=validated.submitted,
+                            gtin14=validated.gtin14,
+                            outcome=outcome,
+                            http_status=fetched.http_status,
+                            response_ms=fetched.elapsed_ms,
+                            error_detail=None,
+                            fetched_at=now_expr,
+                        )
+                        await tx.commit()
+                        return build_lookup_result_from_normalized(
+                            normalized,
+                            retrieved_at=_ensure_utc(fenced_row.retrieved_at),
+                            normalized_at=_ensure_utc(fenced_row.normalized_at),
+                            expires_at=_ensure_utc(fenced_row.expires_at),
+                            source_status="active",
+                            last_refresh_status="success",
+                            freshness_warning=False,
+                            cache_status="refreshed",
+                        )
+            except Exception:
+                if tx.is_active:
+                    await tx.rollback()
+                raise
+
+        assert fenced_out is True
+        fence_ts = await self._standalone_effective_now(now_override)
+        await self._record_isolated_provenance_log(
+            product_id=identity.product_id,
+            submitted_barcode=validated.submitted,
+            gtin14=validated.gtin14,
+            outcome=outcome,
+            http_status=fetched.http_status,
+            response_ms=fetched.elapsed_ms,
+            error_detail=None,
+            fetched_at=fence_ts,
+        )
+        return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
 
     async def _persist_fenced_refresh_failure(
         self,
         *,
-        claim: _ClaimedRefresh,
-        claim_id: uuid.UUID,
+        identity: AttemptIdentity,
         classification: FailureClassification,
         validated: ValidatedBarcode,
         response_ms: int,
-        now: datetime,
+        now_override: datetime | None = None,
     ) -> ProductLookupResult:
-        new_source_status = classification.source_status_override or claim.prior_source_status
-        new_attempt_at = now if classification.sets_cooldown else None
+        """Persist Branch D failure with complete identity fence and cooldown_until separation."""
+        now_expr = self._sql_now(now_override)
+        new_source_status = classification.source_status_override or identity.prior_source_status
+        new_cooldown_expr = (
+            (now_expr + self._failure_cooldown) if classification.sets_cooldown else None
+        )
         fenced_out = False
         loaded_result: ProductLookupResult | None = None
 
-        async with self._session_factory() as session, session.begin():
-            fenced_stmt = (
-                update(ProductSourceRecord)
-                .where(
-                    ProductSourceRecord.id == claim.record_id,
-                    ProductSourceRecord.refresh_claim_id == claim_id,
+        async with self._session_factory() as session:
+            tx = await session.begin()
+            try:
+                # Global lock order 1: products FOR NO KEY UPDATE
+                await session.execute(
+                    select(Product.id)
+                    .where(Product.id == identity.product_id)
+                    .with_for_update(key_share=True)
                 )
-                .values(
-                    source_status=new_source_status,
-                    last_refresh_status=classification.last_refresh_status,
-                    refresh_claim_id=None,
-                    last_refresh_attempt_at=new_attempt_at,
-                    updated_at=now,
-                )
-                .returning(ProductSourceRecord.product_id)
-            )
-            matched_product_id = (await session.execute(fenced_stmt)).scalar_one_or_none()
-            if matched_product_id is None:
-                fenced_out = True
-            else:
-                await self._append_provenance_log(
-                    session,
-                    product_id=matched_product_id,
-                    submitted_barcode=validated.submitted,
-                    gtin14=validated.gtin14,
-                    outcome=classification.provenance_outcome,
-                    http_status=classification.http_status,
-                    response_ms=response_ms,
-                    error_detail=classification.error_detail,
-                    fetched_at=now,
-                )
-                if not classification.is_not_found and claim.prior_source_status == "active":
-                    product, source_record = await self._load_product_with_source(
-                        session,
-                        validated.gtin14,
-                        include_children=True,
+                fenced_stmt = (
+                    update(ProductSourceRecord)
+                    .where(
+                        *self._identity_fencing_predicates(identity),
+                        ProductSourceRecord.refresh_lease_expires_at.is_not(None),
+                        ProductSourceRecord.refresh_lease_expires_at > now_expr,
                     )
-                    if product is not None and source_record is not None:
-                        loaded_result = build_lookup_result_from_models(
-                            product,
-                            source_record,
-                            freshness_warning=True,
-                            cache_status="stale_fallback",
-                            stale_reason=_format_stale_reason(classification.last_refresh_status),
+                    .values(
+                        source_status=new_source_status,
+                        last_refresh_status=classification.last_refresh_status,
+                        refresh_claim_id=None,
+                        refresh_lease_expires_at=None,
+                        last_refresh_attempt_at=identity.claimed_attempt_at,
+                        cooldown_until=new_cooldown_expr,
+                        write_version=ProductSourceRecord.write_version + 1,
+                        updated_at=now_expr,
+                    )
+                    .returning(ProductSourceRecord.product_id)
+                )
+                matched_product_id = (await session.execute(fenced_stmt)).scalar_one_or_none()
+                if matched_product_id is None:
+                    fenced_out = True
+                    await tx.rollback()
+                else:
+                    await self._append_provenance_log(
+                        session,
+                        product_id=matched_product_id,
+                        submitted_barcode=validated.submitted,
+                        gtin14=validated.gtin14,
+                        outcome=classification.provenance_outcome,
+                        http_status=classification.http_status,
+                        response_ms=response_ms,
+                        error_detail=classification.error_detail,
+                        fetched_at=now_expr,
+                    )
+                    if not classification.is_not_found and identity.prior_source_status == "active":
+                        product, source_record = await self._load_product_with_source(
+                            session,
+                            validated.gtin14,
+                            include_children=True,
                         )
+                        if product is not None and source_record is not None:
+                            loaded_result = build_lookup_result_from_models(
+                                product,
+                                source_record,
+                                freshness_warning=True,
+                                cache_status="stale_fallback",
+                                stale_reason=_format_stale_reason(
+                                    classification.last_refresh_status
+                                ),
+                            )
+                    await tx.commit()
+            except Exception:
+                if tx.is_active:
+                    await tx.rollback()
+                raise
 
         if fenced_out:
+            fence_ts = await self._standalone_effective_now(now_override)
             await self._record_isolated_provenance_log(
-                product_id=claim.product_id,
+                product_id=identity.product_id,
                 submitted_barcode=validated.submitted,
                 gtin14=validated.gtin14,
                 outcome=classification.provenance_outcome,
                 http_status=classification.http_status,
                 response_ms=response_ms,
                 error_detail=classification.error_detail,
-                fetched_at=now,
+                fetched_at=fence_ts,
             )
-            return await self._serve_after_fenced_loss(validated=validated, now=now)
+            return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
 
         if classification.is_not_found:
             assert classification.not_found_reason is not None
@@ -1414,6 +2428,7 @@ class ProductLookupService:
                 submitted_barcode=validated.submitted,
                 reason="not_found",
             )
+        validate_claim_state_invariants(source_record, gtin14=validated.gtin14)
         return self._result_from_loaded_bundle(
             product=product,
             source_record=source_record,
@@ -1424,46 +2439,48 @@ class ProductLookupService:
     async def lookup(self, raw_barcode: str) -> ProductLookupResult:
         """Look up a food product by raw barcode with cache-first, fenced OFF orchestration."""
         validated = validate_lookup_barcode(raw_barcode)
-        now = self._current_time()
 
         async with self._session_factory() as session:
+            current_now = await self._effective_now(session, None)
             product, source_record = await self._load_product_with_source(
                 session,
                 validated.gtin14,
                 include_children=False,
             )
-            if (
-                product is not None
-                and source_record is not None
-                and source_record.source_status == "active"
-                and now < _ensure_utc(source_record.expires_at)
-            ):
-                loaded_product, loaded_source = await self._load_product_with_source(
-                    session,
-                    validated.gtin14,
-                    include_children=True,
-                )
-                assert loaded_product is not None and loaded_source is not None
-                return build_lookup_result_from_models(
-                    loaded_product,
-                    loaded_source,
-                    freshness_warning=False,
-                    cache_status="fresh_hit",
-                )
+            if product is not None and source_record is not None:
+                validate_claim_state_invariants(source_record, gtin14=validated.gtin14)
+                if source_record.source_status == "active" and current_now < _ensure_utc(
+                    source_record.expires_at
+                ):
+                    loaded_product, loaded_source = await self._load_product_with_source(
+                        session,
+                        validated.gtin14,
+                        include_children=True,
+                    )
+                    assert loaded_product is not None and loaded_source is not None
+                    return build_lookup_result_from_models(
+                        loaded_product,
+                        loaded_source,
+                        freshness_warning=False,
+                        cache_status="fresh_hit",
+                    )
 
-        claim: _ClaimedRefresh | None = None
-        claim_id: uuid.UUID | None = None
+        claim_identity: AttemptIdentity | None = None
+        miss_attempt_started_at: datetime | None = None
 
         async with self._lock_registry.acquire(validated.gtin14):
-            now = self._current_time()
             async with self._session_factory() as session, session.begin():
+                current_now = await self._effective_now(session, None)
                 product, source_record = await self._load_product_with_source(
                     session,
                     validated.gtin14,
                     include_children=False,
+                    lock_for_claim=True,
                 )
                 if product is not None and source_record is not None:
-                    if source_record.source_status == "active" and now < _ensure_utc(
+                    validate_claim_state_invariants(source_record, gtin14=validated.gtin14)
+                    # Fresh-record protection: serve fresh active records without HTTP refresh
+                    if source_record.source_status == "active" and current_now < _ensure_utc(
                         source_record.expires_at
                     ):
                         loaded_product, loaded_source = await self._load_product_with_source(
@@ -1480,13 +2497,12 @@ class ProductLookupService:
                         )
 
                     claim_id = uuid.uuid4()
-                    claim = await self._attempt_refresh_claim(
+                    claim_identity = await self._attempt_refresh_claim(
                         session,
-                        product_id=product.id,
+                        source_record=source_record,
                         claim_id=claim_id,
-                        now=now,
                     )
-                    if claim is None:
+                    if claim_identity is None:
                         loaded_product, loaded_source = await self._load_product_with_source(
                             session,
                             validated.gtin14,
@@ -1497,13 +2513,15 @@ class ProductLookupService:
                             product=loaded_product,
                             source_record=loaded_source,
                             validated=validated,
-                            now=now,
+                            now=current_now,
                         )
                     existing_product_id: uuid.UUID | None = product.id
                 else:
                     existing_product_id = None if product is None else product.id
+                    miss_attempt_started_at = current_now
 
-            if claim is None:
+            if claim_identity is None:
+                assert miss_attempt_started_at is not None
                 # Pure cache miss (or product without source_record): hold per-GTIN lock across
                 # OFF fetch and persistence to coalesce concurrent cache misses.
                 lookup_barcode = select_off_lookup_barcode(validated, None)
@@ -1516,7 +2534,7 @@ class ProductLookupService:
                 except (OFFIntegrationError, NormalizationError) as exc:
                     classification = classify_off_failure(exc)
                     elapsed_ms = max(0, round((time.monotonic() - started) * 1000))
-                    attempt_at = self._current_time()
+                    attempt_at = await self._standalone_effective_now(None)
                     await self._record_isolated_provenance_log(
                         product_id=existing_product_id,
                         submitted_barcode=validated.submitted,
@@ -1546,18 +2564,17 @@ class ProductLookupService:
                         http_status=classification.http_status,
                     ) from exc
 
-                completed_at = self._current_time()
-                return await self._persist_cache_miss_success(
+                return await self._persist_cache_miss_or_p2_conflict(
                     fetched=fetched,
                     normalized=normalized,
                     outcome=outcome,
                     validated=validated,
-                    now=completed_at,
+                    miss_attempt_started_at=miss_attempt_started_at,
                 )
 
         # Option B: lock released before OFF HTTP call for stale / invalidated refresh claims.
-        assert claim is not None and claim_id is not None
-        lookup_barcode = select_off_lookup_barcode(validated, claim.source_product_id)
+        assert claim_identity is not None
+        lookup_barcode = select_off_lookup_barcode(validated, claim_identity.source_product_id)
         started = time.monotonic()
         try:
             fetched, normalized, outcome = await self._fetch_and_normalize(
@@ -1567,23 +2584,278 @@ class ProductLookupService:
         except (OFFIntegrationError, NormalizationError) as exc:
             classification = classify_off_failure(exc)
             elapsed_ms = max(0, round((time.monotonic() - started) * 1000))
-            completed_at = self._current_time()
             return await self._persist_fenced_refresh_failure(
-                claim=claim,
-                claim_id=claim_id,
+                identity=claim_identity,
                 classification=classification,
                 validated=validated,
                 response_ms=elapsed_ms,
-                now=completed_at,
             )
 
-        completed_at = self._current_time()
         return await self._persist_fenced_refresh_success(
-            claim=claim,
-            claim_id=claim_id,
-            fetched=fetched,
-            normalized=normalized,
-            outcome=outcome,
-            validated=validated,
-            now=completed_at,
+            identity=claim_identity,
+            snapshot_result=FetchedSnapshotResult(
+                fetched=fetched,
+                normalized=normalized,
+                outcome=outcome,
+                validated=validated,
+            ),
         )
+
+    async def renormalize_source_record_offline(
+        self,
+        source_record_id: uuid.UUID,
+        *,
+        target_contract_version: str | None = None,
+        now_override: datetime | None = None,
+    ) -> OfflineRenormalizationResult:
+        """Execute P4 offline renormalization with full prior-identity fence and claim rotation."""
+        contract_ver = (
+            self._worker_contract_version
+            if target_contract_version is None
+            else target_contract_version
+        )
+        if contract_ver not in CONTRACT_REGISTRY:
+            raise NormalizationContractRegistryError(
+                f"Unregistered target normalization contract: {contract_ver!r}."
+            )
+        target_generation = resolve_normalization_contract(contract_ver)
+        now_expr = self._sql_now(now_override)
+
+        async with self._session_factory() as session:
+            tx = await session.begin()
+            try:
+                product_id = await session.scalar(
+                    select(ProductSourceRecord.product_id).where(
+                        ProductSourceRecord.id == source_record_id
+                    )
+                )
+                if product_id is None:
+                    raise OfflineRenormalizationError(
+                        f"Source record {source_record_id} does not exist."
+                    )
+
+                # Global lock order 1: products FOR NO KEY UPDATE
+                product = await session.scalar(
+                    select(Product)
+                    .where(Product.id == product_id)
+                    .with_for_update(key_share=True)
+                    .execution_options(populate_existing=True)
+                )
+                # Global lock order 2: product_source_records FOR UPDATE
+                source_record = await session.scalar(
+                    select(ProductSourceRecord)
+                    .where(ProductSourceRecord.id == source_record_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                if product is None or source_record is None:
+                    raise OfflineRenormalizationError(
+                        f"Source record {source_record_id} or parent product missing under lock."
+                    )
+
+                validate_claim_state_invariants(source_record, gtin14=product.gtin14)
+
+                if source_record.normalization_generation > target_generation:
+                    raise OfflineRenormalizationFencedError(
+                        f"Cannot downgrade normalization_generation from "
+                        f"{source_record.normalization_generation} to {target_generation}."
+                    )
+
+                if source_record.source_status != "active":
+                    raise OfflineRenormalizationError(
+                        f"Cannot offline-renormalize non-active source record "
+                        f"({source_record.source_status!r})."
+                    )
+
+                raw_payload_text = await session.scalar(
+                    select(cast(ProductSourceRecord.raw_payload, Text)).where(
+                        ProductSourceRecord.id == source_record_id
+                    )
+                )
+                if raw_payload_text is None:
+                    raise OfflineRenormalizationError(
+                        f"Missing raw_payload text on source record {source_record_id}."
+                    )
+
+                # Snapshot identity capture
+                prior_claim_id = source_record.refresh_claim_id
+                prior_attempt_at = source_record.last_refresh_attempt_at
+                prior_lease_expires_at = source_record.refresh_lease_expires_at
+                prior_last_refresh_status = source_record.last_refresh_status
+                prior_cooldown_until = source_record.cooldown_until
+                prior_source_revision = source_record.source_revision
+                prior_snapshot_hash = source_record.source_snapshot_hash
+                prior_envelope_hash = source_record.source_envelope_hash
+                prior_contract_version = source_record.normalization_contract_version
+                prior_generation = source_record.normalization_generation
+                prior_obs_hash_version = source_record.observation_hash_version
+                prior_obs_set_hash = source_record.observation_set_hash
+                prior_write_version = source_record.write_version
+
+                # Decode exact JSON without float loss for v3.6 payloads
+                is_v36_payload = source_record.source_api_version == "v3.6"
+                decoded_obj = parse_bounded_json_text(
+                    raw_payload_text,
+                    parse_float="decimal" if is_v36_payload else "float",
+                    reject_duplicate_keys=is_v36_payload,
+                    require_object_root=True,
+                )
+                if is_v36_payload and prior_snapshot_hash is not None:
+                    product_slice = decoded_obj.get("product")
+                    if type(product_slice) is not dict:
+                        raise ObservationIntegrityError(
+                            f"Stored v3.6 raw_payload on {source_record_id} lacks product object."
+                        )
+                    try:
+                        actual_snapshot_hash = compute_source_snapshot_hash(product_slice)
+                    except CanonicalSerializationError as exc:
+                        raise ObservationIntegrityError(
+                            f"Failed snapshot hash verification for {source_record_id}: {exc}"
+                        ) from exc
+                    if actual_snapshot_hash != prior_snapshot_hash:
+                        raise ObservationIntegrityError(
+                            f"Stored snapshot hash mismatch on {source_record_id}: "
+                            f"expected={prior_snapshot_hash!r}, actual={actual_snapshot_hash!r}."
+                        )
+
+                raw_bytes = raw_payload_text.encode("utf-8")
+                if is_v36_payload:
+                    fetched = map_off_v36_product_response(
+                        raw_body=raw_bytes,
+                        http_status=200,
+                        expected_gtin14=product.gtin14,
+                    )
+                else:
+                    fetched = map_off_product_response(
+                        raw_body=raw_bytes,
+                        http_status=200,
+                        expected_gtin14=product.gtin14,
+                    )
+                validated = validate_barcode(product.barcode)
+                normalized = normalize_product(fetched, validated_barcode=validated)
+                if normalized.normalization_contract_version != contract_ver:
+                    raise NormalizationContractRegistryError(
+                        f"Payload API version {source_record.source_api_version!r} normalized to "
+                        f"{normalized.normalization_contract_version!r}, expected {contract_ver!r}."
+                    )
+
+                # Rotate active claim UUID and expire at -1ms if an in_progress claim exists
+                rotated_claim_id: uuid.UUID | None = None
+                next_claim_id: uuid.UUID | None = None
+                next_lease_expr: Any = None
+                if prior_last_refresh_status == "in_progress":
+                    rotated_claim_id = uuid.uuid4()
+                    while rotated_claim_id == prior_claim_id:
+                        rotated_claim_id = uuid.uuid4()
+                    next_claim_id = rotated_claim_id
+                    next_lease_expr = now_expr - timedelta(milliseconds=1)
+
+                field_states_dict = normalized.field_states_dict()
+                p4_predicates: tuple[Any, ...] = (
+                    ProductSourceRecord.id == source_record_id,
+                    ProductSourceRecord.write_version == prior_write_version,
+                    ProductSourceRecord.source_status == "active",
+                    ProductSourceRecord.last_refresh_status == prior_last_refresh_status,
+                    ProductSourceRecord.source_revision == prior_source_revision,
+                    ProductSourceRecord.normalization_contract_version == prior_contract_version,
+                    ProductSourceRecord.normalization_generation == prior_generation,
+                    _nullable_col_eq(ProductSourceRecord.refresh_claim_id, prior_claim_id),
+                    _nullable_col_eq(ProductSourceRecord.last_refresh_attempt_at, prior_attempt_at),
+                    _nullable_col_eq(
+                        ProductSourceRecord.refresh_lease_expires_at,
+                        prior_lease_expires_at,
+                    ),
+                    _nullable_col_eq(ProductSourceRecord.cooldown_until, prior_cooldown_until),
+                    _nullable_col_eq(
+                        ProductSourceRecord.source_snapshot_hash,
+                        prior_snapshot_hash,
+                    ),
+                    _nullable_col_eq(
+                        ProductSourceRecord.source_envelope_hash,
+                        prior_envelope_hash,
+                    ),
+                    _nullable_col_eq(
+                        ProductSourceRecord.observation_hash_version,
+                        prior_obs_hash_version,
+                    ),
+                    _nullable_col_eq(
+                        ProductSourceRecord.observation_set_hash,
+                        prior_obs_set_hash,
+                    ),
+                )
+
+                updated_row = (
+                    await session.execute(
+                        update(ProductSourceRecord)
+                        .where(*p4_predicates)
+                        .values(
+                            last_refresh_status=prior_last_refresh_status,
+                            last_refresh_attempt_at=prior_attempt_at,
+                            refresh_claim_id=next_claim_id,
+                            refresh_lease_expires_at=next_lease_expr,
+                            cooldown_until=prior_cooldown_until,
+                            source_revision=prior_source_revision,
+                            normalization_contract_version=normalized.normalization_contract_version,
+                            normalization_generation=normalized.normalization_generation,
+                            observation_hash_version=normalized.observation_hash_version,
+                            observation_set_hash=normalized.observation_set_hash,
+                            normalized_at=now_expr,
+                            write_version=ProductSourceRecord.write_version + 1,
+                            updated_at=now_expr,
+                        )
+                        .returning(ProductSourceRecord.write_version)
+                    )
+                ).first()
+                if updated_row is None:
+                    raise OfflineRenormalizationFencedError(
+                        f"Offline renormalization fenced out by concurrent writer on "
+                        f"source record {source_record_id}."
+                    )
+
+                await session.execute(
+                    update(Product)
+                    .where(Product.id == product.id)
+                    .values(
+                        **self._product_update_values(
+                            normalized,
+                            field_states_dict=field_states_dict,
+                            now_expr=now_expr,
+                        )
+                    )
+                )
+                await self._replace_product_children(
+                    session,
+                    product_id=product.id,
+                    normalized=normalized,
+                    now=now_expr,
+                )
+                await self._replace_source_observations(
+                    session,
+                    source_record_id=source_record_id,
+                    normalized=normalized,
+                    now_expr=now_expr,
+                )
+                verified = await self._verify_three_way_observation_hash(
+                    session,
+                    source_record_id=source_record_id,
+                    expected_hash_version=normalized.observation_hash_version,
+                    expected_hash=normalized.observation_set_hash,
+                )
+                await tx.commit()
+                return OfflineRenormalizationResult(
+                    source_record_id=source_record_id,
+                    product_id=product.id,
+                    source_revision=prior_source_revision,
+                    prior_normalization_generation=prior_generation,
+                    new_normalization_generation=normalized.normalization_generation,
+                    normalization_contract_version=normalized.normalization_contract_version,
+                    observation_hash_version=verified.observation_hash_version,
+                    observation_set_hash=verified.observation_set_hash,
+                    observation_count=verified.observation_count,
+                    rotated_claim_id=rotated_claim_id,
+                    write_version=int(updated_row.write_version),
+                )
+            except Exception:
+                if tx.is_active:
+                    await tx.rollback()
+                raise

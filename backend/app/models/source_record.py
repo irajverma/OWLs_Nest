@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.nutrition_observation import ProductNutritionObservation
     from app.models.product import Product
 
 
@@ -52,9 +54,33 @@ class ProductSourceRecord(Base):
             name="ck_source_record_last_refresh_status",
         ),
         CheckConstraint(
-            "last_refresh_status <> 'in_progress' OR "
-            "(refresh_claim_id IS NOT NULL AND last_refresh_attempt_at IS NOT NULL)",
-            name="ck_source_record_in_progress_lease",
+            "(last_refresh_status = 'in_progress' AND refresh_claim_id IS NOT NULL "
+            "AND last_refresh_attempt_at IS NOT NULL AND refresh_lease_expires_at IS NOT NULL) "
+            "OR "
+            "(last_refresh_status <> 'in_progress' AND refresh_claim_id IS NULL "
+            "AND refresh_lease_expires_at IS NULL)",
+            name="ck_source_record_claim_state_consistency",
+        ),
+        CheckConstraint(
+            "source_api_version IN ('v3', 'v3.6')",
+            name="ck_source_record_api_version",
+        ),
+        CheckConstraint("source_revision >= 1", name="ck_source_record_source_revision_positive"),
+        CheckConstraint(
+            "normalization_generation >= 1",
+            name="ck_source_record_normalization_generation_positive",
+        ),
+        CheckConstraint("write_version >= 1", name="ck_source_record_write_version_positive"),
+        CheckConstraint(
+            "(observation_hash_version IS NULL AND observation_set_hash IS NULL) "
+            "OR (observation_hash_version IS NOT NULL AND observation_set_hash IS NOT NULL)",
+            name="ck_source_record_obs_hash_pair",
+        ),
+        CheckConstraint(
+            "(source_snapshot_hash IS NULL OR source_snapshot_hash ~ '^[0-9a-f]{64}$') "
+            "AND (source_envelope_hash IS NULL OR source_envelope_hash ~ '^[0-9a-f]{64}$') "
+            "AND (observation_set_hash IS NULL OR observation_set_hash ~ '^[0-9a-f]{64}$')",
+            name="ck_source_record_hash_formats",
         ),
     )
 
@@ -107,6 +133,42 @@ class ProductSourceRecord(Base):
         PG_UUID(as_uuid=True),
         nullable=True,
     )
+    refresh_lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    cooldown_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    write_version: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=1,
+        server_default=text("1"),
+    )
+    source_revision: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=1,
+        server_default=text("1"),
+    )
+    source_snapshot_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_envelope_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    normalization_contract_version: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="norm-m1-v1",
+        server_default=text("'norm-m1-v1'"),
+    )
+    normalization_generation: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default=text("1"),
+    )
+    observation_hash_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    observation_set_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     raw_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -121,3 +183,9 @@ class ProductSourceRecord(Base):
     )
 
     product: Mapped["Product"] = relationship("Product", back_populates="source_records")
+    observations: Mapped[list["ProductNutritionObservation"]] = relationship(
+        "ProductNutritionObservation",
+        back_populates="source_record",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
