@@ -654,3 +654,27 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git & Milestone Boundaries
 - No staging, committing, amending, rebasing, pushing, or Stage 3B work performed; `HEAD` at `d6569e8`.
+
+---
+
+## 2026-12-22 — Push Verification (`d46dfed`), Stage 3B (`v1.1.0`) Methodology Addendum & Architecture Baseline Approval (Documentation Only)
+
+### Work done
+- **Synced & CI-Verified Proposal B Baseline (`d46dfed`):** Committed `1E` (`d46dfed`) and pushed Commits `0A`–`1E` to `origin/main` (`main` == `origin/main` == `d46dfed3c8b363a24ad97cfef0208866a8b96e8f`); GitHub Actions Run `50901870983` passed across Backend, Frontend, and OpenSpec jobs.
+- **Completed Consolidated Stage 3B (`v1.1.0`) Addendum & Evidence Audit (Read-Only):**
+  - Resolved the earlier exit-code-1 inline verification failure (`SyntaxError` caused solely by PowerShell quote stripping under `-c`) and verified all `20` committed Phase 3A fixtures cleanly via `parse_bounded_json_text(..., parse_float="decimal", reject_duplicate_keys=True)` + `normalize_v36_nutrition()` (exit code `0`: `14` `ambiguous_category`, `5` `out_of_profile_coverage`, `1` `unsupported_nutrition_preparation`, `0` `unknown_category_provenance_source`, `0` `scoreable`).
+  - Reconciled three methodology refinements into the approved Stage 3B baseline:
+    1. Restored approved nutrition eligibility for both `packaging` (`value_origin="declared"`) and `manufacturer` (`value_origin="inferred"`) `as_sold` observations in Gate 4 while keeping `D-020` category allowlist strict (`{"user", "packager", "category_properties"}`).
+    2. Restored strict Gate 1 → Gate 2 (universal `EXCLUSION_TAGS` only) → Gate 3 (provenance, unknown-source rejection, allowlist, profile/basis resolution & basis nutrition presence) → Gate 4 → Gate 5 ordering.
+    3. Explicitly separated upstream container errors (`Gate 1` `missing_or_invalid_v36_nutrition`) from persistence/integrity failures (`ObservationIntegrityError` raised before scoring persistence), unified `ScoringInputV1_1` <-> `scoring_results.input_snapshot` <-> `input_hash` + mandatory JSONB canonical re-serialization rule, designated **`products.current_scoring_result_id`** as sole current-score pointer in `0004_scoring_results`, kept `scoring_compute_enabled = False` default, and required dedicated Gate 4–5 synthetic/reference tests alongside the 20 Phase 3A Gate 1–3 fixtures.
+- **Formally Recorded Approved `v1.1.0` Documentation Baseline:** Created `docs/SCORING_METHODOLOGY_V1_1.md`, added `D-021` to `docs/DECISIONS.md`, and updated `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, and `docs/WORK_LOG.md`.
+
+### Files created / modified (uncommitted; `0` staged)
+- `docs/SCORING_METHODOLOGY_V1_1.md` (Created — approved Stage 3B `v1.1.0` methodology addendum)
+- `docs/DECISIONS.md` (Modified — added `D-021`)
+- `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md` (Modified — updated to post-`d46dfed` & approved `v1.1.0` addendum baseline)
+
+### Verification
+- `openspec validate --all` validated.
+- Documentation consistency & `git diff --check` verified.
+- Zero Stage 3B code, migrations, config changes, database writes, or commits executed.

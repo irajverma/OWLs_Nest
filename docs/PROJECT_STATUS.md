@@ -10,12 +10,12 @@
 
 | Item | Value |
 |---|---|
-| **Phase** | Proposal B (Phases 1A, 1B, 1C) **ACCEPTED** (`2026-12-22`; **Stage 3B / `v1.1.0` Not Started — Not Authorized**) |
-| **Active milestone** | M3 — Nutrition Intelligence (Stage 1 `v1.0.0` docs `8f57027`, Stage 2 engine `f9657a6`, Stage 3A.1 / `D-020` `e16afac`, Phase 3A corpus `2e5700f`, Proposal A `56a9cff`, **Proposal B Phases 1A–1C ACCEPTED** / Alembic `0003 (head)`; Stage 3B pending authorization) |
+| **Phase** | Proposal B (`81a3333`–`d46dfed`) **PUSHED & CI-VERIFIED**; **Stage 3B `v1.1.0` Methodology Addendum APPROVED (`2026-12-22`, docs only — implementation Not Authorized)** |
+| **Active milestone** | M3 — Nutrition Intelligence (Stage 1 `8f57027`, Stage 2 `f9657a6`, Stage 3A.1/`D-020` `e16afac`, Phase 3A `2e5700f`, Proposal A `56a9cff`, Proposal B `81a3333`–`d46dfed`, **Stage 3B `v1.1.0` Addendum `D-021` / `SCORING_METHODOLOGY_V1_1.md` APPROVED**; Stage 3B implementation pending authorization) |
 | **Last session date** | 2026-12-22 |
-| **Last verified Git commit** | `d6569e8` (`docs(proposal-b): record Phases 1A-1C acceptance and follow-up test items` — local `main` `6` ahead of `origin/main` at `56a9cff`; Commits `1A`–`1D` committed locally; CI Run #4 `49609587711` **PASSED** on `56a9cff`; local PG `owls_nest` at Alembic `0003 (head)`) |
+| **Last verified Git commit** | `d46dfed` (`test(proposal-b): add Phase 1C PostgreSQL concurrency and fault-injection tests` — `main` == `origin/main` at `d46dfed`; CI Run `50901870983` **PASSED** on `d46dfed`; local PG `owls_nest` at Alembic `0003 (head)`) |
 | **Branch** | `main` |
-| **Uncommitted changes** | `4` modified tracked files (`backend/tests/test_proposal_b_db.py`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`); `0` untracked files; `0` staged changes |
+| **Uncommitted changes** | `5` documentation changes (`1` untracked: `docs/SCORING_METHODOLOGY_V1_1.md`; `4` modified tracked: `docs/DECISIONS.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`); `0` staged changes; `0` code/migration/config changes |
 
 ---
 
@@ -44,13 +44,15 @@
 | 2026-12-21 – 2026-12-22 | **Proposal B Phases 1B & 1C ACCEPTED & Committed (`81a3333`–`d6569e8`)**: **Phase 1B** implemented `/api/v3.6/` 32-field client/mapper/schemas (`config.py`, `client.py`, `mapper.py`, `schemas.py`), `nutrition_v36.py` + `normalisation.py` + `normalization_types.py` (exact `Decimal` v3.6 ingestion, per-nutrient `source_per`, estimate/modifier isolation, distinct `"manufacturer"` & unknown `tags_sources` preservation, frozen `v1.0.0` scoring untouched); **Phase 1C** implemented `ProductNutritionObservation`, `ProductSourceRecord` 0003 fields/constraints (`write_version`, `source_revision`, `refresh_lease_expires_at`, `cooldown_until`, hashes, generation), Alembic `0003` upgrade/fail-closed downgrade, and `product_lookup.py` Rev19 persistence/fencing | Independent Phase 1B & 1C audits: **ACCEPT**. Phase 1B: `141` focused, `374 passed / 25 skipped`. Phase 1C (live PostgreSQL 16 at `0003 (head)`): Ruff (`format --check` `71` files & `check`) **passed**; `alembic check` **No new upgrade operations detected**; focused suite **49 passed**; full suite **411 passed, 0 failed, 0 skipped**; locally committed as `81a3333` (`1A`), `ff2691c` (`1B`), `f391ef9` (`1C`), `d6569e8` (`1D`) |
 | 2026-12-22 | **Phase 1C Follow-Up PostgreSQL Concurrency & Fault-Injection Hardening Tests + Audit (`test_proposal_b_db.py`, uncommitted)**: Added & audited 6 live PG 16 tests: (1) split-registry concurrent cold-cache `lookup()` `P2a`+`P2b`/`P2d` (single event loop, two independent `KeyedLockRegistry` instances), (2) lease expiry *during* `product_source_records FOR UPDATE` row-lock wait observed via `pg_blocking_pids()`, (3) live PG `v3.6` `lookup()` `A-Renewal` Step 8 rollback on corrupted observation row, (4) `P3` active worker interleaved with `P4` `-1ms` claim rotation, (5) Step 7 fault-injected post-flush corruption rollback across `P2a`/`P2c`/`P3`/`P4`, (6) live PG server-injected `ERRCODE '40001'` retry + concurrent MVCC check in `verify_committed_observations_readonly` | Independent read-only test audit: **PASS** (zero concrete test defects). `test_proposal_b_db.py`: **11/11 passed**. Full backend suite (live PG 16 at `0003`): **417 passed, 0 failed, 0 skipped**; Ruff (`format --check` `71` files & `check`) **passed**; `alembic check` **clean**; `20/20` Phase 3A hashes intact |
 
+| 2026-12-22 | **Phase 1C Hardening Tests Committed & Pushed (`d46dfed`) + Stage 3B (`v1.1.0`) Methodology Addendum & Architecture Baseline APPROVED (`SCORING_METHODOLOGY_V1_1.md`, `D-021`, docs only)**: Pushed Commits `0A`–`1E` (`d46dfed`) to `origin/main`; GitHub Actions Run `50901870983` passed; verified all 20 Phase 3A fixtures cleanly (`exit 0`: `14` `ambiguous_category`, `5` `out_of_profile_coverage`, `1` `unsupported_nutrition_preparation`); formally recorded `v1.1.0` methodology addendum (`D-021`), strict `v3`/`v1.0.0` vs `v3.6`/`v1.1.0` routing, `packaging`/`manufacturer` nutrition eligibility, Gate 1–5 precedence, `ObservationIntegrityError` vs canonical early-withholding hashes + JSONB canonical re-serialization rule, `products.current_scoring_result_id` pointer (`0004`), `scoring_compute_enabled=False`, and mandatory synthetic Gate 4–5 tests | CI Run `50901870983` **PASSED** (`d46dfed`); 20-fixture verification exited `0`; docs & `openspec validate --all` validated |
+
 ---
 
 ## In-Progress Work
 
 | Item | Status | Notes |
 |---|---|---|
-| M3 — Nutrition Intelligence (Stage 1–2 `v1.0.0` + Phase 3A + Proposal A + Stage 3A.1 `D-020` + **Proposal B Phases 1A–1C** `81a3333`–`d6569e8` + Follow-Up Hardening Tests) | ✅ **Proposal B Phases 1A–1C Committed Locally (`d6569e8`) & Follow-Up Tests Audited** (`2026-12-22`); **Stage 3B (`v1.1.0`) Not Started — Not Authorized** | Runtime defaults unchanged (`off_v36_enabled=False`), Stage 2 `v1.0.0` engine & `scoring/*` untouched, `owls_nest` PG at `0003 (head)`; `4` uncommitted files (`test_proposal_b_db.py` + `3` docs) awaiting local commit authorization |
+| M3 — Nutrition Intelligence (Stage 1–2 `v1.0.0` + Phase 3A + Proposal A + Stage 3A.1 `D-020` + Proposal B `81a3333`–`d46dfed` + **Stage 3B `v1.1.0` Methodology Addendum `D-021` / `SCORING_METHODOLOGY_V1_1.md`**) | ✅ **`v1.1.0` Methodology & Architecture Baseline APPROVED (`2026-12-22`, Docs Only)**; **Stage 3B Implementation Not Started — Not Authorized** | Runtime defaults unchanged (`off_v36_enabled=False`), Stage 2 `v1.0.0` engine & `scoring/*` untouched, `owls_nest` PG at `0003 (head)`; zero code/migration/config changes |
 
 ---
 
@@ -58,8 +60,7 @@
 
 | Item | Blocked task | Resolution needed |
 |---|---|---|
-| **Phase 1C hardening-test commit** | Committing audited [`test_proposal_b_db.py`](file:///a:/Money/OWL's%20Nest/OWLs_Nest/backend/tests/test_proposal_b_db.py) (`+621 lines`) + doc updates (`PROJECT_STATUS.md`, `ROADMAP.md`, `WORK_LOG.md`) | Explicit developer commit authorization |
-| **M3 Stage 3B (`v1.1.0`) authorization** | Separate approval of `v1.1.0` methodology addendum and implementation of `v1.1.0` engine (`taxonomy.py`, updated `TAG_SOURCE_RULE_HASH`, `adapter.py`/`v1.py` `"manufacturer"` & v3.6 rules + deterministic fail-closed unknown provenance handling + independent exclusions, while preserving frozen `v1.0.0`), immutable `scoring_results` + pointer (`0004`), `ProductLookupService` wiring, and introducing + verifying planned `scoring_compute_enabled = False` default flag in `config.py` | Commit/closure of Proposal B + separately approved `v1.1.0` addendum & explicit Stage 3B authorization |
+| **M3 Stage 3B (`v1.1.0`) implementation** | Implementing `v1.1.0` scoring engine (`ScoreEngineV1_1`, `ScoringInputV1_1`, strict `v3`/`v3.6` dispatch, `ObservationIntegrityError` boundary, JSONB canonical re-serialization hash check), Alembic `0004_scoring_results` + sole `products.current_scoring_result_id` pointer, `ProductLookupService` wiring, `scoring_compute_enabled = False` config flag in `backend/app/config.py`, and dedicated Gate 4–5 synthetic/reference tests | Explicit developer authorization for Stage 3B implementation (and local commit of `SCORING_METHODOLOGY_V1_1.md` + docs as desired) |
 | **Stage 4, M4 & post-M3 validation** | Public score API/UI (`ProductResponse` + `NutritionScore`, introducing & verifying planned `scoring_public_exposure_enabled = False` default flag in `config.py`), `/about/scoring`, **two-product comparison UI**, real-device camera QA (`/scan`), HTTP `slowapi` rate limiting, deployment & post-M3 scientific validation | Stage 3B complete, explicit provisional score release decision & deployment targets (`D-010`, `D-019`) |
 | **OFF `"manufacturer"` semantics** | Potential promotion/refinement of `"manufacturer"` in `tags_sources.categories` | No authoritative OFF verification guarantee in `ref-api-and-product-schema-change-log.md`; remains non-allowlisted (`D-020`) |
 | M2 real-device camera spot-check | Optional manual verification checklist | Hardware camera/browser testing outstanding |
@@ -96,7 +97,8 @@
 | Stage 3A.1 — Provenance & v3.6 Decision | ✅ Committed locally (`e16afac`, `D-020`) | Approved `2026-12-16` baseline |
 | Proposal B Phase 1A — Bounded JSON Parser | ✅ Complete (`81a3333`) | 62/62 tests (96% cov), 4/4 benchmarks, 20/20 hashes |
 | Proposal B Phase 1B — OFF v3.6 Ingestion & Provenance | ✅ Complete (`ff2691c`) | 141 focused, 374/374 offline+PG; `off_v36_enabled=False` |
-| Proposal B Phase 1C — Persistence, `0003` & Concurrency Fencing | ✅ Complete (`f391ef9`, `d6569e8`; +6 follow-up tests audited, uncommitted) | 417/417 full suite (PG 16 at `0003 (head)`); Ruff & Alembic clean |
-| Stage 3B (`v1.1.0`) | ⏳ Not Started — Not Authorized | Prerequisite `v1.1.0` addendum & scoring-results wiring |
+| Proposal B Phase 1C — Persistence, `0003` & Concurrency Fencing | ✅ Pushed & CI Verified (`f391ef9`, `d6569e8`, `d46dfed`) | 417/417 full suite (PG 16 at `0003 (head)`); CI Run `50901870983` PASS |
+| Stage 3B (`v1.1.0`) Methodology Addendum & Design Baseline | ✅ Approved (`D-021`, `SCORING_METHODOLOGY_V1_1.md`, `2026-12-22`, docs only) | Spec approved; 20-fixture Gate 1–3 verification exit `0`; Gate 4–5 implementation & tests pending Stage 3B authorization |
+| Stage 3B (`v1.1.0`) Implementation (`0004`, Wiring & Tests) | ⏳ Not Started — Not Authorized | Awaiting explicit Stage 3B implementation authorization |
 | M4 — Public MVP (incl. Compare UI & Deploy) | ⏳ Not started | 0% |
 | M5 — Post-MVP | 🔮 Deferred | N/A |
