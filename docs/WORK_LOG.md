@@ -538,3 +538,82 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 - Independent review formally **accepted M3 Stage 3A.1 / `D-020` (`2026-12-16`, docs only)**; `SCORING_METHODOLOGY_V1.md` and historical `WORK_LOG.md` entries preserved untouched.
 - All `23` Phase 3A artifacts untouched (`collection_log.json` SHA-256 `326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`).
 - Proposal B (`Stage 3B-Pre`) and Stage 3B (`v1.1.0`) remain **Not Started — Not Authorized**.
+
+---
+
+## 2026-12-17 – 2026-12-21 — Stage A Commits (`e16afac`, `2e5700f`), Stage B/B2 DB Upgrade (`0002`), & Proposal B Phase 1A Acceptance
+
+### Work done
+- **Stage A — Commit Hygiene (`e16afac`, `2e5700f`):** Committed accepted Stage 3A.1 docs (`e16afac`: `docs(m3): accept Stage 3A.1 D-020 provenance baseline`) and all `23` Phase 3A artifacts with scoped `.gitattributes` binary preservation (`2e5700f`: `test(fixtures): add accepted Phase 3A OFF v3.6 evidence corpus`), leaving `20/20` fixture SHA-256 hashes and `collection_log.json` intact.
+- **Stage B & B2 — Local PostgreSQL Verification & Migration `0002`:** Verified `owls_nest_db` (`postgres:16-alpine`) at revision `0001`, applied `alembic upgrade 0002` (`0002_product_nutrition_precision`), and verified unconstrained `product_nutrition.value_numeric` + `ck_product_nutrition_value_magnitude`.
+- **Proposal B Design Closure & Phase 1A Execution (`2026-12-17` – `2026-12-21`):** Accepted Proposal B Revision 11 + Five Final Clarifications design baseline, then implemented and finalized **Phase 1A** (bounded JSON parser, canonical serializer, exact-Decimal hashers):
+  - Created pure-Python iterative RFC 8259 parser (`bounded_json.py`) enforcing `MAX_BYTES` (`2 MiB`) pre-decode and `MAX_DEPTH` (`32`), `MAX_CONTAINER_ELEMENTS` (`10_000`), `MAX_TOTAL_NODES` (`100_000`), `MAX_KEY_CHARS` (`4_096`), `MAX_STRING_CHARS` (`262_144`), `MAX_TOTAL_STRING_CHARS` (`2 MiB`), `MAX_NUMBER_CHARS` (`128`), and `MAX_ABS_EXPONENT` (`1_000`) incrementally before tree completion.
+  - Implemented exact `Decimal` mode (`parse_float="decimal"`, `reject_duplicate_keys=True`), legacy v3 mode (`parse_float="float"`, `reject_duplicate_keys=False`, failing closed on float overflow/`NaN`/`Infinity`), context-independent `canonicalize_source_snapshot`, `dumps_exact_json`, `compute_source_snapshot_hash`, and `compute_observation_set_hash`.
+  - Completed M-01 + I-01 correction aligning parse-time `abs(tup.exponent)` and nonzero `abs(dec.adjusted())` checks (`<= limits.max_abs_exponent`) with `_exact_int_or_decimal_token` / `_canonicalize_int_or_decimal`, and capped `BoundedJsonLimits` at canonical upper bounds (`max_depth <= 32`, `max_number_chars <= 128`, `max_abs_exponent <= 1000`) while preserving stricter custom limits.
+
+### Untracked Phase 1A files (accepted & closed)
+- `backend/app/integrations/open_food_facts/bounded_json.py`
+- `backend/tests/test_bounded_json.py`
+- `backend/benchmarks/test_bounded_json_bench.py`
+
+### Verification & baseline integrity
+- `ruff check .` → `All checks passed!`; `ruff format --check .` → `73 files already formatted`.
+- `pytest tests/test_bounded_json.py tests/test_off_mapper.py -v` → **62 passed, 0 failed** (`96%` coverage on `bounded_json.py`).
+- `pytest -o addopts="" benchmarks/test_bounded_json_bench.py -v` → **4 passed** (`dense_decimal_dict`: `0.5544s` / `8.23 MiB`; `wide_and_deep_containers`: `0.1228s` / `1.75 MiB`; `supplementary_unicode_strings`: `0.0079s` / `8.68 MiB`; `max_numeric_tokens`: `0.1564s` / `2.82 MiB` — all `< 1.0s`, `< 16.0 MiB`).
+- M-01 & custom-limit probes passed (`0.0000000001e-995` and `100000e998` rejected during parsing with `OFFMalformedResponseError`; `max_depth=33`, `max_number_chars=129`, `max_abs_exponent=1001` rejected at construction; stricter custom limits verified parser-to-serializer parity).
+- Phase 3A integrity: `20/20` fixture hashes matched `manifest.json`; `collection_log.json` SHA-256 unchanged (`326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`).
+- `alembic current`: `0002 (head)`; Git `HEAD`: `2e5700f4b0f1fbe63ca4a6fea6b282cf0040cde2` (`main...origin/main [ahead 2]`, `0` staged changes).
+
+### Authorization boundaries
+- **Phase 1A is formally ACCEPTED and closed (`2026-12-21`).** Do not modify Phase 1A implementation files.
+- **Proposal B Phases 1B–1C** (OFF v3.6 client/mapper integration, `nutrition.aggregated_set.nutrients` normalizer, provenance metadata preservation, schema `0003`) and **Stage 3B (`v1.1.0`)** remain **Not Started — Not Authorized**.
+- Stage 2 scoring, Phase 3A fixtures, database schema (`0002`), and application configuration remain unchanged; no staging, committing, pushing, or deployment authorized.
+
+---
+
+## 2026-12-21 – 2026-12-22 — Proposal B Phases 1B & 1C Acceptance, Migration `0003`, & Commit Preparation
+
+### Work done
+- **Phase 1B (ACCEPTED `2026-12-21`):** Implemented dual `/api/v3.6/` 32-field client/mapper/schemas (`config.py` with `off_v36_enabled=False`, `client.py`, `mapper.py`, `schemas.py`), `nutrition_v36.py`, and `normalisation.py` / `normalization_types.py` updates (exact `Decimal` v3.6 ingestion, per-nutrient `source_per`, `estimate`/modifier exclusion, distinct `"manufacturer"` & unknown `tags_sources` preservation without modifying frozen `v1.0.0` scoring rules or taxonomy). Verified `141` focused tests and `374 passed, 25 skipped` full backend suite.
+- **Phase 1C (ACCEPTED `2026-12-22`):** Implemented PostgreSQL snapshot/observation persistence and Proposal B Revision 19 concurrency fencing:
+  - Added [`backend/app/models/nutrition_observation.py`](../backend/app/models/nutrition_observation.py) (`ProductNutritionObservation`: 24 columns, `uq_obs_source_set_obs_ordinal`, `ix_obs_source_record_id`, 22 `ck_obs_*` constraints matching `_OBSERVATION_HASH_FIELDS`), updated [`backend/app/models/source_record.py`](../backend/app/models/source_record.py) and [`backend/app/models/__init__.py`](../backend/app/models/__init__.py) (`ck_source_record_claim_state_consistency`, snapshot/generation/version/lease/cooldown columns).
+  - Added [`backend/alembic/versions/0003_proposal_b_source_snapshots_and_observations.py`](../backend/alembic/versions/0003_proposal_b_source_snapshots_and_observations.py) (`down_revision="0002"`) with upgrade prechecks, Option B2 cooldown backfill exempting `local_rate_limit` (`last_refresh_attempt_at IS NULL`), and fail-closed `downgrade()` refusing rollback when `v3.6` rows or observations exist. Applied `alembic upgrade head` on local PostgreSQL 16 (`0002 -> 0003`).
+  - Updated [`backend/app/services/product_lookup.py`](../backend/app/services/product_lookup.py) with `AttemptIdentity` / `FetchedSnapshotResult` separation, production DB `clock_timestamp()` evaluation alongside `now_fn` test clock injection, strict global lock order (`products FOR NO KEY UPDATE` -> `product_source_records FOR UPDATE` -> children -> `data_provenance_log`), `_persist_cache_miss_or_p2_conflict` (`P2a`/`P2b` pre-rollback DTO materialization + `tx.rollback()`/`P2c`/`P2d`/`P2-Malformed`), `_attempt_refresh_claim` Path A/B, `_persist_fenced_refresh_success` (`A1`/`A2a`/`A2b`/`A-Renewal` + `Branch C`), `_persist_fenced_refresh_failure` (`Branch D` preserving `last_refresh_attempt_at` + separate `cooldown_until`), standalone `verify_committed_observations_readonly` (`REPEATABLE READ READ ONLY` with `40001` retry), `renormalize_source_record_offline` (`P4` `raw_payload::text` Decimal decode, `source_revision` preservation, active `-1ms` claim rotation), and legacy OFF `v3` child-replacement parity (`same_snapshot = False` when `source_snapshot_hash is None`).
+- **Independent Audit (`2026-12-22`):** Read-only audit returned **ACCEPT** (zero implementation defects found) and documented six non-blocking live PostgreSQL concurrency/fault-injection hardening test gaps for follow-up.
+
+### Files created / modified (all uncommitted; `0` staged)
+- **Phase 1A (3 untracked):** `backend/app/integrations/open_food_facts/bounded_json.py`, `backend/tests/test_bounded_json.py`, `backend/benchmarks/test_bounded_json_bench.py`.
+- **Phase 1B (1 untracked, 10 modified):** `backend/app/services/nutrition_v36.py` (new), `backend/app/config.py`, `backend/app/integrations/open_food_facts/{client,mapper,schemas}.py`, `backend/app/services/{normalisation,normalization_types}.py`, `backend/tests/{test_config,test_normalisation,test_nutrition_v36,test_off_client,test_off_mapper}.py` (`test_nutrition_v36.py` new).
+- **Phase 1C (3 created, 7 modified):** `backend/alembic/versions/0003_proposal_b_source_snapshots_and_observations.py` (new), `backend/app/models/nutrition_observation.py` (new), `backend/tests/test_proposal_b_db.py` (new), `backend/app/models/{__init__,source_record}.py`, `backend/app/services/product_lookup.py`, `backend/tests/{test_migrations,test_models,test_product_lookup_db,test_product_lookup_unit}.py`.
+- **Documentation Closure (3 modified):** `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`.
+
+### Verification (PostgreSQL 16 live at `0003 (head)`)
+- `.venv\Scripts\ruff.exe format --check app tests` → **`71 files already formatted`**.
+- `.venv\Scripts\ruff.exe` check `app tests` → **`All checks passed!`**.
+- `.venv\Scripts\alembic.exe current` → **`0003 (head)`**; `.venv\Scripts\alembic.exe check` → **`No new upgrade operations detected.`**.
+- Focused suite (`test_migrations.py`, `test_models.py`, `test_product_lookup_unit.py`, `test_product_lookup_db.py`, `test_proposal_b_db.py`, `test_products_integration_db.py`): **`49 passed in 23.46s`**.
+- Full backend suite (`pytest tests/ -q --no-cov`): **`411 passed in 26.53s`** (`0` failed, `0` skipped).
+- Phase 3A hashes: `20/20` fixtures verified against `manifest.json`; `collection_log.json` SHA-256 unchanged (`326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`).
+- Frozen baselines verified untouched (`git diff HEAD` empty): `backend/app/services/scoring/`, `0001`, `0002`, `models/nutrition.py`, `nutrition_processor.py`, `schemas/product.py`; `settings.off_v36_enabled == False`.
+
+### Follow-Up Verification Items (Not Yet Tested on Live PG)
+1. Cross-process / split-`KeyedLockRegistry` concurrent `lookup()` cold-cache `P2b`/`P2d` race.
+2. Lease expiry occurring *during* a `product_source_records FOR UPDATE` row-lock wait in live PostgreSQL.
+3. End-to-end live PG `v3.6` `lookup()` refresh exercising `A-Renewal` Step 8 failure rollback on corrupted observation rows.
+4. Barrier-interleaved `P3` active worker vs `P4` `-1ms` claim rotation race on live PG.
+5. Live PG fault injection triggering Step 7 `ObservationIntegrityError` rollback in `P2a`/`P2c`/`P3`/`P4`.
+6. Live PG `40001` serialization retry in `verify_committed_observations_readonly`.
+
+### Proposed Commit Plan (Pending Explicit Developer Authorization)
+1. **Commit 1A — Bounded JSON Parser (`feat(off): add bounded iterative JSON parser and canonical snapshot hashing`):**
+   - `backend/app/integrations/open_food_facts/bounded_json.py`, `backend/tests/test_bounded_json.py`, `backend/benchmarks/test_bounded_json_bench.py`.
+2. **Commit 1B — OFF v3.6 Ingestion & Provenance (`feat(off): add OFF v3.6 client contract and nutrition/provenance normalization`):**
+   - `backend/app/config.py`, `backend/app/integrations/open_food_facts/{client,mapper,schemas}.py`, `backend/app/services/{nutrition_v36,normalisation,normalization_types}.py`, `backend/tests/{test_config,test_nutrition_v36,test_normalisation,test_off_client,test_off_mapper}.py`.
+3. **Commit 1C — Persistence, Migration `0003` & Fencing (`feat(lookup): add migration 0003, observation audit integrity, and Rev19 fencing`):**
+   - `backend/alembic/versions/0003_proposal_b_source_snapshots_and_observations.py`, `backend/app/models/{__init__,nutrition_observation,source_record}.py`, `backend/app/services/product_lookup.py`, `backend/tests/{test_migrations,test_models,test_product_lookup_db,test_product_lookup_unit,test_proposal_b_db}.py`.
+4. **Commit 1D — Proposal B Documentation Closure (`docs(proposal-b): record Phases 1A-1C acceptance and follow-up test items`):**
+   - `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`.
+
+### Git & Milestone Boundaries
+- No staging, committing, pushing, or deployment executed; `HEAD` remains at `2e5700f4b0f1fbe63ca4a6fea6b282cf0040cde2` (`0` staged changes).
+- Stage 3B (`v1.1.0`) remains unauthorized.

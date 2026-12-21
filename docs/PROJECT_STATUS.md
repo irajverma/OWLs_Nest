@@ -6,16 +6,16 @@
 
 ---
 
-## Current State (as of 2026-12-16)
+## Current State (as of 2026-12-22)
 
 | Item | Value |
 |---|---|
-| **Phase** | Stage 3A.1 Provenance & OFF v3.6 Decision Baseline **ACCEPTED** (`2026-12-16`, `D-020` docs only; Proposal B / Stage 3B-Pre & Stage 3B / `v1.1.0` **Not Started — Not Authorized**) |
-| **Active milestone** | M3 — Nutrition Intelligence (Stage 1 `v1.0.0` docs `8f57027`, Stage 2 pure engine `f9657a6`, Phase 3A 20-fixture collection **ACCEPTED**, Proposal A precision fix `56a9cff`, Stage 3A.1 / `D-020` **ACCEPTED**) |
-| **Last session date** | 2026-12-16 |
-| **Last verified Git commit** | `56a9cff` (`fix(nutrition): preserve source decimal precision` — synced with `origin/main`; GitHub Actions Run #4 `49609587711` **PASSED** across Backend, Frontend, OpenSpec) |
+| **Phase** | Proposal B (Phases 1A, 1B, 1C) **ACCEPTED** (`2026-12-22`; **Stage 3B / `v1.1.0` Not Started — Not Authorized**) |
+| **Active milestone** | M3 — Nutrition Intelligence (Stage 1 `v1.0.0` docs `8f57027`, Stage 2 engine `f9657a6`, Stage 3A.1 / `D-020` `e16afac`, Phase 3A corpus `2e5700f`, Proposal A `56a9cff`, **Proposal B Phases 1A–1C ACCEPTED** / Alembic `0003 (head)`; Stage 3B pending authorization) |
+| **Last session date** | 2026-12-22 |
+| **Last verified Git commit** | `2e5700f` (`test(fixtures): add accepted Phase 3A OFF v3.6 evidence corpus` — local `main` `2` ahead of `origin/main` at `56a9cff`; `e16afac` Commit 0A + `2e5700f` Commit 0B; CI Run #4 `49609587711` **PASSED** on `56a9cff`; local PG `owls_nest` at Alembic `0003 (head)`) |
 | **Branch** | `main` |
-| **Uncommitted changes** | Stage 3A.1 accepted documentation updates (`docs/DECISIONS.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`) + `23` preserved untracked Phase 3A artifacts under `backend/tests/fixtures/off_v3_6/` |
+| **Uncommitted changes** | `20` modified tracked files (`13` backend code/tests from Phases 1B–1C, `3` M1-D/A test compatibility updates, `3` `docs/` updates, plus `backend/app/config.py` `off_v36_enabled=False`); `8` untracked paths (`bounded_json.py`, `nutrition_v36.py`, `nutrition_observation.py`, `0003_proposal_b_source_snapshots_and_observations.py`, `benchmarks/`, `test_bounded_json.py`, `test_nutrition_v36.py`, `test_proposal_b_db.py`); `0` staged changes |
 
 ---
 
@@ -40,6 +40,8 @@
 | 2026-12-15 | **M3 Phase 3A OFF v3.6 Evidence Collection ACCEPTED** (`backend/tests/fixtures/off_v3_6/` — `20` sanitized fixtures, `phase3a-manifest-v2`, `collection_log.json` SHA-256 `326c1e7c...`, `COLLECTION_REPORT.md`) | `20/20` SHA-256 verified; uncovered `0/20` Stage 2 eligibility, empty `nutriments: {}`, trace `<50 µg` precision risk |
 | 2026-12-15 | **Proposal A (`56a9cff`)**: End-to-end tuple-based Decimal precision (`<=24` sig frac digits, `<10^8`), Alembic `0002`, bounded Pydantic serializer, legacy v3 & `m1c-v1` parity preserved (`owls_nest` dev DB untouched on `0001`) | Isolated `0002` DB pytest: **334/334 passed** (`97%` coverage); dev `0001` DB: **332 passed, 2 skipped**; frontend: **55/55 passed**, lint/typecheck/build passed; CI Run #4 (`49609587711`) **PASSED** (`45s`, all 3 jobs) |
 | 2026-12-15 – 2026-12-16 | **Overall Project Review & Stage 3A.1 (`D-020`, docs only) ACCEPTED**: Accepted `D-020` recognizing `"manufacturer"` as distinct non-allowlisted provenance source (unresolved upstream semantics), keeping `"packaging"`/`"rules"`/`"ml"` non-allowlisted, preserving unknown provenance keys (deterministic fail-closed scoring eligibility whenever unknown provenance source keys participate; independent tag exclusions), isolating Proposal B provenance metadata from frozen `v1.0.0` scoring rules until separate `v1.1.0` addendum approval & Stage 3B authorization, excluding `source == "estimate"` from scoring, and defining bounded streaming/token-level JSON parsing + OFF v3.6 ingestion contract (`Proposal B`) and planned config flags | Independent review **ACCEPTED (`2026-12-16`)**; verified CI Run #4 (`49609587711`), `backend/app/config.py`, & `openfoodfacts-server` `ref-api-and-product-schema-change-log.md`; zero code/test/DB/Phase 3A changes |
+| 2026-12-17 – 2026-12-21 | **Stage A Commits (`e16afac`, `2e5700f`), Stage B/B2 DB Upgrade (`0002`), & Proposal B Phase 1A ACCEPTED**: Committed Stage 3A.1 docs (`e16afac`) and scoped `.gitattributes` + `23` Phase 3A artifacts (`2e5700f`); upgraded `owls_nest_db` from `0001` to Alembic `0002`; accepted Proposal B Rev11 + 5 clarifications design; implemented & accepted **Phase 1A** (`bounded_json.py`, `test_bounded_json.py`, `test_bounded_json_bench.py`, untracked): bounded iterative RFC 8259 parser, exact `Decimal` parsing with M-01 `abs(exp)` / nonzero `abs(adjusted())` parity, fixed canonical serializer & deterministic SHA-256 snapshot/observation-set hashers, `BoundedJsonLimits` capped at canonical ceilings (`depth <= 32`, `number_chars <= 128`, `abs_exponent <= 1000`), and legacy v3 mode | Ruff (`check` + `format --check`): **passed**; `pytest tests/test_bounded_json.py tests/test_off_mapper.py -v`: **62 passed** (`96%` coverage on `bounded_json.py`); benchmarks: **4/4 passed** (`0.5544s` / `8.23 MiB`, `0.1228s` / `1.75 MiB`, `0.0079s` / `8.68 MiB`, `0.1564s` / `2.82 MiB`); M-01 & custom-limit probes passed; `20/20` Phase 3A SHA-256 & `collection_log.json` (`326c1e7c...`) verified; Alembic `0002 (head)` |
+| 2026-12-21 – 2026-12-22 | **Proposal B Phases 1B & 1C ACCEPTED** (uncommitted, `off_v36_enabled=False`): **Phase 1B** implemented `/api/v3.6/` 32-field client/mapper/schemas (`config.py`, `client.py`, `mapper.py`, `schemas.py`), `nutrition_v36.py` + `normalisation.py` + `normalization_types.py` (exact `Decimal` v3.6 ingestion, per-nutrient `source_per`, estimate/modifier isolation, distinct `"manufacturer"` & unknown `tags_sources` preservation, frozen `v1.0.0` scoring untouched); **Phase 1C** implemented `ProductNutritionObservation`, `ProductSourceRecord` 0003 fields/constraints (`write_version`, `source_revision`, `refresh_lease_expires_at`, `cooldown_until`, hashes, generation), Alembic `0003` upgrade/fail-closed downgrade, and `product_lookup.py` Rev19 persistence/fencing (strict global lock order, `clock_timestamp()` DB clock, `P2a`/`P2b` zero-write `tx.rollback()`/`P2c`/`P2d`/`P2-Malformed`, `P3` `A1`/`A2a`/`A2b`/`A-Renewal` + `Branch C`, `Branch D` preserved attempt timestamps, standalone `Branch B` `REPEATABLE READ READ ONLY` verifier, `P4` offline renormalization + `-1ms` claim rotation, and legacy v3 refresh parity) | Independent Phase 1B & 1C audits: **ACCEPT**. Phase 1B: `141` focused, `374 passed / 25 skipped`. Phase 1C (live PostgreSQL 16 at `0003 (head)`): Ruff (`format --check` `71` files & `check`) **passed**; `alembic check` **No new upgrade operations detected**; focused suite **49 passed**; full suite **411 passed, 0 failed, 0 skipped**; `20/20` Phase 3A hashes & `collection_log.json` preserved. **6 outstanding concurrency/fault-injection race tests** logged for follow-up hardening |
 
 ---
 
@@ -47,7 +49,7 @@
 
 | Item | Status | Notes |
 |---|---|---|
-| M3 — Nutrition Intelligence (Stage 1–2 `v1.0.0` + Phase 3A + Proposal A + accepted Stage 3A.1 `D-020`) | ✅ Stage 3A.1 / `D-020` **ACCEPTED** (`2026-12-16`, docs only); Proposal B (`Stage 3B-Pre`) & Stage 3B (`v1.1.0`) **Not Started — Not Authorized** | Provisional/unvalidated; scoring is currently unwired from lookup/API/UI, and planned default-disabled config flags (`scoring_compute_enabled`, `scoring_public_exposure_enabled`) do not yet exist in `backend/app/config.py` |
+| M3 — Nutrition Intelligence (Stage 1–2 `v1.0.0` + Phase 3A + Proposal A + Stage 3A.1 `D-020` + **Proposal B Phases 1A–1C**) | ✅ **Proposal B Phases 1A–1C ACCEPTED** (`2026-12-22`, uncommitted commit plan prepared); **Stage 3B (`v1.1.0`) Not Started — Not Authorized** | Runtime defaults unchanged (`off_v36_enabled=False`), Stage 2 `v1.0.0` engine & `scoring/*` untouched, `owls_nest` PG at `0003 (head)`; `scoring_compute_enabled` & `scoring_public_exposure_enabled` remain future Stage 3B/4 work |
 
 ---
 
@@ -55,8 +57,8 @@
 
 | Item | Blocked task | Resolution needed |
 |---|---|---|
-| **Proposal B (Stage 3B-Pre) authorization** | Bounded streaming/token-level JSON parser (`MAX_BYTES` pre-parse; `MAX_DEPTH`/`MAX_CONTAINER_ELEMENTS`/`MAX_TOTAL_NODES` during parsing before tree allocation; bounded numeric tokens; exact `Decimal`), `/api/v3.6/` `nutrition.aggregated_set.nutrients` normalizer, recognition/parsing/preservation of `"manufacturer"` & mixed/unknown `tags_sources` (never silently discarding unknown source keys, without modifying frozen `v1.0.0` scoring rules or taxonomy), nutrient-specific unit conversions, `source == "estimate"` isolation, `source_snapshot_hash`/`normalization_generation`, Alembic `0003` | Separate explicit developer authorization required before Proposal B starts |
-| **M3 Stage 3B (`v1.1.0`) authorization** | Separate approval of `v1.1.0` methodology addendum and implementation of `v1.1.0` engine (`taxonomy.py`, updated `TAG_SOURCE_RULE_HASH`, `adapter.py`/`v1.py` `"manufacturer"` & v3.6 rules + deterministic fail-closed unknown provenance handling + independent exclusions, while preserving frozen `v1.0.0`), immutable `scoring_results` + pointer (`0004`), `ProductLookupService` wiring, and introducing + verifying planned `scoring_compute_enabled = False` default flag in `config.py` | Proposal B complete + separately approved `v1.1.0` addendum & explicit Stage 3B authorization |
+| **Proposal B commit hygiene & 6 follow-up concurrency tests** | Proposal B Phases 1A–1C are **ACCEPTED** (`2026-12-22`, uncommitted). Follow-up test hardening: (1) cross-process/split-registry cold-cache `lookup()` P2b/P2d race, (2) lease expiry *during* `FOR UPDATE` row-lock wait, (3) live PG `v3.6` `lookup()` `A-Renewal` Step 8 failure rollback, (4) barrier-interleaved `P3` vs `P4` `-1ms` rotation race, (5) live PG Step 7 post-flush corruption rollback, (6) live PG `40001` retry in `verify_committed_observations_readonly` | Developer commit authorization for Phases 1A–1C and scheduling of the 6 non-blocking hardening tests |
+| **M3 Stage 3B (`v1.1.0`) authorization** | Separate approval of `v1.1.0` methodology addendum and implementation of `v1.1.0` engine (`taxonomy.py`, updated `TAG_SOURCE_RULE_HASH`, `adapter.py`/`v1.py` `"manufacturer"` & v3.6 rules + deterministic fail-closed unknown provenance handling + independent exclusions, while preserving frozen `v1.0.0`), immutable `scoring_results` + pointer (`0004`), `ProductLookupService` wiring, and introducing + verifying planned `scoring_compute_enabled = False` default flag in `config.py` | Commit/closure of Proposal B + separately approved `v1.1.0` addendum & explicit Stage 3B authorization |
 | **Stage 4, M4 & post-M3 validation** | Public score API/UI (`ProductResponse` + `NutritionScore`, introducing & verifying planned `scoring_public_exposure_enabled = False` default flag in `config.py`), `/about/scoring`, **two-product comparison UI**, real-device camera QA (`/scan`), HTTP `slowapi` rate limiting, deployment & post-M3 scientific validation | Stage 3B complete, explicit provisional score release decision & deployment targets (`D-010`, `D-019`) |
 | **OFF `"manufacturer"` semantics** | Potential promotion/refinement of `"manufacturer"` in `tags_sources.categories` | No authoritative OFF verification guarantee in `ref-api-and-product-schema-change-log.md`; remains non-allowlisted (`D-020`) |
 | M2 real-device camera spot-check | Optional manual verification checklist | Hardware camera/browser testing outstanding |
@@ -88,9 +90,12 @@
 | M2 — Camera Scanning | ✅ Pushed (`8ca805a`; real-device camera check outstanding) | 100% code / ⏳ device camera |
 | M3 Stage 1 — Methodology `v1.0.0` | ✅ Pushed (`8f57027`, docs) | Complete (Provisional Docs) |
 | M3 Stage 2 — Pure Scoring Engine `v1.0.0` | ✅ Pushed (`f9657a6`, unwired) | 100% offline/synthetic (23 vectors) |
-| M3 Phase 3A — OFF v3.6 Evidence | ✅ Accepted (`off_v3_6/`, untracked) | 20 sanitized fixtures verified |
-| Proposal A — Nutrition Precision | ✅ Pushed (`56a9cff`, Alembic `0002`) | 334/334 isolated Postgres; CI #4 PASS |
-| Stage 3A.1 — Provenance & v3.6 Decision | ✅ Accepted (`D-020`, docs only) | Approved `2026-12-16` baseline |
-| Proposal B (`Stage 3B-Pre`) & Stage 3B (`v1.1.0`) | ⏳ Not Started — Not Authorized | Prerequisite v3.6 ingestion → scoring wiring |
+| M3 Phase 3A — OFF v3.6 Evidence | ✅ Committed locally (`2e5700f`) | 20 sanitized fixtures verified |
+| Proposal A — Nutrition Precision | ✅ Pushed (`56a9cff`; dev DB at Alembic `0002`) | 334/334 isolated Postgres; CI #4 PASS; dev DB upgraded in Stage B2 |
+| Stage 3A.1 — Provenance & v3.6 Decision | ✅ Committed locally (`e16afac`, `D-020`) | Approved `2026-12-16` baseline |
+| Proposal B Phase 1A — Bounded JSON Parser | ✅ Accepted (`2026-12-21`, uncommitted) | 62/62 tests (96% cov), 4/4 benchmarks, 20/20 hashes |
+| Proposal B Phase 1B — OFF v3.6 Ingestion & Provenance | ✅ Accepted (`2026-12-21`, uncommitted) | 141 focused, 374/374 offline+PG; `off_v36_enabled=False` |
+| Proposal B Phase 1C — Persistence, `0003` & Concurrency Fencing | ✅ Accepted (`2026-12-22`, uncommitted; 6 follow-up race tests queued) | 411/411 full suite (PG 16 at `0003 (head)`); Ruff & Alembic clean |
+| Stage 3B (`v1.1.0`) | ⏳ Not Started — Not Authorized | Prerequisite `v1.1.0` addendum & scoring-results wiring |
 | M4 — Public MVP (incl. Compare UI & Deploy) | ⏳ Not started | 0% |
 | M5 — Post-MVP | 🔮 Deferred | N/A |
