@@ -13,6 +13,48 @@ if TYPE_CHECKING:
     from app.services.barcode import BarcodeFormat
 
 NutritionBasis = Literal["100g", "100ml", "serving"]
+ObservationBasis = Literal["100g", "100ml", "serving", "unsupported"]
+ObservationSetKind = Literal["aggregated_set", "input_set"]
+ObservationPreparation = Literal["as_sold", "prepared", "unknown", "unsupported"]
+ObservationSourceClass = Literal[
+    "packaging",
+    "manufacturer",
+    "estimate",
+    "rules",
+    "ml",
+    "absent",
+    "malformed",
+    "unknown",
+]
+ObservationModifier = Literal["~", "<", ">"]
+ObservationEligibilityStatus = Literal[
+    "invalid",
+    "unsupported_context",
+    "unmapped_or_skipped",
+    "excluded_policy",
+    "eligible_candidate",
+    "selected_known",
+    "superseded_duplicate",
+    "selected_conflicting",
+]
+
+CONTRACT_REGISTRY: dict[str, int] = {
+    "norm-m1-v1": 1,
+    "norm-propb-v1": 2,
+}
+CONTRACT_GENERATION_TO_VERSION: dict[int, str] = {
+    gen: ver for ver, gen in CONTRACT_REGISTRY.items()
+}
+
+
+def resolve_normalization_contract(version: str) -> int:
+    """Resolve a registered normalization contract version to its monotonic generation."""
+    gen = CONTRACT_REGISTRY.get(version)
+    if gen is None:
+        raise ValueError(f"Unregistered normalization contract version: {version!r}.")
+    return gen
+
+
 NutritionDataState = Literal[
     "known",
     "unknown",
@@ -51,12 +93,54 @@ class NormalizedNutritionItem:
 
 
 @dataclass(frozen=True, slots=True)
+class NormalizedObservationItem:
+    """Immutable persisted-shape observation matching all 21 _OBSERVATION_HASH_FIELDS."""
+
+    set_kind: ObservationSetKind
+    set_ordinal: int
+    observation_ordinal: int
+    preparation: ObservationPreparation
+    source_class: ObservationSourceClass
+    basis: ObservationBasis
+    raw_nutrient_key: str
+    raw_basis: str | None
+    raw_basis_truncated: bool
+    raw_basis_value_type: str
+    raw_value_text: str | None
+    raw_value_numeric: Decimal | None
+    raw_unit: str | None
+    raw_modifier: str | None
+    modifier: ObservationModifier | None
+    value_computed_numeric: Decimal | None
+    canonical_nutrient_key: str | None
+    canonical_value_numeric: Decimal | None
+    canonical_unit: str | None
+    eligibility_status: ObservationEligibilityStatus
+    notes: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryTagsSourceSummary:
+    """Ingestion-layer category provenance preserving manufacturer and unknown source keys."""
+
+    raw_state: Literal["absent", "null", "malformed", "present"]
+    recognized_classes: tuple[str, ...] = ()
+    unknown_source_keys: tuple[str, ...] = ()
+    tag_sources: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    has_manufacturer: bool = False
+    has_unknown_sources: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class NutritionProcessingResult:
-    """Deterministic output from Stage 1 nutrition normalization."""
+    """Deterministic output from Stage 1 / v3.6 nutrition normalization."""
 
     items: tuple[NormalizedNutritionItem, ...] = ()
     warnings: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    observations: tuple[NormalizedObservationItem, ...] = ()
+    observation_hash_version: Literal["obs-v2"] | None = None
+    observation_set_hash: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +276,15 @@ class NormalizedProduct:
     source_last_modified_at: datetime | None = None
     source_warnings_json: str = "[]"
     raw_payload_json: str = "{}"
+    categories_tags: tuple[str, ...] = ()
+    normalization_contract_version: str = "norm-m1-v1"
+    normalization_generation: int = 1
+    source_snapshot_hash: str | None = None
+    source_envelope_hash: str | None = None
+    observation_hash_version: Literal["obs-v2"] | None = None
+    observation_set_hash: str | None = None
+    nutrition_observations: tuple[NormalizedObservationItem, ...] = ()
+    category_tags_source_summary: CategoryTagsSourceSummary | None = None
 
     def field_states_dict(self) -> dict[str, str]:
         """Return a fresh mutable dictionary copy of normalized product field states."""

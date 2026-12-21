@@ -37,8 +37,15 @@ from app.integrations.open_food_facts.exceptions import (
     OFFRateLimitError,
     OFFUpstreamError,
 )
-from app.integrations.open_food_facts.mapper import map_off_product_response
-from app.integrations.open_food_facts.schemas import OFF_PRODUCT_FIELDS, OFFFetchedProduct
+from app.integrations.open_food_facts.mapper import (
+    map_off_product_response,
+    map_off_v36_product_response,
+)
+from app.integrations.open_food_facts.schemas import (
+    OFF_PRODUCT_FIELDS,
+    OFF_V36_PRODUCT_FIELDS,
+    OFFFetchedProduct,
+)
 
 _ALLOWED_FOOD_EXACT_HOSTS = frozenset({"world.openfoodfacts.org"})
 _ALLOWED_FOOD_STAGING_HOST = "world.openfoodfacts.net"
@@ -262,6 +269,7 @@ class OFFClient:
         max_retries: int | None = None,
         retry_jitter_max_seconds: float | None = None,
         allow_staging: bool | None = None,
+        v36_enabled: bool | None = None,
         rate_limiter: SlidingWindowRateLimiter | None = None,
         dns_resolver: DNSResolver = default_dns_resolver,
     ) -> None:
@@ -297,6 +305,7 @@ class OFFClient:
             else retry_jitter_max_seconds
         )
         self._allow_staging = settings.off_allow_staging if allow_staging is None else allow_staging
+        self._v36_enabled = settings.off_v36_enabled if v36_enabled is None else v36_enabled
         self._rate_limiter = rate_limiter or SlidingWindowRateLimiter(
             max_requests=settings.off_read_rate_limit_per_minute,
             window_seconds=60.0,
@@ -319,6 +328,9 @@ class OFFClient:
             raise OFFInvalidBarcodeError(
                 f"Lookup barcode {lookup_barcode!r} is not a valid 8-14 digit string."
             )
+        if self._v36_enabled:
+            fields_param = ",".join(OFF_V36_PRODUCT_FIELDS)
+            return f"{self._base_url}/api/v3.6/product/{lookup_barcode}?fields={fields_param}"
         fields_param = ",".join(OFF_PRODUCT_FIELDS)
         return f"{self._base_url}/api/v3/product/{lookup_barcode}?fields={fields_param}"
 
@@ -446,6 +458,13 @@ class OFFClient:
             try:
                 status_code, raw_body = await self._execute_attempt(initial_url)
                 elapsed_ms = max(0, round((time.monotonic() - started) * 1000))
+                if self._v36_enabled:
+                    return map_off_v36_product_response(
+                        raw_body=raw_body,
+                        http_status=status_code,
+                        expected_gtin14=expected_gtin14,
+                        elapsed_ms=elapsed_ms,
+                    )
                 return map_off_product_response(
                     raw_body=raw_body,
                     http_status=status_code,

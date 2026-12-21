@@ -24,7 +24,10 @@ from app.integrations.open_food_facts.exceptions import (
     OFFRateLimitError,
     OFFUpstreamError,
 )
-from app.integrations.open_food_facts.schemas import OFF_PRODUCT_FIELDS
+from app.integrations.open_food_facts.schemas import (
+    OFF_PRODUCT_FIELDS,
+    OFF_V36_PRODUCT_FIELDS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -87,6 +90,39 @@ async def test_off_client_sends_unpadded_barcode_fields_and_user_agent() -> None
     assert "OWLsNest/" in req.headers["user-agent"]
     assert result.gtin14 == "00012345678905"
     assert result.source_product_id == "012345678905"
+    assert result.source_api_version == "v3"
+
+
+async def test_off_client_v36_enabled_routes_to_v36_endpoint_and_exact_decimal() -> None:
+    """When v36_enabled=True, OFFClient targets /api/v3.6/ with 32-field allowlist."""
+    seen: list[httpx.Request] = []
+    v36_body = (
+        b'{"code":"012345678905","status":"success","product":{'
+        b'"code":"012345678905","product_type":"food","product_name":"v3.6 Test",'
+        b'"nutrition":{"aggregated_set":{"nutrients":{'
+        b'"sugars":{"value":1.25,"unit":"g","source":"packaging","source_per":"100g"}'
+        b"}}}}}"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=v36_body)
+
+    off_client, raw_http = _make_client(handler, v36_enabled=True)
+    async with raw_http:
+        result = await off_client.fetch_product(
+            lookup_barcode="012345678905",
+            expected_gtin14="00012345678905",
+        )
+
+    assert len(seen) == 1
+    req = seen[0]
+    assert req.url.path == "/api/v3.6/product/012345678905"
+    assert len(OFF_V36_PRODUCT_FIELDS) == 32
+    assert req.url.params["fields"] == ",".join(OFF_V36_PRODUCT_FIELDS)
+    assert result.source_api_version == "v3.6"
+    assert result.source_snapshot_hash is not None
+    assert result.source_envelope_hash is not None
 
 
 async def test_off_client_allows_up_to_two_valid_redirects_and_blocks_third() -> None:

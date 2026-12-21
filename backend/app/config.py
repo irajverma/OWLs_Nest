@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     off_max_retries: int = 1
     off_retry_jitter_max_seconds: float = 0.5
     off_allow_staging: bool = False
+    off_v36_enabled: bool = False
 
     # ------------------------------------------------------------------
     # Cache, Concurrency & Refresh Lease Orchestration (M1-D)

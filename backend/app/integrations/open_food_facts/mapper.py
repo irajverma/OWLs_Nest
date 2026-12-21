@@ -1,26 +1,35 @@
-"""Open Food Facts API v3 envelope mapper and product code verification."""
+"""Open Food Facts API v3 and v3.6 envelope mappers and product code verification."""
 
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
+from app.integrations.open_food_facts.bounded_json import (
+    CanonicalSerializationError,
+    compute_source_snapshot_hash,
+    parse_bounded_json,
+)
 from app.integrations.open_food_facts.exceptions import (
     OFFInvalidBarcodeError,
     OFFMalformedResponseError,
     OFFNonFoodProductError,
     OFFNotFoundError,
 )
-from app.integrations.open_food_facts.schemas import OFFApiV3Response, OFFFetchedProduct
+from app.integrations.open_food_facts.schemas import (
+    OFFApiV3Response,
+    OFFApiV36Response,
+    OFFFetchedProduct,
+)
 from app.services.barcode import BarcodeValidationError, to_gtin14
 
 _USABLE_ENVELOPE_STATUSES = frozenset({"success", "success_with_warnings", "success_with_errors"})
 
 
 def _extract_diagnostic_ids(envelope: OFFApiV3Response) -> set[str]:
-    """Collect normalized result/error message IDs from an OFF v3 envelope."""
+    """Collect normalized result/error message IDs from an OFF response envelope."""
     ids: set[str] = set()
     if envelope.result is not None:
         result_id = (
@@ -51,17 +60,31 @@ def _collect_source_warnings(envelope: OFFApiV3Response) -> list[dict[str, Any]]
     return items
 
 
-def _parse_json_object(raw_body: bytes, http_status: int) -> dict[str, Any]:
-    try:
-        decoded = raw_body.decode("utf-8")
-        payload = json.loads(decoded)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise OFFMalformedResponseError(
-            "Open Food Facts response is not valid UTF-8 JSON.",
+def _parse_json_object(
+    raw_body: bytes,
+    http_status: int,
+    *,
+    api_version: Literal["v3", "v3.6"],
+) -> dict[str, Any]:
+    if api_version == "v3.6":
+        payload = parse_bounded_json(
+            raw_body,
+            parse_float="decimal",
+            reject_duplicate_keys=True,
+            require_object_root=False,
             http_status=http_status,
-        ) from exc
+        )
+    else:
+        try:
+            decoded = bytes(raw_body).decode("utf-8")
+            payload = json.loads(decoded)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise OFFMalformedResponseError(
+                "Open Food Facts response is not valid UTF-8 JSON.",
+                http_status=http_status,
+            ) from exc
 
-    if not isinstance(payload, dict):
+    if type(payload) is not dict:
         raise OFFMalformedResponseError(
             "Open Food Facts response JSON root must be an object.",
             http_status=http_status,
@@ -69,25 +92,78 @@ def _parse_json_object(raw_body: bytes, http_status: int) -> dict[str, Any]:
     return payload
 
 
-def map_off_product_response(
+def _validate_v36_nutrition_containers(raw_product: Any, http_status: int) -> None:
+    """Fail closed when present OFF v3.6 nutrition container shapes are malformed."""
+    if type(raw_product) is not dict:
+        raise OFFMalformedResponseError(
+            "Open Food Facts v3.6 product field must be an object.",
+            http_status=http_status,
+        )
+    if "nutrition" not in raw_product or raw_product["nutrition"] is None:
+        return
+    nutrition = raw_product["nutrition"]
+    if type(nutrition) is not dict:
+        raise OFFMalformedResponseError(
+            "Open Food Facts v3.6 product.nutrition must be an object or null.",
+            http_status=http_status,
+        )
+    if "aggregated_set" in nutrition:
+        agg = nutrition["aggregated_set"]
+        if type(agg) is not dict:
+            raise OFFMalformedResponseError(
+                "Present OFF v3.6 nutrition.aggregated_set must be an object (fail closed).",
+                http_status=http_status,
+            )
+        if "nutrients" in agg and type(agg["nutrients"]) is not dict:
+            raise OFFMalformedResponseError(
+                "Present OFF v3.6 nutrition.aggregated_set.nutrients must be an object.",
+                http_status=http_status,
+            )
+    if "input_sets" in nutrition and nutrition["input_sets"] is not None:
+        input_sets = nutrition["input_sets"]
+        if type(input_sets) is not list:
+            raise OFFMalformedResponseError(
+                "Present OFF v3.6 nutrition.input_sets must be an array or null.",
+                http_status=http_status,
+            )
+        for idx, item in enumerate(input_sets):
+            if type(item) is not dict:
+                raise OFFMalformedResponseError(
+                    f"OFF v3.6 nutrition.input_sets[{idx}] must be an object.",
+                    http_status=http_status,
+                )
+            if "nutrients" in item and type(item["nutrients"]) is not dict:
+                raise OFFMalformedResponseError(
+                    f"OFF v3.6 nutrition.input_sets[{idx}].nutrients must be an object.",
+                    http_status=http_status,
+                )
+
+
+def _map_response_with_contract(
     *,
     raw_body: bytes,
     http_status: int,
     expected_gtin14: str,
-    elapsed_ms: int = 0,
+    elapsed_ms: int,
+    api_version: Literal["v3", "v3.6"],
 ) -> OFFFetchedProduct:
-    """Validate an OFF API v3 payload and return a strictly verified food product DTO."""
     if http_status == 400:
         raise OFFInvalidBarcodeError(
             "Open Food Facts rejected the barcode (HTTP 400).",
             http_status=http_status,
         )
 
+    response_cls = OFFApiV36Response if api_version == "v3.6" else OFFApiV3Response
+
     if http_status == 404:
         if raw_body.strip():
             try:
-                payload = _parse_json_object(raw_body, http_status)
-                envelope = OFFApiV3Response.model_validate(payload)
+                payload = _parse_json_object(
+                    raw_body,
+                    http_status,
+                    api_version=api_version,
+                )
+                envelope = response_cls.model_validate(payload)
                 diag_ids = _extract_diagnostic_ids(envelope)
                 if "invalid_code" in diag_ids:
                     raise OFFInvalidBarcodeError(
@@ -101,12 +177,19 @@ def map_off_product_response(
             http_status=http_status,
         )
 
-    payload = _parse_json_object(raw_body, http_status)
+    payload = _parse_json_object(
+        raw_body,
+        http_status,
+        api_version=api_version,
+    )
+    if api_version == "v3.6" and payload.get("product") is not None:
+        _validate_v36_nutrition_containers(payload["product"], http_status)
+
     try:
-        envelope = OFFApiV3Response.model_validate(payload)
+        envelope = response_cls.model_validate(payload)
     except ValidationError as exc:
         raise OFFMalformedResponseError(
-            f"Open Food Facts v3 envelope failed schema validation: {exc}",
+            f"Open Food Facts {api_version} envelope failed schema validation: {exc}",
             http_status=http_status,
         ) from exc
 
@@ -130,7 +213,7 @@ def map_off_product_response(
 
     if envelope.status not in _USABLE_ENVELOPE_STATUSES:
         raise OFFMalformedResponseError(
-            f"Unexpected Open Food Facts v3 envelope status: {envelope.status!r}.",
+            f"Unexpected Open Food Facts {api_version} envelope status: {envelope.status!r}.",
             http_status=http_status,
         )
 
@@ -180,6 +263,20 @@ def map_off_product_response(
             http_status=http_status,
         )
 
+    source_snapshot_hash: str | None = None
+    source_envelope_hash: str | None = None
+    if api_version == "v3.6":
+        try:
+            product_slice = payload["product"]
+            envelope_slice = {k: v for k, v in payload.items() if k != "product"}
+            source_snapshot_hash = compute_source_snapshot_hash(product_slice)
+            source_envelope_hash = compute_source_snapshot_hash(envelope_slice)
+        except CanonicalSerializationError as exc:
+            raise OFFMalformedResponseError(
+                f"Open Food Facts v3.6 payload failed canonical snapshot hashing: {exc}",
+                http_status=http_status,
+            ) from exc
+
     return OFFFetchedProduct(
         source_product_id=source_product_id,
         gtin14=actual_gtin14,
@@ -189,4 +286,41 @@ def map_off_product_response(
         raw_payload=payload,
         http_status=http_status,
         elapsed_ms=elapsed_ms,
+        source_api_version=api_version,
+        source_snapshot_hash=source_snapshot_hash,
+        source_envelope_hash=source_envelope_hash,
+    )
+
+
+def map_off_product_response(
+    *,
+    raw_body: bytes,
+    http_status: int,
+    expected_gtin14: str,
+    elapsed_ms: int = 0,
+) -> OFFFetchedProduct:
+    """Validate an OFF API v3 payload and return a strictly verified food product DTO."""
+    return _map_response_with_contract(
+        raw_body=raw_body,
+        http_status=http_status,
+        expected_gtin14=expected_gtin14,
+        elapsed_ms=elapsed_ms,
+        api_version="v3",
+    )
+
+
+def map_off_v36_product_response(
+    *,
+    raw_body: bytes,
+    http_status: int,
+    expected_gtin14: str,
+    elapsed_ms: int = 0,
+) -> OFFFetchedProduct:
+    """Validate an OFF API v3.6 payload with exact Decimal decoding and duplicate-key rejection."""
+    return _map_response_with_contract(
+        raw_body=raw_body,
+        http_status=http_status,
+        expected_gtin14=expected_gtin14,
+        elapsed_ms=elapsed_ms,
+        api_version="v3.6",
     )

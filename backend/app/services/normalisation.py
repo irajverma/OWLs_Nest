@@ -13,7 +13,16 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from app.integrations.open_food_facts.schemas import OFFFetchedProduct, OFFProductRaw
+from app.integrations.open_food_facts.bounded_json import (
+    CanonicalSerializationError,
+    compute_source_snapshot_hash,
+    dumps_exact_json,
+)
+from app.integrations.open_food_facts.schemas import (
+    OFFFetchedProduct,
+    OFFProductRaw,
+    OFFProductV36Raw,
+)
 from app.services.allergen_processor import normalize_allergens
 from app.services.barcode import (
     BarcodeValidationError,
@@ -22,8 +31,13 @@ from app.services.barcode import (
     validate_barcode,
 )
 from app.services.ingredient_processor import normalize_ingredients
-from app.services.normalization_types import NormalizedProduct
+from app.services.normalization_types import (
+    CONTRACT_REGISTRY,
+    CategoryTagsSourceSummary,
+    NormalizedProduct,
+)
 from app.services.nutrition_processor import normalize_nutrition
+from app.services.nutrition_v36 import normalize_v36_nutrition
 
 if TYPE_CHECKING:
     from app.services.barcode import BarcodeFormat
@@ -201,6 +215,96 @@ def _collect_sorted_tags(raw_tags: list[str] | None) -> tuple[str, ...]:
         if cleaned:
             unique.add(cleaned)
     return tuple(sorted(unique))
+
+
+_RECOGNIZED_CATEGORY_SOURCE_CLASSES: dict[str, str] = {
+    "user": "user",
+    "packager": "packager",
+    "category_properties": "category_properties",
+    "manufacturer": "manufacturer",
+    "packaging": "packaging",
+    "rules": "rules",
+    "ml": "ml",
+}
+
+
+def extract_category_tags_source_summary(
+    raw_tags_sources: Any,
+    warnings: list[str],
+) -> CategoryTagsSourceSummary:
+    """Preserve ingestion-layer category provenance including manufacturer and unknown keys.
+
+    Keeps 'manufacturer' distinct from 'packager' and retains unknown source keys
+    without modifying frozen Stage 2 v1.0.0 scoring eligibility rules.
+    """
+    if raw_tags_sources is None:
+        return CategoryTagsSourceSummary(raw_state="null")
+    if not isinstance(raw_tags_sources, Mapping):
+        if isinstance(raw_tags_sources, (list, tuple)) and not raw_tags_sources:
+            return CategoryTagsSourceSummary(raw_state="absent")
+        _add_unique(warnings, "category_provenance_malformed")
+        return CategoryTagsSourceSummary(raw_state="malformed")
+    if "categories" not in raw_tags_sources:
+        return CategoryTagsSourceSummary(raw_state="absent")
+    categories = raw_tags_sources["categories"]
+    if categories is None:
+        return CategoryTagsSourceSummary(raw_state="null")
+    if not isinstance(categories, Mapping):
+        _add_unique(warnings, "category_provenance_malformed")
+        return CategoryTagsSourceSummary(raw_state="malformed")
+
+    malformed = False
+    recognized: set[str] = set()
+    unknown_keys: set[str] = set()
+    tag_classes: dict[str, set[str]] = {}
+    has_manufacturer = False
+
+    for raw_source_key, bucket in categories.items():
+        if not isinstance(raw_source_key, str) or not raw_source_key.strip():
+            malformed = True
+            continue
+        source_key = raw_source_key.strip()
+        if not isinstance(bucket, Mapping):
+            malformed = True
+            continue
+        raw_tags = bucket.get("tags")
+        if not isinstance(raw_tags, (list, tuple)):
+            malformed = True
+            continue
+
+        mapped_class = _RECOGNIZED_CATEGORY_SOURCE_CLASSES.get(source_key)
+        if mapped_class is None:
+            unknown_keys.add(source_key)
+            _add_unique(warnings, f"category_provenance_unknown_source:{source_key}")
+            class_label = f"unknown_source:{source_key}"
+        else:
+            recognized.add(mapped_class)
+            if mapped_class == "manufacturer":
+                has_manufacturer = True
+                _add_unique(warnings, "category_provenance_manufacturer_non_allowlisted")
+            class_label = mapped_class
+
+        for elem in raw_tags:
+            if not isinstance(elem, str) or not elem.strip():
+                malformed = True
+                continue
+            tag = elem.strip().lower()
+            tag_classes.setdefault(tag, set()).add(class_label)
+
+    if malformed:
+        _add_unique(warnings, "category_provenance_malformed")
+
+    ordered_tag_sources = tuple(
+        (tag, tuple(sorted(classes))) for tag, classes in sorted(tag_classes.items())
+    )
+    return CategoryTagsSourceSummary(
+        raw_state="malformed" if malformed else "present",
+        recognized_classes=tuple(sorted(recognized)),
+        unknown_source_keys=tuple(sorted(unknown_keys)),
+        tag_sources=ordered_tag_sources,
+        has_manufacturer=has_manufacturer,
+        has_unknown_sources=bool(unknown_keys),
+    )
 
 
 def _to_json_safe(value: Any) -> Any:
@@ -401,6 +505,12 @@ def normalize_product(
     schema_version = _resolve_schema_version(product.schema_version, warnings)
     last_modified_at = _resolve_last_modified_at(product.last_modified_t, warnings)
 
+    is_v36 = (
+        isinstance(source, OFFFetchedProduct) and source.source_api_version == "v3.6"
+    ) or isinstance(product, OFFProductV36Raw)
+
+    source_snapshot_hash: str | None = None
+    source_envelope_hash: str | None = None
     if isinstance(source, OFFFetchedProduct):
         if not isinstance(source.raw_payload, Mapping):
             raise NormalizationError("OFFFetchedProduct.raw_payload must be a mapping.")
@@ -411,13 +521,63 @@ def normalize_product(
                 raise NormalizationError(
                     f"OFFFetchedProduct.source_warnings[{idx}] must be a mapping."
                 )
-        raw_payload_json = _serialize_canonical_json(source.raw_payload)
+        if is_v36:
+            try:
+                raw_payload_dict = dict(source.raw_payload)
+                raw_payload_json = dumps_exact_json(raw_payload_dict)
+                product_slice = raw_payload_dict.get("product")
+                if source.source_snapshot_hash is not None:
+                    source_snapshot_hash = source.source_snapshot_hash
+                elif isinstance(product_slice, dict):
+                    source_snapshot_hash = compute_source_snapshot_hash(product_slice)
+                if source.source_envelope_hash is not None:
+                    source_envelope_hash = source.source_envelope_hash
+                else:
+                    envelope_slice = {k: v for k, v in raw_payload_dict.items() if k != "product"}
+                    source_envelope_hash = compute_source_snapshot_hash(envelope_slice)
+            except CanonicalSerializationError as exc:
+                raise NormalizationError(
+                    f"Failed canonical exact-Decimal serialization for v3.6 raw_payload: {exc}"
+                ) from exc
+        else:
+            raw_payload_json = _serialize_canonical_json(source.raw_payload)
         source_warnings_json = _serialize_canonical_json(source.source_warnings)
     else:
-        raw_payload_json = _serialize_canonical_json(product.model_dump(mode="python"))
+        raw_dumped = product.model_dump(mode="python")
+        if is_v36:
+            try:
+                raw_payload_json = dumps_exact_json(raw_dumped)
+                source_snapshot_hash = compute_source_snapshot_hash(raw_dumped)
+            except CanonicalSerializationError as exc:
+                raise NormalizationError(
+                    f"Failed canonical exact-Decimal serialization for v3.6 product: {exc}"
+                ) from exc
+        else:
+            raw_payload_json = _serialize_canonical_json(raw_dumped)
         source_warnings_json = "[]"
 
-    nutrition_result = normalize_nutrition(source)
+    categories_tags: tuple[str, ...] = ()
+    category_tags_source_summary: CategoryTagsSourceSummary | None = None
+    if is_v36:
+        raw_nutrition = product.nutrition if isinstance(product, OFFProductV36Raw) else None
+        raw_categories = product.categories_tags if isinstance(product, OFFProductV36Raw) else None
+        nutrition_result = normalize_v36_nutrition(
+            raw_nutrition,
+            states_tags=product.states_tags,
+        )
+        category_tags_source_summary = extract_category_tags_source_summary(
+            product.tags_sources, warnings
+        )
+        categories_tags = _collect_sorted_tags(raw_categories)
+        effective_api_version = "v3.6"
+        norm_contract_version = "norm-propb-v1"
+        norm_generation = CONTRACT_REGISTRY[norm_contract_version]
+    else:
+        nutrition_result = normalize_nutrition(source)
+        effective_api_version = SOURCE_API_VERSION
+        norm_contract_version = "norm-m1-v1"
+        norm_generation = CONTRACT_REGISTRY[norm_contract_version]
+
     ingredient_result = normalize_ingredients(source)
     allergen_result = normalize_allergens(source)
 
@@ -465,7 +625,7 @@ def normalize_product(
         source_product_id=source_product_id,
         product_type="food",
         source_name=SOURCE_NAME,
-        source_api_version=SOURCE_API_VERSION,
+        source_api_version=effective_api_version,
         name=name,
         brand=brand,
         generic_name=generic_name,
@@ -492,4 +652,13 @@ def normalize_product(
         source_last_modified_at=last_modified_at,
         source_warnings_json=source_warnings_json,
         raw_payload_json=raw_payload_json,
+        categories_tags=categories_tags,
+        normalization_contract_version=norm_contract_version,
+        normalization_generation=norm_generation,
+        source_snapshot_hash=source_snapshot_hash,
+        source_envelope_hash=source_envelope_hash,
+        observation_hash_version=nutrition_result.observation_hash_version,
+        observation_set_hash=nutrition_result.observation_set_hash,
+        nutrition_observations=nutrition_result.observations,
+        category_tags_source_summary=category_tags_source_summary,
     )

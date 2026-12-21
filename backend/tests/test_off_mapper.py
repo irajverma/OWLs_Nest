@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -13,7 +14,10 @@ from app.integrations.open_food_facts.exceptions import (
     OFFNonFoodProductError,
     OFFNotFoundError,
 )
-from app.integrations.open_food_facts.mapper import map_off_product_response
+from app.integrations.open_food_facts.mapper import (
+    map_off_product_response,
+    map_off_v36_product_response,
+)
 
 
 def _encode(payload: dict[str, Any]) -> bytes:
@@ -216,4 +220,80 @@ def test_mapper_maps_400_404_failure_and_corrupt_json() -> None:
             raw_body=b"[]",
             http_status=200,
             expected_gtin14="03017620422003",
+        )
+
+
+def test_mapper_v36_preserves_exact_decimal_hashes_and_rejects_duplicate_keys() -> None:
+    """v3.6 mapper uses exact Decimal decoding, computes canonical hashes, and rejects duplicate keys."""
+    raw = (
+        b'{"code":"012345678905","status":"success","warnings":[],'
+        b'"product":{"code":"012345678905","product_type":"food",'
+        b'"nutrition":{"aggregated_set":{"nutrients":{'
+        b'"vitamin-d":{"value":0.00000357,"unit":"g","source":"packaging","source_per":"100g"}'
+        b"}}}}}"
+    )
+    mapped = map_off_v36_product_response(
+        raw_body=raw,
+        http_status=200,
+        expected_gtin14="00012345678905",
+        elapsed_ms=15,
+    )
+    assert mapped.source_api_version == "v3.6"
+    assert mapped.source_snapshot_hash is not None and len(mapped.source_snapshot_hash) == 64
+    assert mapped.source_envelope_hash is not None and len(mapped.source_envelope_hash) == 64
+    val = mapped.raw_payload["product"]["nutrition"]["aggregated_set"]["nutrients"]["vitamin-d"][
+        "value"
+    ]
+    assert type(val) is Decimal and val == Decimal("0.00000357")
+
+    dup_raw = (
+        b'{"status":"success","product":{"code":"012345678905","product_type":"food","a":1,"a":2}}'
+    )
+    with pytest.raises(OFFMalformedResponseError):
+        map_off_v36_product_response(
+            raw_body=dup_raw,
+            http_status=200,
+            expected_gtin14="00012345678905",
+        )
+
+    # Legacy v3 mapper keeps duplicate keys and float semantics
+    v3_mapped = map_off_product_response(
+        raw_body=dup_raw,
+        http_status=200,
+        expected_gtin14="00012345678905",
+    )
+    assert v3_mapped.source_api_version == "v3"
+    assert v3_mapped.source_snapshot_hash is None
+    assert v3_mapped.raw_payload["product"]["a"] == 2
+
+
+@pytest.mark.parametrize(
+    "bad_nutrition",
+    [
+        "invalid_string",
+        {"aggregated_set": None},
+        {"aggregated_set": []},
+        {"aggregated_set": {"nutrients": []}},
+        {"input_sets": "not_a_list"},
+        {"input_sets": [123]},
+        {"input_sets": [{"nutrients": []}]},
+    ],
+)
+def test_mapper_v36_fails_closed_on_malformed_nutrition_containers(bad_nutrition: Any) -> None:
+    """Present but malformed aggregated_set or input_sets structures fail closed."""
+    raw = json.dumps(
+        {
+            "status": "success",
+            "product": {
+                "code": "012345678905",
+                "product_type": "food",
+                "nutrition": bad_nutrition,
+            },
+        }
+    ).encode("utf-8")
+    with pytest.raises(OFFMalformedResponseError):
+        map_off_v36_product_response(
+            raw_body=raw,
+            http_status=200,
+            expected_gtin14="00012345678905",
         )

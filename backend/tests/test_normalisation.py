@@ -12,9 +12,17 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from app.integrations.open_food_facts.schemas import OFFFetchedProduct, OFFProductRaw
+from app.integrations.open_food_facts.schemas import (
+    OFFFetchedProduct,
+    OFFProductRaw,
+    OFFProductV36Raw,
+)
 from app.services.barcode import ValidatedBarcode, validate_barcode
-from app.services.normalisation import NormalizationError, _to_json_safe, normalize_product
+from app.services.normalisation import (
+    NormalizationError,
+    _to_json_safe,
+    normalize_product,
+)
 from app.services.normalization_types import (
     AllergenProcessingResult,
     IngredientProcessingResult,
@@ -730,3 +738,72 @@ def test_metadata_exact_orm_boundaries() -> None:
     ):
         assert expected_warn in over_bounds.data_quality_warnings
     _assert_product_orm_invariants(over_bounds)
+
+
+def test_normalize_product_dual_v3_and_v36_routing_preserves_provenance() -> None:
+    """Legacy v3 keeps norm-m1-v1/gen=1 while v3.6 routes to norm-propb-v1/gen=2 with hashes."""
+    legacy_norm = normalize_product(_make_raw_product())
+    assert legacy_norm.source_api_version == "v3"
+    assert legacy_norm.normalization_contract_version == "norm-m1-v1"
+    assert legacy_norm.normalization_generation == 1
+    assert legacy_norm.observation_hash_version is None
+    assert legacy_norm.observation_set_hash is None
+    assert legacy_norm.nutrition_observations == ()
+    assert legacy_norm.category_tags_source_summary is None
+
+    v36_raw_dict = {
+        "status": "success",
+        "product": {
+            "code": "3017620422003",
+            "product_type": "food",
+            "product_name": "Hazelnut Spread v3.6",
+            "categories_tags": ["en:spreads", "en:sweet-spreads"],
+            "tags_sources": {
+                "categories": {
+                    "manufacturer": {"tags": ["en:spreads"]},
+                    "unknown_source_tagger": {"tags": ["en:sweet-spreads"]},
+                }
+            },
+            "nutrition": {
+                "aggregated_set": {
+                    "nutrients": {
+                        "sugars": {
+                            "value": Decimal("56.3"),
+                            "unit": "g",
+                            "source": "manufacturer",
+                            "source_per": "100g",
+                        },
+                        "added-sugars": {
+                            "value": 0,
+                            "unit": "g",
+                            "source": "estimate",
+                            "source_per": "100g",
+                        },
+                    }
+                }
+            },
+        },
+    }
+    v36_product = OFFProductV36Raw.model_validate(v36_raw_dict["product"])
+    v36_fetched = OFFFetchedProduct(
+        source_product_id="3017620422003",
+        gtin14="03017620422003",
+        product=v36_product,
+        envelope_status="success",
+        raw_payload=v36_raw_dict,
+        source_api_version="v3.6",
+    )
+    v36_norm = normalize_product(v36_fetched)
+    assert v36_norm.source_api_version == "v3.6"
+    assert v36_norm.normalization_contract_version == "norm-propb-v1"
+    assert v36_norm.normalization_generation == 2
+    assert v36_norm.observation_hash_version == "obs-v2"
+    assert v36_norm.observation_set_hash is not None
+    assert v36_norm.source_snapshot_hash is not None
+    assert v36_norm.source_envelope_hash is not None
+    assert v36_norm.categories_tags == ("en:spreads", "en:sweet-spreads")
+    assert v36_norm.category_tags_source_summary is not None
+    assert v36_norm.category_tags_source_summary.has_manufacturer is True
+    assert v36_norm.category_tags_source_summary.has_unknown_sources is True
+    assert v36_norm.category_tags_source_summary.unknown_source_keys == ("unknown_source_tagger",)
+    _assert_product_orm_invariants(v36_norm)

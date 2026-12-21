@@ -54,6 +54,7 @@ def test_off_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.off_max_redirect_hops == 2
     assert s.off_max_retries == 1
     assert s.off_allow_staging is False
+    assert s.off_v36_enabled is False
 
 
 def test_lookup_cache_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
