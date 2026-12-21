@@ -617,3 +617,40 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 ### Git & Milestone Boundaries
 - No staging, committing, pushing, or deployment executed; `HEAD` remains at `2e5700f4b0f1fbe63ca4a6fea6b282cf0040cde2` (`0` staged changes).
 - Stage 3B (`v1.1.0`) remains unauthorized.
+
+---
+
+## 2026-12-22 — Phase 1C Local Commits (`81a3333`–`d6569e8`), Six Follow-Up PostgreSQL Hardening Tests & Independent Audit
+
+### Work done
+- **Local Commits 1A–1D Executed:** Created four sequential local commits (`81a3333` Phase 1A, `ff2691c` Phase 1B, `f391ef9` Phase 1C, `d6569e8` Proposal B doc closure; `main...origin/main [ahead 6]`, unpushed).
+- **Added 6 Live PostgreSQL Concurrency & Fault-Injection Tests in `backend/tests/test_proposal_b_db.py` (`+621 lines`, test-only scope):**
+  1. `test_live_db_split_registry_multiprocess_cold_cache_p2b_and_p2d`: Two independent `ProductLookupService` instances (`KeyedLockRegistry` x2) racing cold-cache `lookup()` into PG (`8076800195057` -> `P2a`+`P2b`, `3228857000852` -> `P2a`+`P2d` fresh protection; `write_version=1`, `prov_cnt=1`). *Limitation: runs two services in one asyncio event loop rather than separate OS processes.*
+  2. `test_live_db_lease_expires_while_blocked_on_source_record_for_update`: Concurrent PG blocker holds `product_source_records FOR UPDATE` while worker waits inside PG lock (verified via `pg_blocking_pids()` + `wait_event_type == 'Lock'`) past 2s `clock_timestamp()` lease; worker fences (`Branch C`). *Timing note: relies on real 2s wall-clock lease wait.*
+  3. `test_live_db_v36_lookup_a_renewal_rollback_on_corrupted_observations`: Mutates committed `ProductNutritionObservation` row in PG, invokes live `v3.6` `lookup()`, asserts `A-Renewal` Step 8 raises `ObservationIntegrityError` and rolls back (`write_version=2`, `source_revision=1`, `prov_cnt=1`).
+  4. `test_live_db_p3_worker_interleaved_with_p4_claim_rotation`: Pauses live `P3` `norm-m1-v1` worker in HTTP (`write_version=2`, `claim_a`), commits `P4` `-1ms` claim rotation (`gen 1 -> 2`, `write_version=3`, `rotated_claim_id != claim_a`, `source_revision=1`), resumes worker and verifies `Branch C` fencing.
+  5. `test_live_db_step7_post_flush_hash_corruption_rollback_across_p2a_p2c_p3_p4`: Verifies full PG transaction rollback across `P2a`, `P2c`, `P3`, and `P4` when Step 7 raises `ObservationIntegrityError`. *Limitation: Step 7 failure fault-injected via monkeypatch on `_verify_three_way_observation_hash` rather than spontaneous PG corruption.*
+  6. `test_live_db_branch_b_readonly_postgres_40001_retry_and_concurrent_mvcc`: Verifies `verify_committed_observations_readonly` (`REPEATABLE READ READ ONLY`) retry on PG-raised `ERRCODE '40001'` (`begin_count == 2`) plus concurrent `P2c` MVCC snapshot safety. *Limitation: `40001` is deliberately raised inside PostgreSQL on attempt 1 to test retry behavior cleanly since PG MVCC `REPEATABLE READ READ ONLY` does not spontaneously emit `40001` under normal concurrent writes.*
+- **Independent Read-Only Audit:** Verified all 6 tests (**PASS**, `0` test defects, zero production code/migration changes, commits `1A`–`1D` intact).
+
+### Files modified (uncommitted; `0` staged)
+- `backend/tests/test_proposal_b_db.py` (`+621 lines`)
+- `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md`, `docs/WORK_LOG.md`
+
+### Verification
+- `.venv\Scripts\ruff.exe format --check app tests` → **`71 files already formatted`**.
+- `.venv\Scripts\ruff.exe` check `app tests` → **`All checks passed!`**.
+- `.venv\Scripts\alembic.exe current` / `check` → **`0003 (head)`**, **`No new upgrade operations detected.`**.
+- `pytest tests/test_proposal_b_db.py -v --no-cov` → **`11 passed in 25.71s`**.
+- Full backend suite (`pytest tests/ -q --no-cov`) → **`417 passed in 41.65s`** (`0` failed, `0` skipped).
+- Phase 3A hashes: `20/20` intact; `collection_log.json` SHA-256 unchanged (`326c1e7c04f9c979e1b5fd14c8940040bf1b5c863cc4347d25b09b4e77ad04e7`).
+
+### Proposed Commit Plan (Pending Explicit Developer Authorization)
+- **Commit 1E (`test(proposal-b): add Phase 1C PostgreSQL concurrency and fault-injection tests`):**
+  - `backend/tests/test_proposal_b_db.py`
+  - `docs/PROJECT_STATUS.md`
+  - `docs/ROADMAP.md`
+  - `docs/WORK_LOG.md`
+
+### Git & Milestone Boundaries
+- No staging, committing, amending, rebasing, pushing, or Stage 3B work performed; `HEAD` at `d6569e8`.
