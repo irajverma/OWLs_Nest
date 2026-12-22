@@ -2,27 +2,43 @@
 OWL's Nest Backend — FastAPI application entry point.
 """
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.api.v1.router import router as v1_router
 from app.config import settings
 from app.db.session import async_session_factory, engine
 from app.integrations.open_food_facts.client import OFFClient, SlidingWindowRateLimiter
+from app.schemas.errors import ErrorDetail, ErrorResponse
+from app.services.http_rate_limit import (
+    HttpRateLimitExceededError,
+    PerIpSlidingWindowLimiter,
+    enforce_http_rate_limit,
+)
+from app.services.observability import emit_operational_event
 from app.services.product_lookup import KeyedLockRegistry, ProductLookupService
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize app-scoped OFF client, limiter, lock registry, and lookup service."""
+    """Initialize app-scoped OFF client, limiters, lock registry, and lookup service."""
     rate_limiter = SlidingWindowRateLimiter(
         max_requests=settings.off_read_rate_limit_per_minute,
         window_seconds=60.0,
+    )
+    http_rate_limiter = PerIpSlidingWindowLimiter(
+        max_requests=settings.http_rate_limit_per_minute,
+        window_seconds=60.0,
+        max_clients=settings.http_rate_limit_max_clients,
     )
     off_client = OFFClient(rate_limiter=rate_limiter)
     lock_registry = KeyedLockRegistry(max_entries=settings.lookup_lock_max_entries)
@@ -32,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         lock_registry=lock_registry,
     )
     app.state.rate_limiter = rate_limiter
+    app.state.http_rate_limiter = http_rate_limiter
     app.state.off_client = off_client
     app.state.lock_registry = lock_registry
     app.state.product_lookup_service = product_lookup_service
@@ -52,6 +69,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "product_lookup_service",
             "lock_registry",
             "off_client",
+            "http_rate_limiter",
             "rate_limiter",
         ):
             if hasattr(app.state, attr):
@@ -91,10 +109,41 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+
+@app.exception_handler(HttpRateLimitExceededError)
+async def _handle_http_rate_limit(
+    request: Request,
+    exc: HttpRateLimitExceededError,
+) -> JSONResponse:
+    emit_operational_event(
+        logger,
+        event="http_rate_limited",
+        level=logging.WARNING,
+        path=request.url.path,
+        retry_after_seconds=exc.retry_after_seconds,
+    )
+    payload = ErrorResponse(
+        error=ErrorDetail(
+            code="HTTP_RATE_LIMITED",
+            message="Too many product lookup requests. Please retry later.",
+            details={"retry_after_seconds": exc.retry_after_seconds},
+        )
+    )
+    return JSONResponse(
+        status_code=429,
+        content=payload.model_dump(mode="json"),
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Routers
 # ---------------------------------------------------------------------------
-app.include_router(v1_router, prefix="/api/v1")
+app.include_router(
+    v1_router,
+    prefix="/api/v1",
+    dependencies=[Depends(enforce_http_rate_limit)],
+)
 
 
 @app.get("/health", tags=["health"], response_model=HealthResponse)

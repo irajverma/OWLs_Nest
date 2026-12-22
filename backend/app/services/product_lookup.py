@@ -70,6 +70,7 @@ from app.services.normalization_types import (
     NormalizedProduct,
     resolve_normalization_contract,
 )
+from app.services.observability import emit_operational_event
 from app.services.scoring.dispatcher import (
     SourceScoringEvaluation,
     evaluate_score_for_source,
@@ -1077,6 +1078,13 @@ class ProductLookupService:
             logger.warning(
                 "scoring_public_exposure_enabled=True suppressed because "
                 "scoring_compute_enabled=False (fail-closed)."
+            )
+            emit_operational_event(
+                logger,
+                event="scoring_exposure_suppressed_fail_closed",
+                level=logging.WARNING,
+                requested_exposure=True,
+                scoring_compute_enabled=False,
             )
         self._scoring_public_exposure_enabled = bool(
             requested_exposure and self._scoring_compute_enabled
@@ -2237,6 +2245,13 @@ class ProductLookupService:
                         fetched_at=now_expr,
                     )
                     await tx.commit()
+                    emit_operational_event(
+                        logger,
+                        event="product_lookup_cache_miss_fetched",
+                        gtin14=validated.gtin14,
+                        source_api_version=normalized.source_api_version,
+                        score_band=scoring_summary.grade if scoring_summary else None,
+                    )
                     return build_lookup_result_from_normalized(
                         normalized,
                         retrieved_at=_ensure_utc(inserted_row.retrieved_at),
@@ -2309,6 +2324,13 @@ class ProductLookupService:
                         include_children=True,
                     )
                     assert loaded_product is not None and loaded_source is not None
+                    emit_operational_event(
+                        logger,
+                        event="product_refresh_cooldown_skipped",
+                        gtin14=validated.gtin14,
+                        source_status=loaded_source.source_status,
+                        conflict_path=True,
+                    )
                     if loaded_source.source_status == "active":
                         materialized = self._result_from_loaded_bundle(
                             product=loaded_product,
@@ -2449,6 +2471,14 @@ class ProductLookupService:
                         fetched_at=now_expr,
                     )
                     await tx.commit()
+                    emit_operational_event(
+                        logger,
+                        event="product_lookup_cache_miss_fetched",
+                        gtin14=validated.gtin14,
+                        source_api_version=normalized.source_api_version,
+                        score_band=scoring_summary.grade if scoring_summary else None,
+                        cas_replace=True,
+                    )
                     return build_lookup_result_from_normalized(
                         normalized,
                         retrieved_at=_ensure_utc(cas_row.retrieved_at),
@@ -2725,6 +2755,13 @@ class ProductLookupService:
                             fetched_at=now_expr,
                         )
                         await tx.commit()
+                        emit_operational_event(
+                            logger,
+                            event="product_lookup_refreshed",
+                            gtin14=validated.gtin14,
+                            source_api_version=normalized.source_api_version,
+                            score_band=scoring_summary.grade if scoring_summary else None,
+                        )
                         return build_lookup_result_from_normalized(
                             normalized,
                             retrieved_at=_ensure_utc(fenced_row.retrieved_at),
@@ -2861,8 +2898,25 @@ class ProductLookupService:
                 error_detail=classification.error_detail,
                 fetched_at=fence_ts,
             )
+            emit_operational_event(
+                logger,
+                event="product_refresh_fenced_out",
+                level=logging.WARNING,
+                gtin14=validated.gtin14,
+                outcome=classification.provenance_outcome,
+            )
             return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
 
+        emit_operational_event(
+            logger,
+            event="product_refresh_failed",
+            level=logging.WARNING,
+            gtin14=validated.gtin14,
+            outcome=classification.provenance_outcome,
+            sets_cooldown=classification.sets_cooldown,
+            source_status=classification.source_status_override or identity.prior_source_status,
+            served_stale_fallback=loaded_result is not None,
+        )
         if classification.is_not_found:
             assert classification.not_found_reason is not None
             raise ProductNotFoundError(
@@ -2935,6 +2989,12 @@ class ProductLookupService:
                         include_children=True,
                     )
                     assert loaded_product is not None and loaded_source is not None
+                    emit_operational_event(
+                        logger,
+                        event="product_lookup_fresh_hit",
+                        gtin14=validated.gtin14,
+                        locked=False,
+                    )
                     return build_lookup_result_from_models(
                         loaded_product,
                         loaded_source,
@@ -2967,6 +3027,12 @@ class ProductLookupService:
                             include_children=True,
                         )
                         assert loaded_product is not None and loaded_source is not None
+                        emit_operational_event(
+                            logger,
+                            event="product_lookup_fresh_hit",
+                            gtin14=validated.gtin14,
+                            locked=True,
+                        )
                         return build_lookup_result_from_models(
                             loaded_product,
                             loaded_source,
@@ -2988,6 +3054,13 @@ class ProductLookupService:
                             include_children=True,
                         )
                         assert loaded_product is not None and loaded_source is not None
+                        emit_operational_event(
+                            logger,
+                            event="product_refresh_cooldown_skipped",
+                            gtin14=validated.gtin14,
+                            source_status=loaded_source.source_status,
+                            conflict_path=False,
+                        )
                         return self._result_from_loaded_bundle(
                             product=loaded_product,
                             source_record=loaded_source,
@@ -3023,6 +3096,13 @@ class ProductLookupService:
                         response_ms=elapsed_ms,
                         error_detail=classification.error_detail,
                         fetched_at=attempt_at,
+                    )
+                    emit_operational_event(
+                        logger,
+                        event="product_lookup_miss_failed",
+                        level=logging.WARNING,
+                        gtin14=validated.gtin14,
+                        outcome=classification.provenance_outcome,
                     )
                     if classification.is_not_found:
                         assert classification.not_found_reason is not None
@@ -3078,6 +3158,36 @@ class ProductLookupService:
                 outcome=outcome,
                 validated=validated,
             ),
+        )
+
+    async def backfill_product_scoring_in_tx(
+        self,
+        session: AsyncSession,
+        *,
+        product_id: uuid.UUID,
+        source_record_id: uuid.UUID,
+        now_override: datetime | None = None,
+    ) -> ScoringResultRecord | None:
+        """Compute and persist scoring inside a caller-held product/source lock transaction.
+
+        Caller MUST hold ``products FOR NO KEY UPDATE`` before ``product_source_records FOR UPDATE``
+        (accepted Proposal B Rev19 global lock order) and construct this service with
+        ``scoring_compute_enabled=True``.
+        """
+        if not self._scoring_compute_enabled:
+            raise RuntimeError(
+                "backfill_product_scoring_in_tx requires scoring_compute_enabled=True."
+            )
+        await self._evaluate_and_persist_scoring(
+            session,
+            product_id=product_id,
+            source_record_id=source_record_id,
+            now_expr=self._sql_now(now_override),
+        )
+        return await session.scalar(
+            select(ScoringResultRecord)
+            .join(Product, Product.current_scoring_result_id == ScoringResultRecord.id)
+            .where(Product.id == product_id)
         )
 
     async def renormalize_source_record_offline(

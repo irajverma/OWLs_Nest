@@ -740,4 +740,36 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 - **Post-Audit Fix Verification (`2026-12-22`):** Resolved independent Stage 4 audit Findings #1–#5 (`ProductScoringResponse` & `parseProductScoring` single-band interval `grade_min == grade_max` allowance, ascending `{grade_min}–{grade_max}` interval label order, accurate Gate 5 `score_max − score_min > 10.00` point-span wording on `/about/scoring` and in `formatters.ts`, exact decimal string bounds in `asNullableScoreDecimalString`, and disabled `"Fill sample barcodes"` when `isPending`) with dedicated regression coverage; re-verified full backend (`439 passed, 0 failed, 0 skipped`, `PG 16` at `0004 (head)`, Ruff check/format `78` files & `alembic check` clean) and full frontend (`eslint`, `tsc --noEmit`, `59/59` `npm test`, `next build`, `.next/static` `INTERNAL_API_URL` scan `0` matches).
 
 ### Git & Milestone Boundaries
-- No staging, committing, pushing, deployment, or feature-flag activation executed; `HEAD` remains at `b0680c9`.
+- Committed and pushed subsequently as `a4919a7` (`main` == `origin/main` at `a4919a7`).
+
+
+---
+
+## 2026-12-22 — M4 Stage A: Pre-Deployment Hardening, Stage 5-Gated Scoring Backfill & Shareable Metadata (`D-023`)
+
+### Work done
+- **Verified Synced Baseline (`a4919a7`):** Confirmed `main` == `origin/main` at `a4919a7`, Docker PostgreSQL 16 (`owls_nest_db`) running cleanly at Alembic `0004 (head)` with zero migrations added, and all three rollout flags (`off_v36_enabled`, `scoring_compute_enabled`, `scoring_public_exposure_enabled`) disabled by default.
+- **Implemented Backend Operational Hardening & Structured Telemetry (`D-023`):**
+  - Added `http_rate_limit_enabled=True`, `http_rate_limit_per_minute=60`, `http_rate_limit_max_clients=10_000`, `trusted_proxy_cidrs_raw=""`, and `_validate_runtime_security_settings` in `backend/app/config.py` (enforcing explicit non-wildcard, non-`null`, `https://` `cors_origins` in `"production"` and validating proxy CIDRs).
+  - Created dependency-free `backend/app/services/http_rate_limit.py` (`PerIpSlidingWindowLimiter` with bounded LRU eviction, `resolve_client_ip` combining all `X-Forwarded-For` header lines via `getlist` and picking rightmost untrusted hop only when direct peer matches `trusted_proxy_networks`, and explicit single-process vs multi-worker edge-proxy limitation documentation) and `backend/app/services/observability.py` (`emit_operational_event` sanitizing control-character/overlong barcodes).
+  - Wired app-scoped `http_rate_limiter` + `HttpRateLimitExceededError` (`HTTP 429` `HTTP_RATE_LIMITED` + `Retry-After`) onto `/api/v1/*` in `backend/app/main.py` while keeping `GET /health` exempt, updated `429` OpenAPI docs in `backend/app/api/v1/products.py`, and emitted structured operational telemetry across `ProductLookupService` (`fresh_hit`, `cache_miss_fetched`, `refreshed`, `cooldown_skipped`, `fenced_out`, `failed`, `miss_failed`, `scoring_exposure_suppressed_fail_closed`).
+- **Implemented Offline Scoring Backfill Service & CLI (Code-Only; Gated & Not Executed):**
+  - Added `ProductLookupService.backfill_product_scoring_in_tx`, `backend/app/services/scoring_backfill.py` (`ScoringBackfillService`), and `backend/app/cli/scoring_backfill.py` (`python -m app.cli.scoring_backfill`).
+  - Default mode is read-only `--dry-run` (`evaluate_persisted_product`); live `--execute` writes remain fail-closed behind `STAGE5_SCIENTIFIC_APPROVAL_GRANTED = False` until M3 Stage 5 scientific approval unlocks it AND also require explicit `--confirm-stage5-approved` operator acknowledgement (`--confirm-stage5-approved` alone does NOT authorize writes), follow Rev19 lock order (`products FOR NO KEY UPDATE -> product_source_records FOR UPDATE`), paginate via `Product.id` keyset, skip already-scored records idempotently, and isolate per-product `ObservationIntegrityError` failures cleanly.
+- **Implemented Frontend Metadata, Safe JSON-LD, Single-Fetch Deduplication & Error Boundary:**
+  - Created `frontend/lib/metadata.ts` (`buildProductPageMetadata`, `buildComparePageMetadata`, `buildProductJsonLd`, `serializeJsonLdSafe`), added `frontend/app/global-error.tsx`, wrapped `/product/[barcode]` lookup in React `cache()` (`frontend/app/product/[barcode]/page.tsx`) with `<script type="application/ld+json">` injection and `isSafeHttpUrl` filtering, and wired dynamic metadata on `/compare` (`frontend/app/compare/page.tsx`).
+- **Added Tests, OpenSpec & Docs:**
+  - Added/expanded `backend/tests/{test_config,test_http_rate_limit,test_scoring_backfill_db}.py` and `frontend/tests/metadata.test.ts` (`scripts/run-tests.mjs`), created `openspec/specs/operational-hardening-and-backfill/spec.md`, and updated `docs/{DECISIONS,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+
+### Files created / modified (uncommitted; `0` staged)
+- **Modified tracked (`12`):** `backend/app/{api/v1/products,config,main}.py`, `backend/app/services/product_lookup.py`, `backend/tests/test_config.py`, `frontend/app/{compare/page.tsx,product/[barcode]/page.tsx}`, `frontend/scripts/run-tests.mjs`, `docs/{DECISIONS,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+- **Created untracked (`11`):** `backend/app/cli/{__init__,scoring_backfill}.py`, `backend/app/services/{http_rate_limit,observability,scoring_backfill}.py`, `backend/tests/{test_http_rate_limit,test_scoring_backfill_db}.py`, `frontend/app/global-error.tsx`, `frontend/lib/metadata.ts`, `frontend/tests/metadata.test.ts`, `openspec/specs/operational-hardening-and-backfill/spec.md`.
+
+### Verification
+- Backend (`PG 16` at `0004 (head)`): Ruff (`check` & `format --check`, `85` files) **passed**; `alembic current` (`0004 (head)`) & `alembic check` **clean**; full `pytest tests/ -q` **`450 passed, 0 failed, 0 skipped`** (`94%` coverage, incl. duplicate-`X-Forwarded-For` & hard Stage 5 fail-closed gate tests).
+- Frontend: `npm run lint` (`eslint`) **passed**; `npm run type-check` (`next typegen && tsc --noEmit`) **passed**; `npm test` **`63 passed, 0 failed`**; `npm run build` (`6` routes: `/` `○`, `/about/scoring` `○`, `/scan` `○`, `/compare` `◐`, `/product/[barcode]` `◐`) **passed**; client `.next/static` `INTERNAL_API_URL` scan (`0` matches).
+- `openspec validate --all`: **4 passed, 0 failed**.
+- Frozen baseline check: zero diffs under `backend/app/services/scoring/`, `backend/alembic/`, `backend/app/models/`, `backend/app/integrations/`, or `docs/SCORING_METHODOLOGY_V1*.md`.
+
+### Git & Milestone Boundaries
+- No staging, committing, pushing, deployment, database migrations, live backfill execution, or feature-flag activation executed; `HEAD` remains cleanly at `a4919a7`. Interactive Chrome/mobile and physical camera QA remain pending.

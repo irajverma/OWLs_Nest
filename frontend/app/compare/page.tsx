@@ -13,16 +13,18 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { parseCompareSearchParams } from "@/lib/compare";
+import { buildComparePageMetadata } from "@/lib/metadata";
 import { loadProductForRoute } from "@/lib/product-view";
-
-export const metadata: Metadata = {
-  title: "Compare Products",
-  description:
-    "Compare two packaged food products side-by-side by barcode across nutrition facts, provisional scores, allergens, and Open Food Facts data quality.",
-};
 
 interface ComparePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: ComparePageProps): Promise<Metadata> {
+  const rawParams = await searchParams;
+  return buildComparePageMetadata(parseCompareSearchParams(rawParams));
 }
 
 function CompareLoadingSkeleton() {

@@ -115,6 +115,7 @@ def _map_upstream_unavailable(exc: ProductUpstreamUnavailableError) -> JSONRespo
     responses={
         404: {"model": ErrorResponse, "description": "Product not found or non-food item"},
         422: {"model": ErrorResponse, "description": "Invalid GS1 barcode format or check digit"},
+        429: {"model": ErrorResponse, "description": "HTTP client ingress rate limit exceeded"},
         500: {"model": ErrorResponse, "description": "Unexpected internal server error"},
         502: {"model": ErrorResponse, "description": "Malformed upstream Open Food Facts payload"},
         503: {

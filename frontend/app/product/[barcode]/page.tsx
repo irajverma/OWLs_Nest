@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { AllergensSection } from "@/components/product/AllergensSection";
 import { DataQualityProvenanceSection } from "@/components/product/DataQualityProvenanceSection";
@@ -12,16 +12,27 @@ import {
   formatDataQualitySummary,
   formatProvenanceSummary,
 } from "@/lib/formatters";
-import { loadProductForRoute } from "@/lib/product-view";
+import {
+  buildProductJsonLd,
+  buildProductPageMetadata,
+  serializeJsonLdSafe,
+} from "@/lib/metadata";
+import { decodeBarcodeParam, loadProductForRoute } from "@/lib/product-view";
 
-export const metadata: Metadata = {
-  title: "Product Details",
-  description:
-    "Inspect normalized food product nutrition facts, ingredient lists, allergen disclosures, data quality, and Open Food Facts provenance.",
-};
+const loadProductCached = cache((normalizedBarcode: string) =>
+  loadProductForRoute(normalizedBarcode)
+);
 
 interface ProductPageProps {
   params: Promise<{ barcode: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: ProductPageProps): Promise<Metadata> {
+  const { barcode } = await params;
+  const view = await loadProductCached(decodeBarcodeParam(barcode));
+  return buildProductPageMetadata(view);
 }
 
 async function ProductLookupContent({
@@ -30,7 +41,7 @@ async function ProductLookupContent({
   params: Promise<{ barcode: string }>;
 }) {
   const { barcode } = await params;
-  const view = await loadProductForRoute(barcode);
+  const view = await loadProductCached(decodeBarcodeParam(barcode));
 
   if (view.kind === "error") {
     return (
@@ -44,9 +55,14 @@ async function ProductLookupContent({
   const { product } = view;
   const dataQuality = formatDataQualitySummary(product.data_quality);
   const provenance = formatProvenanceSummary(product.provenance);
+  const jsonLd = buildProductJsonLd(product);
 
   return (
     <div className="flex flex-col gap-6">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLdSafe(jsonLd) }}
+      />
       <ProductIdentityCard
         product={product}
         dataQuality={dataQuality}

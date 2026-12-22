@@ -178,11 +178,11 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] `v1.1.0` methodology addendum & architecture design recorded and approved (`docs/SCORING_METHODOLOGY_V1_1.md`, `D-021`, `39f8141`).
 - [x] `v1.1.0` engine (`ScoreEngineV1_1`, `ScoringInputV1_1`, strict `v3`/`v3.6` dispatcher, `ObservationIntegrityError` pre-gate, JSONB canonical re-serialization check), immutable `scoring_results` + sole `products.current_scoring_result_id` pointer (`0004`), `ProductLookupService` wiring, `scoring_compute_enabled = False` config/verification, and full Stage 3B + residual `P2c`/`Branch C`/`Branch D non-food` PostgreSQL tests.
 
-### Stage 4 — Public API Schema Extension, Compare & Scoring UI (Completed & Verified `2026-12-22`, `D-022`, Uncommitted)
-- **Delivered & Verified Scope (`2026-12-22`):**
+### Stage 4 — Public API Schema Extension, Compare & Scoring UI (Committed & Pushed `a4919a7`, `D-022`, Verified `2026-12-22`)
+- **Delivered & Verified Scope (`2026-12-22`, `a4919a7`):**
   - Added default-disabled `Settings.scoring_public_exposure_enabled = False` with fail-closed `effective_scoring_public_exposure` enforcement (`ProductLookupService` suppresses exposure with `scoring=None` whenever `scoring_compute_enabled=False`), additive nullable `ProductResponse.scoring` (`ProductScoringResponse` isolating internal hashes/UUIDs/snapshots), zero-write `P2b` replay preservation for legacy unscored rows (`current_scoring_result_id IS NULL`), frontend TypeScript/API scoring validation, `NutritionScoreSection` (all `24` withholding code explanations, intervals, accurate unavailable `scoring === null` copy, mandatory `D-015` disclaimer), static `/about/scoring`, two-product `/compare` route & helpers (`100g`/`100ml` mismatch warning, single-side errors, mobile stacking), and `openspec/specs/public-product-scoring/spec.md`.
-  - Verification: Backend **`439 passed, 0 failed, 0 skipped`** (`PG 16` at `0004`), Ruff & `alembic check` clean; Frontend `eslint`, `tsc --noEmit`, `npm test` (**59 passed, 0 failed**), `next build`, client `INTERNAL_API_URL` scan (`0` matches), live SSR HTTP E2E (`6/6` routes `200 OK`), `openspec validate --all` (**3/3 passed**). *(Chrome interactive browser visual spot-check was blocked locally due to missing `DevToolsActivePort` and remains pending alongside hardware camera QA.)*
-- [x] Public `ProductResponse` scoring contract, fail-closed `scoring_public_exposure_enabled = False` config/verification, `NutritionScoreSection`, `/about/scoring`, `/compare` UI, OpenAPI/OpenSpec, and backend/frontend verification *(uncommitted, awaiting commit authorization)*.
+  - Verification: Backend **`439 passed, 0 failed, 0 skipped`** (`PG 16` at `0004`), Ruff & `alembic check` clean; Frontend `eslint`, `tsc --noEmit`, `npm test` (**59 passed, 0 failed**), `next build`, client `INTERNAL_API_URL` scan (`0` matches), live SSR HTTP E2E (`6/6` routes `200 OK`), `openspec validate --all` (**3/3 passed**). *(Chrome interactive desktop/mobile visual QA and physical hardware camera QA remain pending due to local `DevToolsActivePort` unavailability.)*
+- [x] Public `ProductResponse` scoring contract, fail-closed `scoring_public_exposure_enabled = False` config/verification, `NutritionScoreSection`, `/about/scoring`, `/compare` UI, OpenAPI/OpenSpec, and backend/frontend verification (`a4919a7`).
 
 ### Stage 5 (M4 Prerequisites) — Post-M3 Scientific Gate & Hardware QA (Not Started)
 - [ ] Independent nutrition-expert review & stratified validation (required before any clinical/scientific reliability claims).
@@ -196,34 +196,28 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 4 — Polish and Public MVP
 **Goal:** Application ready for real users.
 **Estimated duration:** Week 11–14
-**Status:** ⏳ Not started — depends on M3
+**Status:** ⏳ **Stage A Implemented (Uncommitted `D-023`); Stage B (Deployment & Flag Activation) Pending M3 Stage 5 Scientific Gate & Hosting**
 
 **Completion criteria:** Public URL accessible. Product pages shareable. No broken or empty error states. ODbL attribution present. Allergen disclaimer present. API rate-limited.
 
-### Backend tasks
-- [ ] slowapi rate limiting middleware
-- [ ] CORS restricted to production Vercel domain (no wildcard)
-- [ ] Verify 30-day synchronous refresh & 15-minute cooldown metrics/logging in production (D-M1-04)
+### M4 Stage A — Operational Hardening, Backfill Tooling & SEO/Shareability (Completed & Uncommitted, `D-023`)
+- [x] Dependency-free per-IP sliding-window HTTP rate limiting middleware (`app/services/http_rate_limit.py`, `/api/v1/*` protected with `HTTP 429` + `Retry-After` + `ErrorResponse`, `/health` exempt, explicit `trusted_proxy_cidrs_raw` CIDR boundary + multi-header `X-Forwarded-For` handling + single-process vs multi-worker edge-proxy limitation documented)
+- [x] Production CORS validation in `Settings` (requires explicit `https://` origins and rejects empty/wildcard/`null` when `app_env="production"`)
+- [x] Sanitized structured operational JSON logging (`app/services/observability.py`) covering lookup fresh hits, cache-miss fetches, refreshes, failure/stale fallbacks, cooldown skips, fail-closed exposure suppression, and `429` ingress rate limits
+- [x] Safe offline scoring backfill service & CLI (`app/services/scoring_backfill.py`, `app/cli/scoring_backfill.py`): default read-only `--dry-run`, hard fail-closed `STAGE5_SCIENTIFIC_APPROVAL_GRANTED = False` gate + explicit `--confirm-stage5-approved` operator acknowledgement (`--confirm-stage5-approved` alone cannot authorize writes), global Rev19 lock order (`products FOR NO KEY UPDATE` -> `product_source_records FOR UPDATE`), keyset pagination, idempotency, integrity-error isolation, and JSON/text audit reporting *(live execution blocked & not performed pending M3 Stage 5 scientific approval)*
+- [x] Next.js `generateMetadata` + OpenGraph cards, React `cache()` single-fetch deduplication on `/product/[barcode]`, dynamic `/compare` metadata, conservative script-escaped Schema.org `Product` / `NutritionInformation` JSON-LD (`frontend/lib/metadata.ts`), and root `frontend/app/global-error.tsx` recovery boundary
+- [x] Allergen badges refined (`contains` / `may_contain` / `free_from` / `unknown` with legal disclaimer — delivered in M1-Frontend & D-016)
+- [x] Open Food Facts attribution in footer (ODbL 1.0 compliance — delivered in M1-Frontend & Stage 4)
+- [x] OpenSpec `openspec/specs/operational-hardening-and-backfill/spec.md` & architecture decision `D-023`
 
-### Frontend tasks
-- [ ] Allergen badges refined: `contains` / `may_contain` / `free_from` / `unknown` with legal disclaimer (D-016)
-- [ ] Open Food Facts attribution in footer (ODbL 1.0 compliance)
-- [ ] Error boundary pages
-- [ ] Next.js `metadata` API: page titles, `og:` tags for shareable product pages
-- [ ] JSON-LD structured data on product pages
-
-### Infrastructure tasks
-- [ ] Backend hosting provider selected and deployed (compare Render / Railway / Fly.io — see D-010)
+### M4 Stage B — Infrastructure & Public Release (Pending Hosting, Hardware QA & M3 Stage 5 Approval)
+- [ ] Backend hosting provider selected and deployed (compare Render / Railway / Fly.io — see D-010; shared edge proxy rate limiting for multi-worker setups)
 - [ ] Confirm no cold-start spin-down on selected hosting tier
 - [ ] Vercel project connected to `frontend/`
-- [ ] Supabase project provisioned; connection string added to production environment variables
+- [ ] Supabase project provisioned; connection string & `DATABASE_URL` / `TRUSTED_PROXY_CIDRS` / production `CORS_ORIGINS` added cleanly
 - [ ] Supabase storage: set alert at 400 MB
-- [ ] CORS updated to restrict to production frontend domain
-
-### Dependencies to learn
-- Next.js metadata API (~1 hr)
-- JSON-LD structured data (~1–2 hrs)
-- slowapi middleware (~1 hr)
+- [ ] Interactive Chrome desktop/`375px` mobile QA and `/scan` hardware camera QA completed
+- [ ] Post-M3 Stage 5 scientific approval obtained before running `--execute --confirm-stage5-approved` backfill or enabling rollout flags (`off_v36_enabled`, `scoring_compute_enabled`, `scoring_public_exposure_enabled`)
 
 ---
 

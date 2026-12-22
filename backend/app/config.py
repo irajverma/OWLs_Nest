@@ -6,6 +6,10 @@ Local dev: values come from backend/.env (created from .env.example).
 Production: values come from the hosting provider's environment.
 """
 
+import ipaddress
+from typing import Self
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -72,6 +76,48 @@ class Settings(BaseSettings):
     scoring_compute_enabled: bool = False
     # Stage 4 public API scoring projection (default disabled; fails closed if compute=False)
     scoring_public_exposure_enabled: bool = False
+
+    # ------------------------------------------------------------------
+    # M4 Stage A HTTP Ingress Rate Limiting & Reverse-Proxy Trust
+    # ------------------------------------------------------------------
+    http_rate_limit_enabled: bool = True
+    http_rate_limit_per_minute: int = 60
+    http_rate_limit_max_clients: int = 10_000
+    # Comma-separated trusted proxy CIDRs (empty => ignore X-Forwarded-For completely)
+    trusted_proxy_cidrs_raw: str = ""
+
+    @property
+    def trusted_proxy_networks(
+        self,
+    ) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+        networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+        for raw in self.trusted_proxy_cidrs_raw.split(","):
+            cleaned = raw.strip()
+            if cleaned:
+                networks.append(ipaddress.ip_network(cleaned, strict=False))
+        return tuple(networks)
+
+    @model_validator(mode="after")
+    def _validate_runtime_security_settings(self) -> Self:
+        if self.http_rate_limit_per_minute < 1:
+            raise ValueError("http_rate_limit_per_minute must be >= 1.")
+        if self.http_rate_limit_max_clients < 1:
+            raise ValueError("http_rate_limit_max_clients must be >= 1.")
+        # Validate CIDR formatting upfront even outside production
+        _ = self.trusted_proxy_networks
+
+        if self.app_env.strip().lower() == "production":
+            origins = self.cors_origins
+            if not origins:
+                raise ValueError(
+                    "Production CORS configuration requires at least one explicit HTTPS origin."
+                )
+            for origin in origins:
+                if origin == "*" or "*" in origin or origin.lower() == "null":
+                    raise ValueError(f"Production CORS forbids wildcard or null origin: {origin!r}")
+                if not origin.lower().startswith("https://"):
+                    raise ValueError(f"Production CORS requires https:// origins, got {origin!r}")
+        return self
 
     @property
     def effective_scoring_public_exposure(self) -> bool:

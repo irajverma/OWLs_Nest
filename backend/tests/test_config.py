@@ -86,3 +86,59 @@ def test_scoring_public_exposure_fails_closed_when_compute_disabled(
         scoring_public_exposure_enabled=True,
     )
     assert s_enabled.effective_scoring_public_exposure is True
+
+
+def test_http_rate_limit_and_proxy_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    s = _isolated_settings(monkeypatch)
+    assert s.http_rate_limit_enabled is True
+    assert s.http_rate_limit_per_minute == 60
+    assert s.http_rate_limit_max_clients == 10_000
+    assert s.trusted_proxy_networks == ()
+
+
+def test_trusted_proxy_cidrs_and_rate_limit_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s = _isolated_settings(
+        monkeypatch,
+        trusted_proxy_cidrs_raw="10.0.0.0/8, 172.16.0.0/12",
+        http_rate_limit_per_minute=120,
+        http_rate_limit_max_clients=500,
+    )
+    assert [str(net) for net in s.trusted_proxy_networks] == ["10.0.0.0/8", "172.16.0.0/12"]
+
+    with pytest.raises(ValueError, match="http_rate_limit_per_minute"):
+        _isolated_settings(monkeypatch, http_rate_limit_per_minute=0)
+
+    with pytest.raises(ValueError, match="http_rate_limit_max_clients"):
+        _isolated_settings(monkeypatch, http_rate_limit_max_clients=0)
+
+    with pytest.raises(ValueError):
+        _isolated_settings(monkeypatch, trusted_proxy_cidrs_raw="not-a-cidr")
+
+
+def test_production_cors_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    s_ok = _isolated_settings(
+        monkeypatch,
+        app_env="production",
+        cors_origins_raw="https://app.owlsnest.example,https://www.owlsnest.example",
+    )
+    assert s_ok.cors_origins == [
+        "https://app.owlsnest.example",
+        "https://www.owlsnest.example",
+    ]
+
+    for bad_cors in (
+        "",
+        "*",
+        "null",
+        "http://app.owlsnest.example",
+        "https://*.owlsnest.example",
+        "https://ok.example,http://insecure.example",
+    ):
+        with pytest.raises(ValueError, match="Production CORS"):
+            _isolated_settings(
+                monkeypatch,
+                app_env="production",
+                cors_origins_raw=bad_cors,
+            )
