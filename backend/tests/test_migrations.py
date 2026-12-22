@@ -29,10 +29,10 @@ def _alembic_config() -> Config:
 
 
 def test_alembic_has_single_head_revision() -> None:
-    """Verify migration graph has single head 0003 chained cleanly from 0001 -> 0002 -> 0003."""
+    """Verify migration graph has single head 0004 chained cleanly from 0001 -> 0002 -> 0003 -> 0004."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0003"]
+    assert heads == ["0004"]
     rev_0001 = script.get_revision("0001")
     assert rev_0001 is not None
     assert rev_0001.down_revision is None
@@ -47,6 +47,11 @@ def test_alembic_has_single_head_revision() -> None:
     assert rev_0003 is not None
     assert rev_0003.down_revision == "0002"
     assert Path(rev_0003.path).name == "0003_proposal_b_source_snapshots_and_observations.py"
+
+    rev_0004 = script.get_revision("0004")
+    assert rev_0004 is not None
+    assert rev_0004.down_revision == "0003"
+    assert Path(rev_0004.path).name == "0004_scoring_results.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -74,11 +79,20 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "ck_obs_selected_eligibility_consistency",
         "ck_obs_canonical_unit_key_match",
         "ck_provenance_log_outcome",
+        "uq_scoring_results_product_engine_hash",
+        "ck_scoring_results_engine_version",
+        "ck_scoring_results_scoreable_consistency",
+        "fk_products_current_scoring_result_id",
     ):
         assert constraint_name in up_sql
 
     assert "ALTER COLUMN value_numeric TYPE NUMERIC" in up_sql
     assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
+
+    command.downgrade(_alembic_config(), "0004:0003", sql=True)
+    down_0004_sql = capsys.readouterr().out
+    assert "DROP COLUMN current_scoring_result_id" in down_0004_sql
+    assert "DROP TABLE scoring_results" in down_0004_sql
 
     command.downgrade(_alembic_config(), "0003:0002", sql=True)
     down_0003_sql = capsys.readouterr().out
@@ -92,7 +106,7 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
 
     command.downgrade(_alembic_config(), "0001:base", sql=True)
     down_sql = capsys.readouterr().out
-    combined_down_sql = down_0003_sql + down_sql
+    combined_down_sql = down_0004_sql + down_0003_sql + down_sql
     for table_name in Base.metadata.tables:
         assert f"DROP TABLE {table_name}" in combined_down_sql
 
@@ -127,8 +141,8 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables) or rev != "0003":
-        pytest.skip("Migration 0003 has not been applied to local PostgreSQL public schema yet.")
+    if not expected.issubset(tables) or rev != "0004":
+        pytest.skip("Migration 0004 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
 
@@ -334,7 +348,6 @@ def test_live_db_migration_0003_proposal_b_backfill_and_fail_closed_downgrade() 
 
         # Upgrade 0002 -> 0003: local_rate_limit keeps cooldown_until=NULL, upstream failure gets cooldown
         command.upgrade(cfg, "0003")
-        command.check(cfg)
 
         rl_cooldown = asyncio.run(
             _run_temp_sql(
@@ -370,6 +383,124 @@ def test_live_db_migration_0003_proposal_b_backfill_and_fail_closed_downgrade() 
         )
         command.downgrade(cfg, "0002")
         command.upgrade(cfg, "head")
+        command.check(cfg)
+    finally:
+        settings.database_url = original_db_url
+        asyncio.run(_drop_temp_db())
+
+
+def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
+    """Verify 0003->0004->0003->0004 migration lifecycle on an isolated temp Postgres DB."""
+    from sqlalchemy.engine import make_url
+
+    base_url = make_url(settings.database_url)
+    admin_url = base_url.set(database="postgres")
+    temp_db_name = f"owls_mig04_test_{uuid.uuid4().hex[:10]}"
+    temp_url = base_url.set(database=temp_db_name)
+
+    async def _create_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _drop_temp_db() -> None:
+        eng = create_async_engine(admin_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
+        try:
+            async with eng.connect() as conn:
+                await conn.execute(
+                    text(
+                        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                        "WHERE datname = :db AND pid <> pg_backend_pid()"
+                    ),
+                    {"db": temp_db_name},
+                )
+                await conn.execute(text(f'DROP DATABASE IF EXISTS "{temp_db_name}"'))
+        finally:
+            await eng.dispose()
+
+    async def _run_temp_sql(stmt: str, params: dict[str, object] | None = None) -> object:
+        eng = create_async_engine(temp_url, poolclass=pool.NullPool)
+        try:
+            async with eng.begin() as conn:
+                res = await conn.execute(text(stmt), params or {})
+                if res.returns_rows:
+                    return res.scalar()
+                return None
+        finally:
+            await eng.dispose()
+
+    try:
+        asyncio.run(_create_temp_db())
+    except (OperationalError, OSError) as exc:
+        pytest.skip(f"PostgreSQL 16 not reachable for isolated 0004 migration test: {exc}")
+
+    original_db_url = settings.database_url
+    try:
+        settings.database_url = temp_url.render_as_string(hide_password=False)
+        cfg = _alembic_config()
+
+        command.upgrade(cfg, "0003")
+        pid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO products (id, gtin14, barcode, barcode_format, product_type) "
+                "VALUES (:pid, '03017620422003', '3017620422003', 'EAN_13', 'food')",
+                {"pid": pid},
+            )
+        )
+
+        command.upgrade(cfg, "0004")
+        command.check(cfg)
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0004"
+
+        sid = uuid.uuid4()
+        hex64 = "a" * 64
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, taxonomy_hash, tag_source_rule_hash, input_hash, "
+                "profile, basis, sugar_basis, scoreable, is_interval, score, grade, input_snapshot) "
+                "VALUES (:sid, :pid, 'v1.1.0', :h1, :h2, :h3, "
+                "'general_solid_foods_100g', '100g', 'added_sugars', true, false, 80.00, 'A', '{}'::jsonb)",
+                {"sid": sid, "pid": pid, "h1": hex64, "h2": hex64, "h3": hex64},
+            )
+        )
+        asyncio.run(
+            _run_temp_sql(
+                "UPDATE products SET current_scoring_result_id = :sid WHERE id = :pid",
+                {"sid": sid, "pid": pid},
+            )
+        )
+        assert (
+            asyncio.run(
+                _run_temp_sql(
+                    "SELECT current_scoring_result_id FROM products WHERE id = :pid",
+                    {"pid": pid},
+                )
+            )
+            == sid
+        )
+
+        # Deleting scoring_results row sets pointer to NULL via ON DELETE SET NULL
+        asyncio.run(_run_temp_sql("DELETE FROM scoring_results WHERE id = :sid", {"sid": sid}))
+        assert (
+            asyncio.run(
+                _run_temp_sql(
+                    "SELECT current_scoring_result_id FROM products WHERE id = :pid",
+                    {"pid": pid},
+                )
+            )
+            is None
+        )
+
+        command.downgrade(cfg, "0003")
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0003"
+        assert asyncio.run(_run_temp_sql("SELECT to_regclass('public.scoring_results')")) is None
+        command.upgrade(cfg, "head")
+        command.check(cfg)
     finally:
         settings.database_url = original_db_url
         asyncio.run(_drop_temp_db())

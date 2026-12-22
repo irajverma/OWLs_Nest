@@ -9,6 +9,7 @@ from sqlalchemy import (
     CHAR,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Index,
     Numeric,
     String,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from app.models.ingredient import ProductIngredient
     from app.models.nutrition import ProductNutrition
     from app.models.provenance_log import DataProvenanceLog
+    from app.models.scoring_result import ScoringResultRecord
     from app.models.source_record import ProductSourceRecord
 
 
@@ -38,6 +40,7 @@ class Product(Base):
     __table_args__ = (
         UniqueConstraint("gtin14", name="uq_products_gtin14"),
         Index("ix_products_barcode", "barcode"),
+        Index("ix_products_current_scoring_result_id", "current_scoring_result_id"),
         CheckConstraint(
             "barcode_format IS NULL OR barcode_format IN ('EAN_8', 'UPC_A', 'EAN_13', 'GTIN_14')",
             name="ck_products_barcode_format",
@@ -113,6 +116,16 @@ class Product(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    current_scoring_result_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "scoring_results.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_products_current_scoring_result_id",
+        ),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -153,4 +166,16 @@ class Product(Base):
         "DataProvenanceLog",
         back_populates="product",
         passive_deletes=True,
+    )
+    scoring_results: Mapped[list["ScoringResultRecord"]] = relationship(
+        "ScoringResultRecord",
+        foreign_keys="ScoringResultRecord.product_id",
+        back_populates="product",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    current_scoring_result: Mapped["ScoringResultRecord | None"] = relationship(
+        "ScoringResultRecord",
+        foreign_keys=[current_scoring_result_id],
+        post_update=True,
     )

@@ -12,11 +12,17 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
 ENGINE_VERSION_V1 = "v1.0.0"
+ENGINE_VERSION_V1_1 = "v1.1.0"
+INPUT_SCHEMA_VERSION_V1_1 = "scoring-input-v1.1.0"
 DERIVATION_RULE_VERSION_M1C_V1 = "m1c-v1"
 CATEGORY_ROUTING_RULE_VERSION_V1 = "v1.0.0"
+CATEGORY_ROUTING_RULE_VERSION_V1_1 = "v1.1.0"
 TAG_SOURCE_CLASSIFICATION_RULE_VERSION_V1 = "v1.0.0"
+TAG_SOURCE_CLASSIFICATION_RULE_VERSION_V1_1 = "v1.1.0"
 TAXONOMY_VERSION_V1 = "v1.0.0"
+TAXONOMY_VERSION_V1_1 = "v1.1.0"
 TAG_SOURCE_RULE_VERSION_V1 = "v1.0.0"
+TAG_SOURCE_RULE_VERSION_V1_1 = "v1.1.0"
 
 MAX_RAW_SCHEMA_SANITIZE_DEPTH = 4
 
@@ -240,10 +246,75 @@ WithholdingReason = Literal[
     "added_sugars_exceeds_total_sugars",
     "withheld_insufficient_positive_data",
 ]
+WithholdingReasonV1_1 = Literal[
+    "unsupported_product_type",
+    "unsupported_source_schema_version",
+    "malformed_categories_tags",
+    "missing_categories_tags",
+    "missing_or_invalid_nutriments",
+    "missing_or_invalid_v36_nutrition",
+    "unsupported_nutrition_preparation",
+    "out_of_profile_coverage",
+    "ambiguous_category",
+    "unknown_category_provenance_source",
+    "invalid_or_conflicting_required_nutrient",
+    "not_applicable_required_nutrient",
+    "conflicting_or_invalid_total_sugars",
+    "invalid_or_conflicting_positive_nutrient",
+    "not_applicable_positive_nutrient",
+    "ineligible_value_origin",
+    "mismatched_nutrient_basis",
+    "unsupported_nutrient_unit",
+    "ineligible_numeric_value",
+    "ineligible_derived_nutrient",
+    "missing_required_negative_nutrient",
+    "missing_or_ineligible_added_sugars",
+    "added_sugars_exceeds_total_sugars",
+    "withheld_insufficient_positive_data",
+]
+InputCompletenessStage = Literal[
+    "withheld_gate1",
+    "withheld_gate2",
+    "withheld_gate3",
+    "evaluated_gate4_or_5",
+]
+Gate1SubstageStopped = Literal[
+    "none",
+    "product_type",
+    "schema_version",
+    "categories_tags_malformed",
+    "categories_tags_missing",
+    "nutrition_container",
+    "nutrition_preparation",
+]
+TagsSourcesStateV1_1 = Literal[
+    "present",
+    "absent",
+    "null",
+    "malformed",
+    "partial_for_exclusions",
+    "not_evaluated",
+]
+CategoryProvenanceV1_1 = Literal[
+    "attributed_accepted",
+    "attributed_non_allowlisted",
+    "attributed_unknown_source",
+    "unattributed_or_empty",
+    "malformed",
+    "not_evaluated",
+]
 
 
 class ScoringSerializationError(ValueError):
     """Raised when canonical hash serialization encounters an unsupported type or key."""
+
+
+class ScoringObservationIntegrityError(ValueError):
+    """Raised when v3.6 observation metadata or obs-v2 hashes fail pre-gate integrity."""
+
+
+class UnsupportedScoringSourceError(ValueError):
+    """Raised when source_api_version is unsupported or incompatible with requested engine."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,6 +409,77 @@ class ScoringInput:
 
 
 @dataclass(frozen=True, slots=True)
+class ScoringInputV1_1:
+    """Canonical unified Stage 3B v1.1.0 scoring input snapshot for OFF v3.6."""
+
+    input_schema_version: str
+    engine_version: str
+    source_api_version: str
+    derivation_rule_version: str
+    category_routing_rule_version: str
+    taxonomy_hash: str
+    tag_source_classification_rule_version: str
+    tag_source_rule_hash: str
+    input_completeness_stage: InputCompletenessStage
+    gate1_substage_stopped: Gate1SubstageStopped
+    raw_product_type: Mapping[str, Any]
+    raw_schema_version: Mapping[str, Any]
+    source_schema_version: int | None
+    categories_tags_state: CategoryTagsState
+    raw_categories_tags_snapshot: Any
+    normalized_categories_tags: tuple[str, ...]
+    raw_v36_nutrition_state: str
+    raw_aggregated_preparation: Mapping[str, Any] | str
+    observation_hash_version: Literal["obs-v2"] | None
+    observation_set_hash: str | None
+    tags_sources_state: TagsSourcesStateV1_1
+    tags_sources_canonical: Mapping[str, tuple[str, ...]]
+    tags_sources_error_detail: str | None
+    category_provenance: CategoryProvenanceV1_1
+    profile: ScoringProfile | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasis | None
+    nutrients: tuple[ScoringNutrientSnapshot, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "raw_product_type",
+            _freeze_canonical_mapping(self.raw_product_type, field_name="raw_product_type"),
+        )
+        object.__setattr__(
+            self,
+            "raw_schema_version",
+            _freeze_canonical_mapping(self.raw_schema_version, field_name="raw_schema_version"),
+        )
+        object.__setattr__(
+            self,
+            "raw_categories_tags_snapshot",
+            _freeze_canonical_value(self.raw_categories_tags_snapshot),
+        )
+        if isinstance(self.raw_aggregated_preparation, Mapping):
+            object.__setattr__(
+                self,
+                "raw_aggregated_preparation",
+                _freeze_canonical_mapping(
+                    self.raw_aggregated_preparation,
+                    field_name="raw_aggregated_preparation",
+                ),
+            )
+        elif self.raw_aggregated_preparation != "not_evaluated":
+            raise ScoringSerializationError(
+                "raw_aggregated_preparation must be a Mapping or 'not_evaluated'."
+            )
+        object.__setattr__(
+            self,
+            "tags_sources_canonical",
+            _freeze_canonical_mapping(
+                self.tags_sources_canonical, field_name="tags_sources_canonical"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ScoringResult:
     """Deterministic output of OWL's Nest Nutrition Scoring Engine."""
 
@@ -354,7 +496,7 @@ class ScoringResult:
     grade: GradeBand | None
     grade_min: GradeBand | None
     grade_max: GradeBand | None
-    withholding_reason: WithholdingReason | None
+    withholding_reason: WithholdingReason | WithholdingReasonV1_1 | None
     missing_inputs: tuple[str, ...]
     warnings: tuple[str, ...]
     negative_points: int | None

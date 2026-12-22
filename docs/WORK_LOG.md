@@ -678,3 +678,29 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 - `openspec validate --all` validated.
 - Documentation consistency & `git diff --check` verified.
 - Zero Stage 3B code, migrations, config changes, database writes, or commits executed.
+
+---
+
+## 2026-12-22 — Stage 3B (`v1.1.0`) Backend Implementation, Independent Audit (`ACCEPT`) & Documentation Closure
+
+### Work done
+- **Committed & Pushed Stage 3B Docs Baseline (`39f8141`):** Locally committed and pushed the Stage 3B `v1.1.0` methodology addendum (`docs/SCORING_METHODOLOGY_V1_1.md`, `D-021`, updated docs) to `origin/main` (`39f8141`).
+- **Implemented Stage 3B (`v1.1.0`) Backend Scope (`39f8141` + uncommitted):**
+  - Preserved frozen `v1.0.0` completely untouched (`v1.py`, `taxonomy.py`, `adapter.py`, `hashing.py`, `registry.py`, `__init__.py`, `docs/SCORING_METHODOLOGY_V1.md`, and all `23` reference vectors).
+  - Implemented separate `v1.1.0` engine & dispatcher (`types.py`, `taxonomy_v1_1.py`, `adapter_v1_1.py`, `v1_1.py`, `dispatcher.py`) enforcing strict `v3 -> v1.0.0` / `v3.6 -> v1.1.0` routing, `D-020`/`D-021` category provenance rules, approved `packaging` (`declared`) and `manufacturer` (`inferred`) Gate 4 nutrition eligibility, exact Gate 1–5 precedence, pre-gate `ScoringObservationIntegrityError` enforcement, canonical `ScoringInputV1_1` serialization, and JSONB canonical re-serialization verification (`verify_input_snapshot_hash`).
+  - Added `ScoringResultRecord`, `Product.current_scoring_result_id` (`ON DELETE SET NULL`), Alembic `0004_scoring_results` (applied cleanly to `owls_nest_db`), `Settings.scoring_compute_enabled = False`, and explicit-query `ProductLookupService` hydration/persistence/lock-order integration (`P2a`/`P2b`/`P2c`/`P3`/`P4`/`Branch D`).
+  - Added Stage 3B unit, Gate 4–5 synthetic/reference, 20-fixture Gate 1–3, migration `0004`, JSONB re-serialization, and live PostgreSQL integration tests (`test_scoring_v1_1.py`, `test_scoring_stage3b_db.py`, `test_migrations.py`, `test_models.py`, `test_config.py`). Stage 4 public scoring/API/UI remains deferred.
+- **Stabilization & Independent Audit (`ACCEPT`):** Restored early registry/init edits cleanly into `dispatcher.py`, fixed `ValidatedBarcode.barcode_format` hydration and explicit DB queries to avoid async `MissingGreenlet` lazy loads, brought up Docker PostgreSQL 16 (`owls_nest_db`), and completed an independent read-only audit (`ACCEPT`, zero defects identified). Recorded residual test limitations: `P2c` CAS overwrite, `Branch C` fenced claim loss, and `Branch D` `invalidated_non_food` under `scoring_compute_enabled=True` were not separately isolated in `test_scoring_stage3b_db.py` (relying on shared audited paths).
+
+### Files created / modified (uncommitted; `0` staged)
+- **Modified tracked (`11`):** `backend/app/config.py`, `backend/app/models/{__init__,product}.py`, `backend/app/services/product_lookup.py`, `backend/app/services/scoring/types.py`, `backend/tests/{test_config,test_migrations,test_models}.py`, plus doc closure (`docs/{PROJECT_STATUS,ROADMAP,WORK_LOG}.md`).
+- **Created untracked (`8`):** `backend/alembic/versions/0004_scoring_results.py`, `backend/app/models/scoring_result.py`, `backend/app/services/scoring/{adapter_v1_1,dispatcher,taxonomy_v1_1,v1_1}.py`, `backend/tests/{test_scoring_stage3b_db,test_scoring_v1_1}.py`.
+
+### Verification
+- Full backend regression suite (live PostgreSQL 16 at `0004 (head)`): **`432 passed, 0 failed, 0 skipped`** (incl. `84/84` frozen `v1.0.0`, all `23` reference vectors, all Proposal B tests, and Stage 3B suites).
+- Ruff lint (`ruff check app tests`) & formatting (`ruff format --check app tests`, `78` files): **passed**.
+- `alembic current` (`0004 (head)`) & `alembic check` (`No new upgrade operations detected.`): **passed**.
+- `openspec validate --all`: **2 passed, 0 failed**.
+
+### Git & Milestone Boundaries
+- No staging, committing, pushing, or Stage 4 work executed; `HEAD` remains at `39f8141`.

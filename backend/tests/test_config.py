@@ -63,3 +63,4 @@ def test_lookup_cache_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.refresh_lease_seconds == 45
     assert s.refresh_failure_cooldown_minutes == 15
     assert s.lookup_lock_max_entries == 1024
+    assert s.scoring_compute_enabled is False

@@ -48,6 +48,7 @@ from app.models import (
     ProductNutrition,
     ProductNutritionObservation,
     ProductSourceRecord,
+    ScoringResultRecord,
 )
 from app.services.barcode import (
     BarcodeValidationError,
@@ -68,9 +69,20 @@ from app.services.normalization_types import (
     NormalizedProduct,
     resolve_normalization_contract,
 )
+from app.services.scoring.dispatcher import (
+    SourceScoringEvaluation,
+    evaluate_score_for_source,
+    normalized_from_persisted_models,
+    verify_input_snapshot_hash,
+)
+from app.services.scoring.types import (
+    ScoringObservationIntegrityError,
+    ScoringSerializationError,
+    UnsupportedScoringSourceError,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -975,11 +987,17 @@ class ProductLookupService:
         failure_cooldown: timedelta | None = None,
         now_fn: Callable[[], datetime] | None = None,
         worker_contract_version: str | None = None,
+        scoring_compute_enabled: bool | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._off_client = off_client
         self._lock_registry = lock_registry or KeyedLockRegistry(
             max_entries=settings.lookup_lock_max_entries
+        )
+        self._scoring_compute_enabled = (
+            settings.scoring_compute_enabled
+            if scoring_compute_enabled is None
+            else bool(scoring_compute_enabled)
         )
         self._cache_ttl = (
             timedelta(days=settings.product_cache_ttl_days) if cache_ttl is None else cache_ttl
@@ -1088,6 +1106,310 @@ class ProductLookupService:
             src_stmt = src_stmt.with_for_update()
         source_record = await session.scalar(src_stmt)
         return product, source_record
+
+    async def _evaluate_and_persist_scoring(
+        self,
+        session: AsyncSession,
+        *,
+        product_id: uuid.UUID,
+        source_record_id: uuid.UUID,
+        now_expr: Any,
+        raw_payload_override: Mapping[str, Any] | None = None,
+    ) -> uuid.UUID | None:
+        """Evaluate scoring under held product->source locks, persist, and set pointer."""
+        if not self._scoring_compute_enabled:
+            return None
+
+        await session.flush()
+
+        loaded_product = await session.scalar(
+            select(Product)
+            .where(Product.id == product_id)
+            .execution_options(populate_existing=True)
+        )
+        loaded_source = await session.scalar(
+            select(ProductSourceRecord)
+            .where(ProductSourceRecord.id == source_record_id)
+            .execution_options(populate_existing=True)
+        )
+        if loaded_product is None or loaded_source is None:
+            raise ObservationIntegrityError(
+                f"Missing product ({product_id}) or source ({source_record_id}) during scoring."
+            )
+
+        nutrition_rows = list(
+            (
+                await session.scalars(
+                    select(ProductNutrition)
+                    .where(ProductNutrition.product_id == product_id)
+                    .order_by(ProductNutrition.nutrient_key.asc(), ProductNutrition.basis.asc())
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+        obs_rows = list(
+            (
+                await session.scalars(
+                    select(ProductNutritionObservation)
+                    .where(ProductNutritionObservation.source_record_id == source_record_id)
+                    .order_by(
+                        ProductNutritionObservation.set_kind.asc(),
+                        ProductNutritionObservation.set_ordinal.asc(),
+                        ProductNutritionObservation.observation_ordinal.asc(),
+                    )
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        )
+
+        is_v36 = loaded_source.source_api_version == "v3.6"
+        if is_v36:
+            await self._verify_three_way_observation_hash(
+                session,
+                source_record_id=loaded_source.id,
+                expected_hash_version=loaded_source.observation_hash_version,
+                expected_hash=loaded_source.observation_set_hash,
+            )
+
+        if raw_payload_override is not None:
+            effective_raw_payload = raw_payload_override
+        else:
+            raw_payload_text = await session.scalar(
+                select(cast(ProductSourceRecord.raw_payload, Text)).where(
+                    ProductSourceRecord.id == loaded_source.id
+                )
+            )
+            if raw_payload_text is None:
+                raise ObservationIntegrityError(
+                    f"Missing raw_payload text on source record {loaded_source.id} during scoring."
+                )
+            effective_raw_payload = parse_bounded_json_text(
+                raw_payload_text,
+                parse_float="decimal" if is_v36 else "float",
+                reject_duplicate_keys=is_v36,
+                require_object_root=True,
+            )
+
+        hydrated_norm = normalized_from_persisted_models(
+            loaded_product,
+            loaded_source,
+            nutrition_rows=nutrition_rows,
+            observations=obs_rows,
+        )
+        try:
+            eval_res = evaluate_score_for_source(
+                hydrated_norm,
+                raw_payload=effective_raw_payload,
+                db_observations=obs_rows,
+            )
+        except (
+            ScoringObservationIntegrityError,
+            UnsupportedScoringSourceError,
+            ScoringSerializationError,
+            CanonicalSerializationError,
+        ) as exc:
+            raise ObservationIntegrityError(
+                f"Scoring pre-persistence integrity failure for source record "
+                f"{loaded_source.id}: {exc}"
+            ) from exc
+
+        res = eval_res.result
+        inserted = (
+            await session.execute(
+                pg_insert(ScoringResultRecord)
+                .values(
+                    product_id=product_id,
+                    source_record_id=source_record_id,
+                    engine_version=res.engine_version,
+                    taxonomy_hash=eval_res.taxonomy_hash,
+                    tag_source_rule_hash=eval_res.tag_source_rule_hash,
+                    input_hash=res.input_hash,
+                    profile=res.profile,
+                    basis=res.basis,
+                    sugar_basis=res.sugar_basis,
+                    scoreable=res.scoreable,
+                    is_interval=res.is_interval,
+                    score=res.score,
+                    score_min=res.score_min,
+                    score_max=res.score_max,
+                    grade=res.grade,
+                    grade_min=res.grade_min,
+                    grade_max=res.grade_max,
+                    withholding_reason=res.withholding_reason,
+                    missing_inputs=list(res.missing_inputs),
+                    warnings=list(res.warnings),
+                    negative_points=res.negative_points,
+                    positive_points_min=res.positive_points_min,
+                    positive_points_max=res.positive_points_max,
+                    protein_capped=res.protein_capped,
+                    input_snapshot=eval_res.input_snapshot,
+                    computed_at=now_expr,
+                )
+                .on_conflict_do_nothing(constraint="uq_scoring_results_product_engine_hash")
+                .returning(ScoringResultRecord.id, ScoringResultRecord.input_snapshot)
+            )
+        ).first()
+
+        if inserted is not None:
+            score_id = inserted.id
+            persisted_snapshot = inserted.input_snapshot
+        else:
+            existing_score = await session.scalar(
+                select(ScoringResultRecord)
+                .where(
+                    ScoringResultRecord.product_id == product_id,
+                    ScoringResultRecord.engine_version == res.engine_version,
+                    ScoringResultRecord.input_hash == res.input_hash,
+                )
+                .execution_options(populate_existing=True)
+            )
+            if existing_score is None:
+                raise ObservationIntegrityError(
+                    f"Missing conflicted scoring_results row for product {product_id} "
+                    f"({res.engine_version}, {res.input_hash})."
+                )
+            score_id = existing_score.id
+            persisted_snapshot = existing_score.input_snapshot
+
+        if not verify_input_snapshot_hash(persisted_snapshot, res.input_hash):
+            raise ObservationIntegrityError(
+                f"Persisted scoring_results JSONB snapshot hash mismatch for row {score_id} "
+                f"(expected={res.input_hash!r})."
+            )
+
+        await session.execute(
+            update(Product)
+            .where(Product.id == product_id)
+            .values(
+                current_scoring_result_id=score_id,
+                updated_at=now_expr,
+            )
+        )
+        return score_id
+
+    async def evaluate_persisted_product(self, gtin14: str) -> SourceScoringEvaluation:
+        """Hydrate persisted models + JSONB snapshot and evaluate strictly without writes."""
+        async with self._session_factory() as session:
+            product = await session.scalar(
+                select(Product)
+                .where(Product.gtin14 == gtin14)
+                .execution_options(populate_existing=True)
+            )
+            if product is None:
+                raise ProductNotFoundError(
+                    f"Product {gtin14} not found for scoring hydration.",
+                    gtin14=gtin14,
+                    submitted_barcode=gtin14,
+                    reason="not_found",
+                )
+            source_record = await session.scalar(
+                select(ProductSourceRecord)
+                .where(
+                    ProductSourceRecord.product_id == product.id,
+                    ProductSourceRecord.source_name == _SOURCE_NAME,
+                )
+                .execution_options(populate_existing=True)
+            )
+            if source_record is None:
+                raise ObservationIntegrityError(
+                    f"Source record missing on product {gtin14} during scoring hydration."
+                )
+
+            nutrition_rows = list(
+                (
+                    await session.scalars(
+                        select(ProductNutrition)
+                        .where(ProductNutrition.product_id == product.id)
+                        .order_by(ProductNutrition.nutrient_key.asc(), ProductNutrition.basis.asc())
+                        .execution_options(populate_existing=True)
+                    )
+                ).all()
+            )
+            obs_rows = list(
+                (
+                    await session.scalars(
+                        select(ProductNutritionObservation)
+                        .where(ProductNutritionObservation.source_record_id == source_record.id)
+                        .order_by(
+                            ProductNutritionObservation.set_kind.asc(),
+                            ProductNutritionObservation.set_ordinal.asc(),
+                            ProductNutritionObservation.observation_ordinal.asc(),
+                        )
+                        .execution_options(populate_existing=True)
+                    )
+                ).all()
+            )
+
+            is_v36 = source_record.source_api_version == "v3.6"
+            if is_v36:
+                await self._verify_three_way_observation_hash(
+                    session,
+                    source_record_id=source_record.id,
+                    expected_hash_version=source_record.observation_hash_version,
+                    expected_hash=source_record.observation_set_hash,
+                )
+
+            raw_payload_text = await session.scalar(
+                select(cast(ProductSourceRecord.raw_payload, Text)).where(
+                    ProductSourceRecord.id == source_record.id
+                )
+            )
+            if raw_payload_text is None:
+                raise ObservationIntegrityError(
+                    f"Missing raw_payload text on source record {source_record.id}."
+                )
+            raw_payload = parse_bounded_json_text(
+                raw_payload_text,
+                parse_float="decimal" if is_v36 else "float",
+                reject_duplicate_keys=is_v36,
+                require_object_root=True,
+            )
+            hydrated = normalized_from_persisted_models(
+                product,
+                source_record,
+                nutrition_rows=nutrition_rows,
+                observations=obs_rows,
+            )
+            try:
+                return evaluate_score_for_source(
+                    hydrated,
+                    raw_payload=raw_payload,
+                    db_observations=obs_rows,
+                )
+            except (
+                ScoringObservationIntegrityError,
+                UnsupportedScoringSourceError,
+                ScoringSerializationError,
+                CanonicalSerializationError,
+            ) as exc:
+                raise ObservationIntegrityError(
+                    f"Persisted scoring evaluation integrity error on {gtin14}: {exc}"
+                ) from exc
+
+    async def verify_current_scoring_snapshot(
+        self, gtin14: str
+    ) -> tuple[ScoringResultRecord, bool]:
+        """Verify stored current_scoring_result JSONB input_snapshot via canonical re-serialization."""
+        async with self._session_factory() as session:
+            product = await session.scalar(
+                select(Product)
+                .where(Product.gtin14 == gtin14)
+                .execution_options(populate_existing=True)
+            )
+            if product is None or product.current_scoring_result_id is None:
+                raise ObservationIntegrityError(
+                    f"Product {gtin14} lacks current_scoring_result_id."
+                )
+            record = await session.scalar(
+                select(ScoringResultRecord)
+                .where(ScoringResultRecord.id == product.current_scoring_result_id)
+                .execution_options(populate_existing=True)
+            )
+            if record is None:
+                raise ObservationIntegrityError(
+                    f"Referenced scoring_results row {product.current_scoring_result_id} missing."
+                )
+            return record, verify_input_snapshot_hash(record.input_snapshot, record.input_hash)
 
     async def _attempt_refresh_claim(
         self,
@@ -1776,6 +2098,13 @@ class ProductLookupService:
                         expected_hash_version=normalized.observation_hash_version,
                         expected_hash=normalized.observation_set_hash,
                     )
+                    await self._evaluate_and_persist_scoring(
+                        session,
+                        product_id=product_id,
+                        source_record_id=inserted_row.id,
+                        now_expr=now_expr,
+                        raw_payload_override=fetched.raw_payload,
+                    )
                     await self._append_provenance_log(
                         session,
                         product_id=product_id,
@@ -1978,6 +2307,13 @@ class ProductLookupService:
                         source_record_id=cas_row.id,
                         expected_hash_version=normalized.observation_hash_version,
                         expected_hash=normalized.observation_set_hash,
+                    )
+                    await self._evaluate_and_persist_scoring(
+                        session,
+                        product_id=product_id,
+                        source_record_id=cas_row.id,
+                        now_expr=now_expr,
+                        raw_payload_override=fetched.raw_payload,
                     )
                     await self._append_provenance_log(
                         session,
@@ -2247,6 +2583,13 @@ class ProductLookupService:
                                 expected_hash_version=normalized.observation_hash_version,
                                 expected_hash=normalized.observation_set_hash,
                             )
+                        await self._evaluate_and_persist_scoring(
+                            session,
+                            product_id=fenced_row.product_id,
+                            source_record_id=identity.record_id,
+                            now_expr=now_expr,
+                            raw_payload_override=fetched.raw_payload,
+                        )
                         await self._append_provenance_log(
                             session,
                             product_id=fenced_row.product_id,
@@ -2339,6 +2682,15 @@ class ProductLookupService:
                     fenced_out = True
                     await tx.rollback()
                 else:
+                    if classification.is_not_found:
+                        await session.execute(
+                            update(Product)
+                            .where(Product.id == matched_product_id)
+                            .values(
+                                current_scoring_result_id=None,
+                                updated_at=now_expr,
+                            )
+                        )
                     await self._append_provenance_log(
                         session,
                         product_id=matched_product_id,
@@ -2840,6 +3192,13 @@ class ProductLookupService:
                     source_record_id=source_record_id,
                     expected_hash_version=normalized.observation_hash_version,
                     expected_hash=normalized.observation_set_hash,
+                )
+                await self._evaluate_and_persist_scoring(
+                    session,
+                    product_id=product.id,
+                    source_record_id=source_record_id,
+                    now_expr=now_expr,
+                    raw_payload_override=decoded_obj,
                 )
                 await tx.commit()
                 return OfflineRenormalizationResult(

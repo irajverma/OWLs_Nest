@@ -66,5 +66,10 @@ class Settings(BaseSettings):
     refresh_failure_cooldown_minutes: int = 15
     lookup_lock_max_entries: int = 1024
 
+    # ------------------------------------------------------------------
+    # Scoring Engine Persistence (M3 Stage 3B — default disabled)
+    # ------------------------------------------------------------------
+    scoring_compute_enabled: bool = False
+
 
 settings = Settings()

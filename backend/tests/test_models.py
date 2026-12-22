@@ -24,6 +24,7 @@ from app.models import (
     ProductNutrition,
     ProductNutritionObservation,
     ProductSourceRecord,
+    ScoringResultRecord,
 )
 
 if TYPE_CHECKING:
@@ -42,8 +43,8 @@ def _unique_constraint_names(table_name: str) -> set[str]:
     return {c.name for c in table.constraints if c.name and c.name.startswith("uq_")}
 
 
-def test_metadata_registers_exactly_seven_proposal_b_tables() -> None:
-    """Ensure Base.metadata registers the six M1 tables plus product_nutrition_observations."""
+def test_metadata_registers_all_stage3b_tables() -> None:
+    """Ensure Base.metadata registers all eight Stage 3B tables including scoring_results."""
     configure_mappers()
     assert sorted(Base.metadata.tables.keys()) == [
         "data_provenance_log",
@@ -53,8 +54,8 @@ def test_metadata_registers_exactly_seven_proposal_b_tables() -> None:
         "product_nutrition_observations",
         "product_source_records",
         "products",
+        "scoring_results",
     ]
-    assert "scoring_results" not in Base.metadata.tables
 
 
 def test_product_columns_constraints_and_relationships() -> None:
@@ -67,7 +68,12 @@ def test_product_columns_constraints_and_relationships() -> None:
     assert "completeness_score" not in products.c
 
     assert "uq_products_gtin14" in _unique_constraint_names("products")
-    assert {idx.name for idx in products.indexes} >= {"ix_products_barcode"}
+    assert {idx.name for idx in products.indexes} >= {
+        "ix_products_barcode",
+        "ix_products_current_scoring_result_id",
+    }
+    assert "current_scoring_result_id" in products.c
+    assert "current_scoring_result_id" not in Base.metadata.tables["product_source_records"].c
     assert {
         "ck_products_barcode_format",
         "ck_products_product_type",
@@ -81,6 +87,7 @@ def test_product_columns_constraints_and_relationships() -> None:
         "allergens": ProductAllergen,
         "source_records": ProductSourceRecord,
         "provenance_logs": DataProvenanceLog,
+        "scoring_results": ScoringResultRecord,
     }
     for rel_name, target_cls in expected_rels.items():
         rel = mapper.relationships[rel_name]
@@ -90,6 +97,7 @@ def test_product_columns_constraints_and_relationships() -> None:
             assert "delete-orphan" not in rel.cascade
         else:
             assert "delete-orphan" in rel.cascade
+    assert mapper.relationships["current_scoring_result"].mapper.class_ is ScoringResultRecord
 
 
 def test_nutrition_and_source_record_constraints_declared() -> None:
@@ -386,7 +394,7 @@ async def test_live_db_allows_fine_precision_and_rejects_magnitude_overflow() ->
     """Verify unconstrained NUMERIC preserves >4 decimal places while enforcing <10^8."""
     async for session in _get_live_session():
         ver = await session.scalar(text("SELECT version_num FROM alembic_version"))
-        if ver not in ("0002", "0003"):
+        if ver not in ("0002", "0003", "0004"):
             pytest.skip("Migration 0002+ has not been applied to public schema.")
 
         product = _make_sample_product()
