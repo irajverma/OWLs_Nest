@@ -16,6 +16,7 @@ const tsFiles = [
   path.join(rootDir, "lib", "api.ts"),
   path.join(rootDir, "lib", "urls.ts"),
   path.join(rootDir, "lib", "product-view.ts"),
+  path.join(rootDir, "lib", "compare.ts"),
   path.join(rootDir, "lib", "scanner.ts"),
   path.join(rootDir, "lib", "scanner-controller.ts"),
   path.join(rootDir, "tests", "barcode.test.ts"),
@@ -23,6 +24,7 @@ const tsFiles = [
   path.join(rootDir, "tests", "api.test.ts"),
   path.join(rootDir, "tests", "urls.test.ts"),
   path.join(rootDir, "tests", "product-view.test.ts"),
+  path.join(rootDir, "tests", "compare.test.ts"),
   path.join(rootDir, "tests", "scanner.test.ts"),
   path.join(rootDir, "tests", "scanner-controller.test.ts"),
 ];
@@ -53,6 +55,7 @@ const compiledTestFiles = [
   path.join(outDir, "tests", "api.test.js"),
   path.join(outDir, "tests", "urls.test.js"),
   path.join(outDir, "tests", "product-view.test.js"),
+  path.join(outDir, "tests", "compare.test.js"),
   path.join(outDir, "tests", "scanner.test.js"),
   path.join(outDir, "tests", "scanner-controller.test.js"),
 ];

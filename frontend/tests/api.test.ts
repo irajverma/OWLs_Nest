@@ -118,6 +118,7 @@ function makeSampleProduct(): ProductResponse {
       ],
       conflicts: [],
     },
+    scoring: null,
     data_quality: {
       source_completeness_score: "0.8750",
       source_completeness_origin: "open_food_facts_checklist",
@@ -689,4 +690,193 @@ test("proposal-a: fetchProductByBarcode preserves exact fixed-point decimal stri
       fineValues
     );
   }
+});
+
+test("stage4: parseProductResponse accepts null, point, interval, and withheld scoring payloads and rejects malformed invariants", () => {
+  const base = makeSampleProduct();
+  assert.equal(parseProductResponse(base).scoring, null);
+
+  const pointSample = {
+    ...base,
+    scoring: {
+      engine_version: "v1.1.0",
+      scoreable: true,
+      profile: "general_solid_foods_100g",
+      basis: "100g",
+      sugar_basis: "added_sugars",
+      is_interval: false,
+      score: "80.00",
+      score_min: null,
+      score_max: null,
+      grade: "A",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: [],
+      warnings: [],
+      negative_points: 5,
+      positive_points_min: 5,
+      positive_points_max: 5,
+      protein_capped: false,
+      computed_at: "2026-12-22T12:00:00Z",
+      disclaimer: "Provisional disclaimer.",
+    },
+  };
+  const parsedPoint = parseProductResponse(pointSample);
+  assert.equal(parsedPoint.scoring?.score, "80.00");
+  assert.equal(parsedPoint.scoring?.grade, "A");
+
+  const intervalSample = {
+    ...base,
+    scoring: {
+      engine_version: "v1.0.0",
+      scoreable: true,
+      profile: "general_solid_foods_100g",
+      basis: "100g",
+      sugar_basis: "added_sugars",
+      is_interval: true,
+      score: null,
+      score_min: "70.00",
+      score_max: "80.00",
+      grade: null,
+      grade_min: "B",
+      grade_max: "A",
+      withholding_reason: null,
+      missing_inputs: ["100g:fiber"],
+      warnings: [],
+      negative_points: 10,
+      positive_points_min: 5,
+      positive_points_max: 10,
+      protein_capped: false,
+      computed_at: "2026-12-22T12:00:00Z",
+      disclaimer: "Provisional disclaimer.",
+    },
+  };
+  const parsedInterval = parseProductResponse(intervalSample);
+  assert.equal(parsedInterval.scoring?.is_interval, true);
+  assert.equal(parsedInterval.scoring?.score_min, "70.00");
+
+  const withheldSample = {
+    ...base,
+    scoring: {
+      engine_version: "v1.1.0",
+      scoreable: false,
+      profile: null,
+      basis: null,
+      sugar_basis: null,
+      is_interval: false,
+      score: null,
+      score_min: null,
+      score_max: null,
+      grade: null,
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: "unknown_category_provenance_source",
+      missing_inputs: [],
+      warnings: [],
+      negative_points: null,
+      positive_points_min: null,
+      positive_points_max: null,
+      protein_capped: false,
+      computed_at: "2026-12-22T12:00:00Z",
+      disclaimer: "Provisional disclaimer.",
+    },
+  };
+  const parsedWithheld = parseProductResponse(withheldSample);
+  assert.equal(parsedWithheld.scoring?.scoreable, false);
+  assert.equal(
+    parsedWithheld.scoring?.withholding_reason,
+    "unknown_category_provenance_source"
+  );
+
+  // Invalid invariants rejected
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...withheldSample.scoring,
+        score: "50.00",
+      },
+    })
+  );
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...intervalSample.scoring,
+        score_min: "80.00",
+        score_max: "70.00",
+      },
+    })
+  );
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...pointSample.scoring,
+        score: "105.00",
+      },
+    })
+  );
+
+  // Exact decimal precision bounds (no IEEE-754 float64 rounding past 100)
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...pointSample.scoring,
+        score: "100.000000000000000001",
+      },
+    })
+  );
+  assert.equal(
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...pointSample.scoring,
+        score: "100.00",
+      },
+    }).scoring?.score,
+    "100.00"
+  );
+
+  // Single-band interval (grade_min == grade_max with matching grade) accepted cleanly
+  const singleBandParsed = parseProductResponse({
+    ...base,
+    scoring: {
+      ...intervalSample.scoring,
+      score_min: "64.00",
+      score_max: "74.00",
+      grade: "B",
+      grade_min: "B",
+      grade_max: "B",
+    },
+  });
+  assert.equal(singleBandParsed.scoring?.is_interval, true);
+  assert.equal(singleBandParsed.scoring?.grade, "B");
+  assert.equal(singleBandParsed.scoring?.grade_min, "B");
+
+  // Single-band with mismatched grade or cross-band with non-null grade rejected
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...intervalSample.scoring,
+        score_min: "64.00",
+        score_max: "74.00",
+        grade: "A",
+        grade_min: "B",
+        grade_max: "B",
+      },
+    })
+  );
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      scoring: {
+        ...intervalSample.scoring,
+        grade: "B",
+      },
+    })
+  );
 });

@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, Barcode, Globe2, PackageCheck, Scale } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Barcode,
+  GitCompare,
+  Globe2,
+  PackageCheck,
+  Scale,
+} from "lucide-react";
 import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -37,13 +45,22 @@ export function ProductIdentityCard({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Back to barcode lookup
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            Back to barcode lookup
+          </Link>
+          <Link
+            href={`/compare?a=${encodeURIComponent(product.barcode)}`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <GitCompare className="size-3.5" aria-hidden="true" />
+            Compare product
+          </Link>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">Food product</Badge>

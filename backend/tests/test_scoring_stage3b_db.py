@@ -64,6 +64,7 @@ def _v36_scoreable_bytes(
     code: str = "3017620422003",
     source: str = "packaging",
     added_sugars: str = "2.0",
+    sugars: str = "3.0",
 ) -> bytes:
     payload = {
         "status": "success",
@@ -98,7 +99,7 @@ def _v36_scoreable_bytes(
                             "source": source,
                         },
                         "sugars": {
-                            "value": Decimal("3.0"),
+                            "value": Decimal(sugars),
                             "unit": "g",
                             "source_per": "100g",
                             "source": source,
@@ -281,7 +282,7 @@ async def test_live_db_v36_scoring_lifecycle_pointer_jsonb_parity_and_api_isolat
         assert persisted_eval.result.input_hash == verified_rec.input_hash
         assert persisted_eval.result.score == Decimal("80.00")
 
-        # Stage 4 public non-exposure gate: GET /api/v1/products/{barcode} hides scoring
+        # Stage 4 public non-exposure gate: GET /api/v1/products/{barcode} returns scoring=None
         app.state.product_lookup_service = svc
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
@@ -289,7 +290,8 @@ async def test_live_db_v36_scoring_lifecycle_pointer_jsonb_parity_and_api_isolat
             resp = await api_client.get("/api/v1/products/3017620422003")
             assert resp.status_code == 200
             body_json = resp.json()
-            for forbidden_key in ("score", "grade", "scoring", "current_scoring_result_id"):
+            assert body_json["scoring"] is None
+            for forbidden_key in ("score", "grade", "current_scoring_result_id"):
                 assert forbidden_key not in body_json
         delattr(app.state, "product_lookup_service")
 
@@ -572,3 +574,444 @@ async def test_live_db_concurrent_cold_cache_scoring_pointer_safe() -> None:
             assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 1
         await client1.aclose()
         await client2.aclose()
+
+
+def _v36_interval_bytes(*, code: str = "3017620422003", proteins: str = "9.0") -> bytes:
+    payload = {
+        "status": "success",
+        "product": {
+            "code": code,
+            "product_type": "food",
+            "schema_version": 1004,
+            "product_name": "Stage 4 Interval Crackers",
+            "categories_tags": ["en:crackers"],
+            "tags_sources": {"categories": {"user": {"tags": ["en:crackers"]}}},
+            "nutrition": {
+                "aggregated_set": {
+                    "preparation": "as_sold",
+                    "source": "packaging",
+                    "nutrients": {
+                        "energy-kj": {
+                            "value": Decimal("1750"),
+                            "unit": "kJ",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                        "saturated-fat": {
+                            "value": Decimal("1.5"),
+                            "unit": "g",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                        "added-sugars": {
+                            "value": Decimal("2.0"),
+                            "unit": "g",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                        "sugars": {
+                            "value": Decimal("3.0"),
+                            "unit": "g",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                        "sodium": {
+                            "value": Decimal("0.4"),
+                            "unit": "g",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                        "proteins": {
+                            "value": Decimal(proteins),
+                            "unit": "g",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                    },
+                }
+            },
+        },
+    }
+    return dumps_exact_json(payload).encode("utf-8")
+
+
+def _v36_unknown_provenance_bytes(*, code: str = "3017620422003") -> bytes:
+    payload = {
+        "status": "success",
+        "product": {
+            "code": code,
+            "product_type": "food",
+            "schema_version": 1004,
+            "product_name": "Stage 4 Unknown Source Pasta",
+            "categories_tags": ["en:pastas"],
+            "tags_sources": {
+                "categories": {
+                    "experimental_vendor_key": {"tags": ["en:pastas"]},
+                }
+            },
+            "nutrition": {
+                "aggregated_set": {
+                    "preparation": "as_sold",
+                    "source": "packaging",
+                    "nutrients": {
+                        "energy-kj": {
+                            "value": Decimal("1500"),
+                            "unit": "kJ",
+                            "source_per": "100g",
+                            "source": "packaging",
+                        },
+                    },
+                }
+            },
+        },
+    }
+    return dumps_exact_json(payload).encode("utf-8")
+
+
+async def test_live_db_stage4_public_exposure_fail_closed_and_no_lazy_writes() -> None:
+    """Verify Stage 4 exposure fails closed, preserves zero-write P2b, and projects point/interval/withheld."""
+    async with _isolated_stage3b_db() as (session_factory, _):
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+
+        def _clock() -> datetime:
+            return now
+
+        current_mode = {"kind": "point"}
+
+        def handler(_req: httpx.Request) -> httpx.Response:
+            kind = current_mode["kind"]
+            if kind == "point":
+                return httpx.Response(200, content=_v36_scoreable_bytes())
+            if kind == "interval":
+                return httpx.Response(200, content=_v36_interval_bytes())
+            if kind == "interval_single_band":
+                return httpx.Response(200, content=_v36_interval_bytes(proteins="4.0"))
+            if kind == "withheld":
+                return httpx.Response(200, content=_v36_unknown_provenance_bytes())
+            return httpx.Response(503, content=b"unavailable")
+
+        off_client = _make_off_client(handler, v36_enabled=True)
+
+        # 1. Fail-closed check: exposure=True + compute=False MUST return scoring=None & persist 0 rows
+        svc_fail_closed = ProductLookupService(
+            session_factory=session_factory,
+            off_client=off_client,
+            now_fn=_clock,
+            scoring_compute_enabled=False,
+            scoring_public_exposure_enabled=True,
+        )
+        res_legacy = await svc_fail_closed.lookup("3017620422003")
+        assert res_legacy.scoring is None
+        async with session_factory() as s:
+            assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 0
+
+        # 2. P2b replay under compute=True + exposure=True on legacy pre-scoring record (pointer=NULL):
+        # MUST NOT perform lazy scoring writes, MUST return scoring=None cleanly!
+        svc_exposed = ProductLookupService(
+            session_factory=session_factory,
+            off_client=off_client,
+            now_fn=_clock,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        res_p2b_legacy = await svc_exposed.lookup("3017620422003")
+        assert res_p2b_legacy.cache_status == "fresh_hit"
+        assert res_p2b_legacy.scoring is None
+        async with session_factory() as s:
+            prod = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            assert prod is not None and prod.current_scoring_result_id is None
+            assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 0
+
+        # 3. Expire -> P3 refresh persists & exposes point score via HTTP API
+        now = now + timedelta(days=31)
+        res_point = await svc_exposed.lookup("3017620422003")
+        assert res_point.scoring is not None
+        assert res_point.scoring.scoreable is True
+        assert res_point.scoring.score == Decimal("80.00")
+        assert res_point.scoring.grade == "A"
+
+        app.state.product_lookup_service = svc_exposed
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as api_client:
+            http_point = await api_client.get("/api/v1/products/3017620422003")
+            assert http_point.status_code == 200
+            p_scoring = http_point.json()["scoring"]
+            assert p_scoring["scoreable"] is True
+            assert p_scoring["score"] == "80.00"
+            assert p_scoring["grade"] == "A"
+            assert "input_hash" not in p_scoring
+            assert "input_snapshot" not in p_scoring
+
+            # 4. Expire -> refresh to cross-band interval score -> verify API projection
+            now = now + timedelta(days=31)
+            current_mode["kind"] = "interval"
+            http_interval = await api_client.get("/api/v1/products/3017620422003")
+            assert http_interval.status_code == 200
+            i_scoring = http_interval.json()["scoring"]
+            assert i_scoring["scoreable"] is True
+            assert i_scoring["is_interval"] is True
+            assert i_scoring["score"] is None
+            assert i_scoring["grade"] is None
+            assert i_scoring["grade_min"] == "B"
+            assert i_scoring["grade_max"] == "A"
+            assert Decimal(i_scoring["score_min"]) < Decimal(i_scoring["score_max"])
+            assert "100g:fiber" in i_scoring["missing_inputs"]
+
+            # 4b. Expire -> refresh to single-band interval score (grade_min == grade_max == "B", grade == "B")
+            now = now + timedelta(days=31)
+            current_mode["kind"] = "interval_single_band"
+            http_single_band = await api_client.get("/api/v1/products/3017620422003")
+            assert http_single_band.status_code == 200
+            sb_scoring = http_single_band.json()["scoring"]
+            assert sb_scoring["scoreable"] is True
+            assert sb_scoring["is_interval"] is True
+            assert sb_scoring["score"] is None
+            assert sb_scoring["score_min"] == "64.00"
+            assert sb_scoring["score_max"] == "74.00"
+            assert sb_scoring["grade"] == "B"
+            assert sb_scoring["grade_min"] == "B"
+            assert sb_scoring["grade_max"] == "B"
+
+            # 5. Expire -> refresh to withheld score -> verify API projection
+            now = now + timedelta(days=31)
+            current_mode["kind"] = "withheld"
+            http_withheld = await api_client.get("/api/v1/products/3017620422003")
+            assert http_withheld.status_code == 200
+            w_scoring = http_withheld.json()["scoring"]
+            assert w_scoring["scoreable"] is False
+            assert w_scoring["withholding_reason"] == "unknown_category_provenance_source"
+            assert w_scoring["score"] is None
+
+            # 6. Transient 503 outage retains stale_fallback + persisted withheld score cleanly
+            now = now + timedelta(days=31)
+            current_mode["kind"] = "transient_503"
+            http_stale = await api_client.get("/api/v1/products/3017620422003")
+            assert http_stale.status_code == 200
+            stale_body = http_stale.json()
+            assert stale_body["provenance"]["cache_status"] == "stale_fallback"
+            assert (
+                stale_body["scoring"]["withholding_reason"] == "unknown_category_provenance_source"
+            )
+        delattr(app.state, "product_lookup_service")
+        await off_client.aclose()
+
+
+async def test_live_db_stage3b_p2c_cas_replace_under_scoring_compute() -> None:
+    """Verify Stage 3B P2c (cache-miss ON CONFLICT CAS replace) updates scoring_results & pointer."""
+    async with _isolated_stage3b_db() as (session_factory, _):
+        base_now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+        worker_a_entered = asyncio.Event()
+        allow_worker_a_resume = asyncio.Event()
+
+        def _worker_a_handler(_req: httpx.Request) -> httpx.Response:
+            worker_a_entered.set()
+            return httpx.Response(200, content=_v36_scoreable_bytes(added_sugars="2.0"))
+
+        client_a = _make_off_client(_worker_a_handler, v36_enabled=True)
+        client_b = _make_off_client(
+            lambda _req: httpx.Response(
+                200,
+                content=_v36_scoreable_bytes(added_sugars="18.0", sugars="20.0"),
+            ),
+            v36_enabled=True,
+        )
+
+        # Gate Worker A between HTTP fetch and _persist_cache_miss_or_p2_conflict by wrapping _fetch_and_normalize
+        svc_a = ProductLookupService(
+            session_factory=session_factory,
+            off_client=client_a,
+            lock_registry=KeyedLockRegistry(),
+            now_fn=lambda: base_now,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        orig_fetch_a = svc_a._fetch_and_normalize
+
+        async def _gated_fetch_a(*, lookup_barcode: str, validated: Any) -> Any:
+            out = await orig_fetch_a(lookup_barcode=lookup_barcode, validated=validated)
+            await allow_worker_a_resume.wait()
+            return out
+
+        svc_a._fetch_and_normalize = _gated_fetch_a  # type: ignore[method-assign]
+
+        task_a = asyncio.create_task(svc_a.lookup("3017620422003"))
+        await worker_a_entered.wait()
+
+        # Worker B commits an EXPIRED active record (40 days old) for the same GTIN while A waits
+        stale_time = base_now - timedelta(days=40)
+        svc_b = ProductLookupService(
+            session_factory=session_factory,
+            off_client=client_b,
+            lock_registry=KeyedLockRegistry(),
+            now_fn=lambda: stale_time,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        res_b = await svc_b.lookup("3017620422003")
+        assert res_b.scoring is not None
+        assert res_b.scoring.score == Decimal("56.00")
+
+        async with session_factory() as s:
+            prod_b = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            assert prod_b is not None
+            b_score_id = prod_b.current_scoring_result_id
+
+        # Resume Worker A -> hits ON CONFLICT on product_source_records -> executes P2c CAS replace
+        allow_worker_a_resume.set()
+        res_a = await task_a
+        assert res_a.cache_status == "cache_miss_fetched"
+        assert res_a.scoring is not None
+        assert res_a.scoring.score == Decimal("80.00")
+
+        async with session_factory() as s:
+            prod_after = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            assert prod_after is not None and prod_after.current_scoring_result_id is not None
+            assert prod_after.current_scoring_result_id != b_score_id
+            assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 2
+        await client_a.aclose()
+        await client_b.aclose()
+
+
+async def test_live_db_stage3b_branch_c_fenced_claim_loss_preserves_winner_score() -> None:
+    """Verify Branch C fenced-claim loss preserves the winner's scoring_results pointer."""
+    async with _isolated_stage3b_db() as (session_factory, _):
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+
+        def _clock() -> datetime:
+            return now
+
+        seed_client = _make_off_client(
+            lambda _req: httpx.Response(200, content=_v36_scoreable_bytes(added_sugars="2.0")),
+            v36_enabled=True,
+        )
+        svc_seed = ProductLookupService(
+            session_factory=session_factory,
+            off_client=seed_client,
+            now_fn=_clock,
+            scoring_compute_enabled=True,
+        )
+        await svc_seed.lookup("3017620422003")
+        await seed_client.aclose()
+
+        # Advance past 30d TTL so refresh is required
+        now = now + timedelta(days=31)
+
+        worker_a_in_fetch = asyncio.Event()
+        allow_worker_a_finish = asyncio.Event()
+
+        client_a = _make_off_client(
+            lambda _req: httpx.Response(200, content=_v36_scoreable_bytes(added_sugars="2.0")),
+            v36_enabled=True,
+        )
+        svc_a = ProductLookupService(
+            session_factory=session_factory,
+            off_client=client_a,
+            lock_registry=KeyedLockRegistry(),
+            now_fn=_clock,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        orig_fetch_a = svc_a._fetch_and_normalize
+
+        async def _slow_fetch_a(*, lookup_barcode: str, validated: Any) -> Any:
+            out = await orig_fetch_a(lookup_barcode=lookup_barcode, validated=validated)
+            worker_a_in_fetch.set()
+            await allow_worker_a_finish.wait()
+            return out
+
+        svc_a._fetch_and_normalize = _slow_fetch_a  # type: ignore[method-assign]
+
+        task_a = asyncio.create_task(svc_a.lookup("3017620422003"))
+        await worker_a_in_fetch.wait()
+
+        # Lease expires (60s > 45s): Worker B steals expired claim & commits a different score (56.00)
+        now = now + timedelta(seconds=60)
+        client_b = _make_off_client(
+            lambda _req: httpx.Response(
+                200,
+                content=_v36_scoreable_bytes(added_sugars="18.0", sugars="20.0"),
+            ),
+            v36_enabled=True,
+        )
+        svc_b = ProductLookupService(
+            session_factory=session_factory,
+            off_client=client_b,
+            lock_registry=KeyedLockRegistry(),
+            now_fn=_clock,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        res_b = await svc_b.lookup("3017620422003")
+        assert res_b.scoring is not None
+        assert res_b.scoring.score == Decimal("56.00")
+
+        async with session_factory() as s:
+            prod_b = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            assert prod_b is not None
+            winner_score_id = prod_b.current_scoring_result_id
+
+        # Worker A resumes and loses Branch C CAS; winner's score remains authoritative
+        allow_worker_a_finish.set()
+        res_a = await task_a
+        assert res_a.scoring is not None
+        assert res_a.scoring.score == Decimal("56.00")
+
+        async with session_factory() as s:
+            prod_final = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            assert prod_final is not None
+            assert prod_final.current_scoring_result_id == winner_score_id
+            assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 2
+        await client_a.aclose()
+        await client_b.aclose()
+
+
+async def test_live_db_stage3b_branch_d_invalidated_non_food_clears_pointer() -> None:
+    """Verify Branch D invalidated_non_food clears current_scoring_result_id & preserves history."""
+    async with _isolated_stage3b_db() as (session_factory, _):
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+
+        def _clock() -> datetime:
+            return now
+
+        current_mode = {"kind": "food"}
+
+        def handler(_req: httpx.Request) -> httpx.Response:
+            if current_mode["kind"] == "food":
+                return httpx.Response(200, content=_v36_scoreable_bytes())
+            non_food_payload = {
+                "status": "success",
+                "product": {
+                    "code": "3017620422003",
+                    "product_type": "beauty",
+                    "schema_version": 1004,
+                    "product_name": "Non-Food Cosmetic Cream",
+                },
+            }
+            return httpx.Response(200, content=dumps_exact_json(non_food_payload).encode("utf-8"))
+
+        off_client = _make_off_client(handler, v36_enabled=True)
+        svc = ProductLookupService(
+            session_factory=session_factory,
+            off_client=off_client,
+            now_fn=_clock,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+        )
+        await svc.lookup("3017620422003")
+
+        now = now + timedelta(days=31)
+        current_mode["kind"] = "non_food"
+        with pytest.raises(ProductNotFoundError) as exc_info:
+            await svc.lookup("3017620422003")
+        assert exc_info.value.reason == "non_food"
+
+        async with session_factory() as s:
+            prod = await s.scalar(select(Product).where(Product.gtin14 == "03017620422003"))
+            sr = await s.scalar(
+                select(ProductSourceRecord).where(ProductSourceRecord.product_id == prod.id)
+            )
+            assert prod is not None and prod.current_scoring_result_id is None
+            assert sr is not None and sr.source_status == "invalidated_non_food"
+            assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 1
+        await off_client.aclose()

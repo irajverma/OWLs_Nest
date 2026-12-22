@@ -38,6 +38,16 @@ export function ProductDetailSkeleton() {
 
       <Card>
         <CardHeader className="space-y-2">
+          <div className="h-6 w-40 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
+        </CardHeader>
+        <CardContent>
+          <div className="h-20 animate-pulse rounded-xl bg-muted" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="space-y-2">
           <div className="h-6 w-48 animate-pulse rounded bg-muted" />
           <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
         </CardHeader>

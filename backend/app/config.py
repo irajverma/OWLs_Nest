@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     # Scoring Engine Persistence (M3 Stage 3B — default disabled)
     # ------------------------------------------------------------------
     scoring_compute_enabled: bool = False
+    # Stage 4 public API scoring projection (default disabled; fails closed if compute=False)
+    scoring_public_exposure_enabled: bool = False
+
+    @property
+    def effective_scoring_public_exposure(self) -> bool:
+        """Fail closed: never expose scoring publicly when scoring computation is disabled."""
+        return bool(self.scoring_public_exposure_enabled and self.scoring_compute_enabled)
 
 
 settings = Settings()

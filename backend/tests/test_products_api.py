@@ -17,6 +17,7 @@ import pytest
 from app.dependencies import get_off_client, get_product_lookup_service
 from app.integrations.open_food_facts.client import OFFClient, SlidingWindowRateLimiter
 from app.main import app
+from app.schemas import DEFAULT_SCORING_DISCLAIMER
 from app.services.barcode import BarcodeValidationError, validate_barcode
 from app.services.normalization_types import (
     AllergenConflict,
@@ -28,6 +29,7 @@ from app.services.normalization_types import (
 from app.services.product_lookup import (
     LookupInvalidBarcodeError,
     ProductLookupResult,
+    ProductLookupScoring,
     ProductNotFoundError,
     ProductUpstreamUnavailableError,
 )
@@ -484,6 +486,7 @@ async def test_health_unchanged_no_search_route_and_openapi_contract(
     assert "get" in schema["paths"]["/api/v1/products/{barcode}"]
     assert set(schema["paths"]["/api/v1/products/{barcode}"].keys()) == {"get"}
     assert "ProductResponse" in schema["components"]["schemas"]
+    assert "ProductScoringResponse" in schema["components"]["schemas"]
     assert "ErrorResponse" in schema["components"]["schemas"]
 
 
@@ -629,3 +632,98 @@ async def test_uninitialized_lifespan_fails_explicitly_over_http(
 
     with pytest.raises(RuntimeError, match="Application lifespan has not initialized"):
         await api_client.get("/api/v1/products/3017620422003")
+
+
+async def test_product_lookup_exposes_scoring_when_present_and_hides_hashes(
+    api_client: httpx.AsyncClient,
+) -> None:
+    """When lookup result carries public scoring projection, GET serializes it safely."""
+    unexposed = _sample_lookup_result()
+    app.dependency_overrides[get_product_lookup_service] = lambda: _StubLookupService(
+        lambda _b: AsyncMock(return_value=unexposed)()
+    )
+    res_null = await api_client.get("/api/v1/products/3017620422003")
+    assert res_null.status_code == 200
+    assert res_null.json()["scoring"] is None
+
+    exposed = _sample_lookup_result(
+        scoring=ProductLookupScoring(
+            engine_version="v1.1.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            sugar_basis="added_sugars",
+            is_interval=False,
+            score=Decimal("78.50"),
+            score_min=None,
+            score_max=None,
+            grade="B",
+            grade_min=None,
+            grade_max=None,
+            withholding_reason=None,
+            missing_inputs=(),
+            warnings=(),
+            negative_points=6,
+            positive_points_min=4,
+            positive_points_max=4,
+            protein_capped=False,
+            computed_at=datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC),
+        )
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: _StubLookupService(
+        lambda _b: AsyncMock(return_value=exposed)()
+    )
+    res_ok = await api_client.get("/api/v1/products/3017620422003")
+    assert res_ok.status_code == 200
+    scoring_json = res_ok.json()["scoring"]
+    assert scoring_json["score"] == "78.50"
+    assert scoring_json["grade"] == "B"
+    assert scoring_json["disclaimer"] == DEFAULT_SCORING_DISCLAIMER
+    for forbidden in (
+        "input_hash",
+        "taxonomy_hash",
+        "tag_source_rule_hash",
+        "input_snapshot",
+        "product_id",
+        "source_record_id",
+    ):
+        assert forbidden not in scoring_json
+
+    # Single-band interval (grade_min == grade_max with matching grade) serializes cleanly
+    single_band = _sample_lookup_result(
+        scoring=ProductLookupScoring(
+            engine_version="v1.1.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            sugar_basis="added_sugars",
+            is_interval=True,
+            score=None,
+            score_min=Decimal("64.00"),
+            score_max=Decimal("74.00"),
+            grade="B",
+            grade_min="B",
+            grade_max="B",
+            withholding_reason=None,
+            missing_inputs=("100g:fiber",),
+            warnings=(),
+            negative_points=10,
+            positive_points_min=2,
+            positive_points_max=7,
+            protein_capped=False,
+            computed_at=datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC),
+        )
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: _StubLookupService(
+        lambda _b: AsyncMock(return_value=single_band)()
+    )
+    res_single_band = await api_client.get("/api/v1/products/3017620422003")
+    assert res_single_band.status_code == 200
+    sb_scoring = res_single_band.json()["scoring"]
+    assert sb_scoring["is_interval"] is True
+    assert sb_scoring["score"] is None
+    assert sb_scoring["score_min"] == "64.00"
+    assert sb_scoring["score_max"] == "74.00"
+    assert sb_scoring["grade"] == "B"
+    assert sb_scoring["grade_min"] == "B"
+    assert sb_scoring["grade_max"] == "B"

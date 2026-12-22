@@ -30,6 +30,11 @@ IngredientParseStatusLiteral = Literal[
 AllergenStatusLiteral = Literal["contains", "may_contain", "free_from", "unknown"]
 AllergenSourceLiteral = Literal["declared", "inferred", "off_tag"]
 SourceRecordStatusLiteral = Literal["active", "invalidated_not_found", "invalidated_non_food"]
+ScoringEngineVersionLiteral = Literal["v1.0.0", "v1.1.0"]
+ScoringProfileLiteral = Literal["general_solid_foods_100g", "non_dairy_beverages_100ml"]
+ScoringBasisLiteral = Literal["100g", "100ml"]
+SugarBasisLiteral = Literal["added_sugars"]
+GradeBandLiteral = Literal["A", "B", "C", "D", "E"]
 SourceRefreshStatusLiteral = Literal[
     "in_progress",
     "success",
@@ -118,6 +123,12 @@ NonNegativeDecimal = Annotated[
     AfterValidator(_validate_bounded_decimal),
     PlainSerializer(_serialize_bounded_fixed_point, return_type=str, when_used="json"),
 ]
+ScoreDecimal = Annotated[
+    Decimal,
+    Field(ge=Decimal("0"), le=Decimal("100"), allow_inf_nan=False),
+    AfterValidator(_validate_bounded_decimal),
+    PlainSerializer(_serialize_bounded_fixed_point, return_type=str, when_used="json"),
+]
 
 DEFAULT_OFF_ATTRIBUTION = (
     "Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; images CC-BY-SA)."
@@ -125,6 +136,11 @@ DEFAULT_OFF_ATTRIBUTION = (
 DEFAULT_LEGAL_DISCLAIMER = (
     "Crowdsourced product information is not automatically manufacturer-verified. "
     "Unknown or conflicting nutrition and allergen entries must not be treated as safe or zero."
+)
+DEFAULT_SCORING_DISCLAIMER = (
+    "Provisional OWL's Nest nutrition score based on a limited subset of nutrients "
+    "and explicit source-provenance rules; not dietary, medical, or clinical advice "
+    "and not an official front-of-pack label."
 )
 
 
@@ -358,6 +374,87 @@ class ProvenanceResponse(_StrictResponseSchema):
     disclaimer: str = DEFAULT_LEGAL_DISCLAIMER
 
 
+class ProductScoringResponse(_StrictResponseSchema):
+    """Public Stage 4 nutrition scoring summary projected from persisted scoring_results."""
+
+    engine_version: ScoringEngineVersionLiteral
+    scoreable: bool
+    profile: ScoringProfileLiteral | None = None
+    basis: ScoringBasisLiteral | None = None
+    sugar_basis: SugarBasisLiteral | None = None
+    is_interval: bool = False
+    score: ScoreDecimal | None = None
+    score_min: ScoreDecimal | None = None
+    score_max: ScoreDecimal | None = None
+    grade: GradeBandLiteral | None = None
+    grade_min: GradeBandLiteral | None = None
+    grade_max: GradeBandLiteral | None = None
+    withholding_reason: str | None = None
+    missing_inputs: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    negative_points: int | None = Field(default=None, ge=0)
+    positive_points_min: int | None = Field(default=None, ge=0)
+    positive_points_max: int | None = Field(default=None, ge=0)
+    protein_capped: bool = False
+    computed_at: datetime
+    disclaimer: str = DEFAULT_SCORING_DISCLAIMER
+
+    @model_validator(mode="after")
+    def _validate_scoreable_consistency(self) -> Self:
+        if not self.scoreable:
+            if self.withholding_reason is None or not self.withholding_reason.strip():
+                raise ValueError("Withheld scoring response must include withholding_reason.")
+            if self.is_interval:
+                raise ValueError("Withheld scoring response cannot set is_interval=True.")
+            if any(
+                val is not None
+                for val in (
+                    self.score,
+                    self.score_min,
+                    self.score_max,
+                    self.grade,
+                    self.grade_min,
+                    self.grade_max,
+                )
+            ):
+                raise ValueError("Withheld scoring response must leave all scores and grades null.")
+            return self
+
+        if self.withholding_reason is not None:
+            raise ValueError("Scoreable response cannot set withholding_reason.")
+        if not self.is_interval:
+            if self.score is None or self.grade is None:
+                raise ValueError("Point scoring response must define both score and grade.")
+            if any(
+                val is not None
+                for val in (self.score_min, self.score_max, self.grade_min, self.grade_max)
+            ):
+                raise ValueError("Point scoring response must leave interval fields null.")
+            return self
+
+        if self.score is not None:
+            raise ValueError("Interval scoring response must leave point score null.")
+        if (
+            self.score_min is None
+            or self.score_max is None
+            or self.grade_min is None
+            or self.grade_max is None
+        ):
+            raise ValueError(
+                "Interval scoring response must define score_min, score_max, grade_min, and grade_max."
+            )
+        if not (self.score_min < self.score_max):
+            raise ValueError("Interval scoring response must satisfy score_min < score_max.")
+        if self.grade_min == self.grade_max:
+            if self.grade is not None and self.grade != self.grade_min:
+                raise ValueError(
+                    "Single-band interval scoring response must match grade_min/grade_max when grade is set."
+                )
+        elif self.grade is not None:
+            raise ValueError("Multi-band interval scoring response must leave point grade null.")
+        return self
+
+
 class ProductResponse(_StrictResponseSchema):
     """Public API v1 product lookup response envelope (isolated from ORM & OFF schemas)."""
 
@@ -369,6 +466,7 @@ class ProductResponse(_StrictResponseSchema):
     nutrition: ProductNutritionResponse
     ingredients: list[ProductIngredientResponse] = Field(default_factory=list)
     allergens: ProductAllergensResponse
+    scoring: ProductScoringResponse | None = None
     data_quality: DataQualityResponse
     provenance: ProvenanceResponse
 
@@ -470,6 +568,32 @@ class ProductResponse(_StrictResponseSchema):
             ),
             ingredients=ingredients,
             allergens=allergens,
+            scoring=(
+                None
+                if result.scoring is None
+                else ProductScoringResponse(
+                    engine_version=result.scoring.engine_version,
+                    scoreable=result.scoring.scoreable,
+                    profile=result.scoring.profile,
+                    basis=result.scoring.basis,
+                    sugar_basis=result.scoring.sugar_basis,
+                    is_interval=result.scoring.is_interval,
+                    score=result.scoring.score,
+                    score_min=result.scoring.score_min,
+                    score_max=result.scoring.score_max,
+                    grade=result.scoring.grade,
+                    grade_min=result.scoring.grade_min,
+                    grade_max=result.scoring.grade_max,
+                    withholding_reason=result.scoring.withholding_reason,
+                    missing_inputs=list(result.scoring.missing_inputs),
+                    warnings=list(result.scoring.warnings),
+                    negative_points=result.scoring.negative_points,
+                    positive_points_min=result.scoring.positive_points_min,
+                    positive_points_max=result.scoring.positive_points_max,
+                    protein_capped=result.scoring.protein_capped,
+                    computed_at=result.scoring.computed_at,
+                )
+            ),
             data_quality=DataQualityResponse(
                 source_completeness_score=result.source_completeness_score,
                 source_completeness_origin=result.source_completeness_origin,

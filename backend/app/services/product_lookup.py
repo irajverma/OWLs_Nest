@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from asyncio import Lock
@@ -89,6 +90,8 @@ if TYPE_CHECKING:
     from app.integrations.open_food_facts.client import OFFClient
     from app.integrations.open_food_facts.schemas import OFFFetchedProduct
     from app.services.barcode import BarcodeFormat
+
+logger = logging.getLogger(__name__)
 
 LookupCacheStatus = Literal[
     "fresh_hit",
@@ -348,6 +351,32 @@ class FailureClassification:
 
 
 @dataclass(frozen=True, slots=True)
+class ProductLookupScoring:
+    """Public scoring summary projected onto ProductLookupResult when Stage 4 exposure is enabled."""
+
+    engine_version: Literal["v1.0.0", "v1.1.0"]
+    scoreable: bool
+    profile: Literal["general_solid_foods_100g", "non_dairy_beverages_100ml"] | None
+    basis: Literal["100g", "100ml"] | None
+    sugar_basis: Literal["added_sugars"] | None
+    is_interval: bool
+    score: Decimal | None
+    score_min: Decimal | None
+    score_max: Decimal | None
+    grade: Literal["A", "B", "C", "D", "E"] | None
+    grade_min: Literal["A", "B", "C", "D", "E"] | None
+    grade_max: Literal["A", "B", "C", "D", "E"] | None
+    withholding_reason: str | None
+    missing_inputs: tuple[str, ...]
+    warnings: tuple[str, ...]
+    negative_points: int | None
+    positive_points_min: int | None
+    positive_points_max: int | None
+    protein_capped: bool
+    computed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ProductLookupResult:
     """Immutable product snapshot returned by M1-D lookup orchestration to M1-E."""
 
@@ -391,6 +420,7 @@ class ProductLookupResult:
     freshness_warning: bool
     cache_status: LookupCacheStatus
     stale_reason: str | None = None
+    scoring: ProductLookupScoring | None = None
 
     def field_states_dict(self) -> dict[str, str]:
         """Return a fresh mutable dictionary copy of normalized product field states."""
@@ -577,6 +607,37 @@ def classify_off_failure(exc: Exception) -> FailureClassification:
     raise exc
 
 
+def _scoring_summary_from_record(
+    record: ScoringResultRecord | None,
+    *,
+    exposed: bool,
+) -> ProductLookupScoring | None:
+    if not exposed or record is None:
+        return None
+    return ProductLookupScoring(
+        engine_version=record.engine_version,  # type: ignore[arg-type]
+        scoreable=bool(record.scoreable),
+        profile=record.profile,  # type: ignore[arg-type]
+        basis=record.basis,  # type: ignore[arg-type]
+        sugar_basis=record.sugar_basis,  # type: ignore[arg-type]
+        is_interval=bool(record.is_interval),
+        score=record.score,
+        score_min=record.score_min,
+        score_max=record.score_max,
+        grade=record.grade,  # type: ignore[arg-type]
+        grade_min=record.grade_min,  # type: ignore[arg-type]
+        grade_max=record.grade_max,  # type: ignore[arg-type]
+        withholding_reason=record.withholding_reason,
+        missing_inputs=tuple(str(item) for item in (record.missing_inputs or ())),
+        warnings=tuple(str(item) for item in (record.warnings or ())),
+        negative_points=record.negative_points,
+        positive_points_min=record.positive_points_min,
+        positive_points_max=record.positive_points_max,
+        protein_capped=bool(record.protein_capped),
+        computed_at=_ensure_utc(record.computed_at),
+    )
+
+
 def build_lookup_result_from_normalized(
     normalized: NormalizedProduct,
     *,
@@ -588,6 +649,7 @@ def build_lookup_result_from_normalized(
     freshness_warning: bool,
     cache_status: LookupCacheStatus,
     stale_reason: str | None = None,
+    scoring: ProductLookupScoring | None = None,
 ) -> ProductLookupResult:
     """Build an immutable ProductLookupResult from a Stage 3 NormalizedProduct bundle."""
     return ProductLookupResult(
@@ -631,6 +693,7 @@ def build_lookup_result_from_normalized(
         freshness_warning=freshness_warning,
         cache_status=cache_status,
         stale_reason=stale_reason,
+        scoring=scoring,
     )
 
 
@@ -700,6 +763,7 @@ def build_lookup_result_from_models(
     freshness_warning: bool,
     cache_status: LookupCacheStatus,
     stale_reason: str | None = None,
+    scoring_exposed: bool = False,
 ) -> ProductLookupResult:
     """Reconstruct an immutable ProductLookupResult from persisted PostgreSQL ORM entities."""
     barcode_format: BarcodeFormat | None = None
@@ -806,6 +870,10 @@ def build_lookup_result_from_models(
         freshness_warning=freshness_warning,
         cache_status=cache_status,
         stale_reason=stale_reason,
+        scoring=_scoring_summary_from_record(
+            product.current_scoring_result if scoring_exposed else None,
+            exposed=scoring_exposed,
+        ),
     )
 
 
@@ -988,6 +1056,7 @@ class ProductLookupService:
         now_fn: Callable[[], datetime] | None = None,
         worker_contract_version: str | None = None,
         scoring_compute_enabled: bool | None = None,
+        scoring_public_exposure_enabled: bool | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._off_client = off_client
@@ -998,6 +1067,19 @@ class ProductLookupService:
             settings.scoring_compute_enabled
             if scoring_compute_enabled is None
             else bool(scoring_compute_enabled)
+        )
+        requested_exposure = (
+            settings.scoring_public_exposure_enabled
+            if scoring_public_exposure_enabled is None
+            else bool(scoring_public_exposure_enabled)
+        )
+        if requested_exposure and not self._scoring_compute_enabled:
+            logger.warning(
+                "scoring_public_exposure_enabled=True suppressed because "
+                "scoring_compute_enabled=False (fail-closed)."
+            )
+        self._scoring_public_exposure_enabled = bool(
+            requested_exposure and self._scoring_compute_enabled
         )
         self._cache_ttl = (
             timedelta(days=settings.product_cache_ttl_days) if cache_ttl is None else cache_ttl
@@ -1088,6 +1170,7 @@ class ProductLookupService:
                 selectinload(Product.nutrition_facts),
                 selectinload(Product.ingredients),
                 selectinload(Product.allergens),
+                selectinload(Product.current_scoring_result),
             )
         if lock_for_claim:
             stmt = stmt.with_for_update(key_share=True)
@@ -1115,7 +1198,7 @@ class ProductLookupService:
         source_record_id: uuid.UUID,
         now_expr: Any,
         raw_payload_override: Mapping[str, Any] | None = None,
-    ) -> uuid.UUID | None:
+    ) -> ProductLookupScoring | None:
         """Evaluate scoring under held product->source locks, persist, and set pointer."""
         if not self._scoring_compute_enabled:
             return None
@@ -1246,13 +1329,44 @@ class ProductLookupService:
                     computed_at=now_expr,
                 )
                 .on_conflict_do_nothing(constraint="uq_scoring_results_product_engine_hash")
-                .returning(ScoringResultRecord.id, ScoringResultRecord.input_snapshot)
+                .returning(
+                    ScoringResultRecord.id,
+                    ScoringResultRecord.input_snapshot,
+                    ScoringResultRecord.computed_at,
+                )
             )
         ).first()
 
         if inserted is not None:
             score_id = inserted.id
             persisted_snapshot = inserted.input_snapshot
+            computed_at = _ensure_utc(inserted.computed_at)
+            scoring_summary: ProductLookupScoring | None = (
+                ProductLookupScoring(
+                    engine_version=res.engine_version,  # type: ignore[arg-type]
+                    scoreable=bool(res.scoreable),
+                    profile=res.profile,
+                    basis=res.basis,
+                    sugar_basis=res.sugar_basis,
+                    is_interval=bool(res.is_interval),
+                    score=res.score,
+                    score_min=res.score_min,
+                    score_max=res.score_max,
+                    grade=res.grade,
+                    grade_min=res.grade_min,
+                    grade_max=res.grade_max,
+                    withholding_reason=res.withholding_reason,
+                    missing_inputs=tuple(str(item) for item in res.missing_inputs),
+                    warnings=tuple(str(item) for item in res.warnings),
+                    negative_points=res.negative_points,
+                    positive_points_min=res.positive_points_min,
+                    positive_points_max=res.positive_points_max,
+                    protein_capped=bool(res.protein_capped),
+                    computed_at=computed_at,
+                )
+                if self._scoring_public_exposure_enabled
+                else None
+            )
         else:
             existing_score = await session.scalar(
                 select(ScoringResultRecord)
@@ -1270,6 +1384,10 @@ class ProductLookupService:
                 )
             score_id = existing_score.id
             persisted_snapshot = existing_score.input_snapshot
+            scoring_summary = _scoring_summary_from_record(
+                existing_score,
+                exposed=self._scoring_public_exposure_enabled,
+            )
 
         if not verify_input_snapshot_hash(persisted_snapshot, res.input_hash):
             raise ObservationIntegrityError(
@@ -1285,7 +1403,7 @@ class ProductLookupService:
                 updated_at=now_expr,
             )
         )
-        return score_id
+        return scoring_summary
 
     async def evaluate_persisted_product(self, gtin14: str) -> SourceScoringEvaluation:
         """Hydrate persisted models + JSONB snapshot and evaluate strictly without writes."""
@@ -1883,6 +2001,7 @@ class ProductLookupService:
                     freshness_warning=False,
                     cache_status="fresh_hit",
                     stale_reason=None,
+                    scoring_exposed=self._scoring_public_exposure_enabled,
                 )
             return build_lookup_result_from_models(
                 product,
@@ -1890,6 +2009,7 @@ class ProductLookupService:
                 freshness_warning=True,
                 cache_status="stale_fallback",
                 stale_reason=_format_stale_reason(source_record.last_refresh_status),
+                scoring_exposed=self._scoring_public_exposure_enabled,
             )
         reason: NotFoundReason = (
             "non_food" if source_record.source_status == "invalidated_non_food" else "not_found"
@@ -2098,7 +2218,7 @@ class ProductLookupService:
                         expected_hash_version=normalized.observation_hash_version,
                         expected_hash=normalized.observation_set_hash,
                     )
-                    await self._evaluate_and_persist_scoring(
+                    scoring_summary = await self._evaluate_and_persist_scoring(
                         session,
                         product_id=product_id,
                         source_record_id=inserted_row.id,
@@ -2126,6 +2246,7 @@ class ProductLookupService:
                         last_refresh_status="success",
                         freshness_warning=False,
                         cache_status="cache_miss_fetched",
+                        scoring=scoring_summary,
                     )
 
                 # Step 4: Conflict -> acquire global lock 2 (product_source_records FOR UPDATE)
@@ -2176,6 +2297,7 @@ class ProductLookupService:
                         loaded_source,
                         freshness_warning=False,
                         cache_status="fresh_hit",
+                        scoring_exposed=self._scoring_public_exposure_enabled,
                     )
                     await tx.rollback()
                     return materialized
@@ -2308,7 +2430,7 @@ class ProductLookupService:
                         expected_hash_version=normalized.observation_hash_version,
                         expected_hash=normalized.observation_set_hash,
                     )
-                    await self._evaluate_and_persist_scoring(
+                    scoring_summary = await self._evaluate_and_persist_scoring(
                         session,
                         product_id=product_id,
                         source_record_id=cas_row.id,
@@ -2336,6 +2458,7 @@ class ProductLookupService:
                         last_refresh_status="success",
                         freshness_warning=False,
                         cache_status="cache_miss_fetched",
+                        scoring=scoring_summary,
                     )
             except Exception:
                 if tx.is_active:
@@ -2583,7 +2706,7 @@ class ProductLookupService:
                                 expected_hash_version=normalized.observation_hash_version,
                                 expected_hash=normalized.observation_set_hash,
                             )
-                        await self._evaluate_and_persist_scoring(
+                        scoring_summary = await self._evaluate_and_persist_scoring(
                             session,
                             product_id=fenced_row.product_id,
                             source_record_id=identity.record_id,
@@ -2611,6 +2734,7 @@ class ProductLookupService:
                             last_refresh_status="success",
                             freshness_warning=False,
                             cache_status="refreshed",
+                            scoring=scoring_summary,
                         )
             except Exception:
                 if tx.is_active:
@@ -2717,6 +2841,7 @@ class ProductLookupService:
                                 stale_reason=_format_stale_reason(
                                     classification.last_refresh_status
                                 ),
+                                scoring_exposed=self._scoring_public_exposure_enabled,
                             )
                     await tx.commit()
             except Exception:
@@ -2815,6 +2940,7 @@ class ProductLookupService:
                         loaded_source,
                         freshness_warning=False,
                         cache_status="fresh_hit",
+                        scoring_exposed=self._scoring_public_exposure_enabled,
                     )
 
         claim_identity: AttemptIdentity | None = None
@@ -2846,6 +2972,7 @@ class ProductLookupService:
                             loaded_source,
                             freshness_warning=False,
                             cache_status="fresh_hit",
+                            scoring_exposed=self._scoring_public_exposure_enabled,
                         )
 
                     claim_id = uuid.uuid4()

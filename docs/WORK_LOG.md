@@ -704,3 +704,40 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git & Milestone Boundaries
 - No staging, committing, pushing, or Stage 4 work executed; `HEAD` remains at `39f8141`.
+
+
+---
+
+## 2026-12-22 — Stage 4 Product Integration, Residual Stage 3B DB Hardening Tests & OpenSpec Closure
+
+### Work done
+- **Synced Baseline Verified (`b0680c9`):** Verified `main` == `origin/main` at `b0680c9`, Docker PostgreSQL 16 running at Alembic `0004 (head)`, and baseline tests passing prior to Stage 4 implementation.
+- **Implemented Backend Stage 4 Public Scoring Projection & Fail-Closed Gating (`D-022`):**
+  - Added `Settings.scoring_public_exposure_enabled = False` and `Settings.effective_scoring_public_exposure` (`backend/app/config.py`), keeping all three rollout flags (`off_v36_enabled`, `scoring_compute_enabled`, `scoring_public_exposure_enabled`) disabled by default.
+  - Updated `ProductLookupService` (`backend/app/services/product_lookup.py`) to add `ProductLookupScoring`, suppress exposure with `scoring=None` (and log warning) whenever `scoring_compute_enabled=False` (fail closed), eagerly project `current_scoring_result` when both flags are enabled, and preserve zero-write guarantees on `P2b` cache hits for legacy `current_scoring_result_id IS NULL` records.
+  - Added `ProductScoringResponse` and additive nullable `ProductResponse.scoring` (`backend/app/schemas/product.py`, `backend/app/schemas/__init__.py`) enforcing scoreable/interval/withheld invariants, exact fixed-point `Decimal` strings (`0–100`), mandatory `DEFAULT_SCORING_DISCLAIMER`, and complete isolation from internal hashes, `input_snapshot`, and UUIDs.
+- **Added Stage 4 + Residual Stage 3B Tests:**
+  - Extended `test_config.py`, `test_product_schemas.py`, `test_products_api.py`, and `test_scoring_stage3b_db.py` (verifying fail-closed exposure, zero-write legacy `P2b` replay, point/interval/withheld API projections, plus the three remaining Stage 3B DB scenarios: `P2c` CAS overwrite, `Branch C` fenced claim loss, and `Branch D` `invalidated_non_food`).
+- **Implemented Frontend Scoring UI, `/about/scoring`, and Two-Product `/compare` Route:**
+  - Updated `frontend/lib/{types,api,formatters}.ts` with strict `ProductScoringResponse` runtime validation, clean basis-qualified `missing_inputs` labels, explanations for all `24` `v1.0.0`/`v1.1.0` withholding codes, and non-misleading `"Score not available yet"` messaging for `scoring === null`.
+  - Created `frontend/components/product/NutritionScoreSection.tsx`, `frontend/app/about/scoring/page.tsx`, `frontend/lib/compare.ts`, `frontend/components/compare/{CompareClientForm,ProductComparisonView}.tsx`, and `frontend/app/compare/page.tsx` (`<Suspense>` dynamic boundary). Updated `Header.tsx`, `Footer.tsx`, `app/page.tsx`, `app/product/[barcode]/page.tsx`, `ProductIdentityCard.tsx`, and `ProductDetailSkeleton.tsx`.
+  - Added OpenSpec `openspec/specs/public-product-scoring/spec.md` and recorded `D-022` in `docs/DECISIONS.md`.
+
+### Files created / modified (uncommitted; `0` staged)
+- **Modified backend (`8`):** `backend/app/config.py`, `backend/app/schemas/{__init__,product}.py`, `backend/app/services/product_lookup.py`, `backend/tests/{test_config,test_product_schemas,test_products_api,test_scoring_stage3b_db}.py`.
+- **Modified frontend (`13`):** `frontend/app/page.tsx`, `frontend/app/product/[barcode]/page.tsx`, `frontend/components/layout/{Footer,Header}.tsx`, `frontend/components/product/{ProductDetailSkeleton,ProductIdentityCard}.tsx`, `frontend/lib/{api,formatters,types}.ts`, `frontend/scripts/run-tests.mjs`, `frontend/tests/{api,formatters,product-view}.test.ts`.
+- **Created untracked (`8`):** `frontend/app/about/scoring/page.tsx`, `frontend/app/compare/page.tsx`, `frontend/components/compare/{CompareClientForm,ProductComparisonView}.tsx`, `frontend/components/product/NutritionScoreSection.tsx`, `frontend/lib/compare.ts`, `frontend/tests/compare.test.ts`, `openspec/specs/public-product-scoring/spec.md`.
+- **Modified docs (`4`):** `docs/{DECISIONS,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+
+### Verification
+- Backend Ruff (`ruff check app tests` & `ruff format --check app tests`, `78` files): **passed**.
+- Alembic `current` (`0004 (head)`) & `alembic check` (`No new upgrade operations detected.`): **passed**.
+- Complete backend `pytest` suite (`PG 16` at `0004`): **`439 passed, 0 failed, 0 skipped`** (`94%` coverage).
+- Frontend ESLint, `next typegen && tsc --noEmit`, `npm test` (**59 passed, 0 failed**), `next build` (`6` routes: `/` `○`, `/about/scoring` `○`, `/scan` `○`, `/compare` `◐`, `/product/[barcode]` `◐`), and client `.next/static` `INTERNAL_API_URL` scan (`0` matches): **passed**.
+- Ephemeral live Next.js `next start` + FastAPI SSR verification (`/`, `/about/scoring`, `/product/3017620422003`, `/product/012345678905`, `/compare?a=3017620422003&b=012345678905`, `/compare?a=3017620422003&b=96385074`): **`6/6` HTTP `200 OK`** with expected HTML content verified; ephemeral daemons terminated after checks.
+- Chrome interactive visual check via `chrome_devtools` MCP was **blocked** (`DevToolsActivePort` ENOENT — Chrome remote debugging inactive locally) and remains pending.
+- `openspec validate --all`: **3 passed, 0 failed**.
+- **Post-Audit Fix Verification (`2026-12-22`):** Resolved independent Stage 4 audit Findings #1–#5 (`ProductScoringResponse` & `parseProductScoring` single-band interval `grade_min == grade_max` allowance, ascending `{grade_min}–{grade_max}` interval label order, accurate Gate 5 `score_max − score_min > 10.00` point-span wording on `/about/scoring` and in `formatters.ts`, exact decimal string bounds in `asNullableScoreDecimalString`, and disabled `"Fill sample barcodes"` when `isPending`) with dedicated regression coverage; re-verified full backend (`439 passed, 0 failed, 0 skipped`, `PG 16` at `0004 (head)`, Ruff check/format `78` files & `alembic check` clean) and full frontend (`eslint`, `tsc --noEmit`, `59/59` `npm test`, `next build`, `.next/static` `INTERNAL_API_URL` scan `0` matches).
+
+### Git & Milestone Boundaries
+- No staging, committing, pushing, deployment, or feature-flag activation executed; `HEAD` remains at `b0680c9`.

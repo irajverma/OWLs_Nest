@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Camera, FileText, Scale } from "lucide-react";
+import { AlertTriangle, Camera, FileText, GitCompare, Scale } from "lucide-react";
 import { BarcodeEntryForm } from "@/components/lookup/BarcodeEntryForm";
 import { HealthStatusIndicator } from "@/components/lookup/HealthStatusIndicator";
 import { buttonVariants } from "@/components/ui/button";
@@ -58,17 +58,30 @@ export default function HomePage() {
               Facts API v3.
             </CardDescription>
           </div>
-          <Link
-            href="/scan"
-            className={buttonVariants({
-              variant: "outline",
-              size: "lg",
-              className: "h-10 shrink-0 gap-2 px-4",
-            })}
-          >
-            <Camera className="size-4" aria-hidden="true" />
-            Scan with camera
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/compare"
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+                className: "h-10 gap-2 px-4",
+              })}
+            >
+              <GitCompare className="size-4" aria-hidden="true" />
+              Compare
+            </Link>
+            <Link
+              href="/scan"
+              className={buttonVariants({
+                variant: "outline",
+                size: "lg",
+                className: "h-10 gap-2 px-4",
+              })}
+            >
+              <Camera className="size-4" aria-hidden="true" />
+              Scan with camera
+            </Link>
+          </div>
         </CardHeader>
         <CardContent>
           <BarcodeEntryForm />

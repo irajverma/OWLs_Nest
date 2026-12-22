@@ -4,6 +4,7 @@ from app.schemas.errors import ErrorDetail, ErrorResponse
 from app.schemas.product import (
     DEFAULT_LEGAL_DISCLAIMER,
     DEFAULT_OFF_ATTRIBUTION,
+    DEFAULT_SCORING_DISCLAIMER,
     AllergenConflictResponse,
     AllergenItemResponse,
     DataQualityResponse,
@@ -14,6 +15,7 @@ from app.schemas.product import (
     ProductIngredientResponse,
     ProductNutritionResponse,
     ProductResponse,
+    ProductScoringResponse,
     ProvenanceResponse,
 )
 
@@ -22,6 +24,7 @@ __all__ = [
     "AllergenItemResponse",
     "DEFAULT_LEGAL_DISCLAIMER",
     "DEFAULT_OFF_ATTRIBUTION",
+    "DEFAULT_SCORING_DISCLAIMER",
     "DataQualityResponse",
     "ErrorDetail",
     "ErrorResponse",
@@ -32,5 +35,6 @@ __all__ = [
     "ProductIngredientResponse",
     "ProductNutritionResponse",
     "ProductResponse",
+    "ProductScoringResponse",
     "ProvenanceResponse",
 ]

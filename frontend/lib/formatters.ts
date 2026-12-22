@@ -11,6 +11,7 @@ import type {
   AllergenStatus,
   DataQualityResponse,
   DecimalString,
+  GradeBand,
   IngredientNodeResponse,
   IngredientParseStatus,
   NutritionBasis,
@@ -20,7 +21,10 @@ import type {
   ProductAllergensResponse,
   ProductIngredientResponse,
   ProductNutritionResponse,
+  ProductScoringResponse,
   ProvenanceResponse,
+  ScoringEngineVersion,
+  ScoringProfile,
 } from "./types";
 
 const BASIS_ORDER: readonly NutritionBasis[] = ["100g", "100ml", "serving"];
@@ -540,5 +544,360 @@ export function formatProvenanceSummary(
     sourceLastModifiedAt: provenance.source_last_modified_at,
     attribution: provenance.attribution,
     disclaimer: provenance.disclaimer,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 4 Scoring Formatters & 24 Withholding Reason Explanations
+// ---------------------------------------------------------------------------
+
+export interface WithholdingReasonExplanation {
+  code: string;
+  title: string;
+  description: string;
+}
+
+export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
+  Record<string, WithholdingReasonExplanation>
+> = {
+  unsupported_product_type: {
+    code: "unsupported_product_type",
+    title: "Unsupported product type",
+    description:
+      "Only packaged food and beverage items are eligible for nutrition scoring.",
+  },
+  unsupported_source_schema_version: {
+    code: "unsupported_source_schema_version",
+    title: "Unsupported source schema version",
+    description:
+      "The upstream Open Food Facts record uses a schema version outside the pinned scoring contract.",
+  },
+  malformed_categories_tags: {
+    code: "malformed_categories_tags",
+    title: "Malformed category tags",
+    description:
+      "Category metadata on this source record was structurally malformed, so profile routing stopped fail-closed.",
+  },
+  missing_categories_tags: {
+    code: "missing_categories_tags",
+    title: "Missing product categories",
+    description:
+      "No normalized category tags were available to determine whether the item should be scored as a solid food or beverage.",
+  },
+  missing_or_invalid_nutriments: {
+    code: "missing_or_invalid_nutriments",
+    title: "Missing or invalid legacy nutrition table",
+    description:
+      "The Open Food Facts v3 nutriments container was missing or malformed.",
+  },
+  missing_or_invalid_v36_nutrition: {
+    code: "missing_or_invalid_v36_nutrition",
+    title: "Missing or invalid aggregated nutrition data",
+    description:
+      "The Open Food Facts v3.6 record lacked a valid aggregated nutrition set required by v1.1.0.",
+  },
+  unsupported_nutrition_preparation: {
+    code: "unsupported_nutrition_preparation",
+    title: "Unsupported nutrition preparation state",
+    description:
+      "Only nutrition reported 'as sold' is eligible; prepared or unsupported preparations are withheld.",
+  },
+  out_of_profile_coverage: {
+    code: "out_of_profile_coverage",
+    title: "Outside scoring profile coverage",
+    description:
+      "Excluded categories (such as dairy milk drinks, infant formula, medical foods, alcohol, or meal kits) are intentionally withheld under v1.0.0/v1.1.0.",
+  },
+  ambiguous_category: {
+    code: "ambiguous_category",
+    title: "Ambiguous or unverified category provenance",
+    description:
+      "Category tags could not be safely mapped to one scoring profile or lacked allowlisted user/packager/property provenance.",
+  },
+  unknown_category_provenance_source: {
+    code: "unknown_category_provenance_source",
+    title: "Unrecognized category provenance source",
+    description:
+      "Open Food Facts reported an unrecognized category provenance key; per D-020, scoring fails closed until reviewed.",
+  },
+  invalid_or_conflicting_required_nutrient: {
+    code: "invalid_or_conflicting_required_nutrient",
+    title: "Conflicting or invalid required nutrient",
+    description:
+      "A required negative nutrient (energy, saturated fat, added/total sugars, or sodium) had invalid or conflicting readings.",
+  },
+  not_applicable_required_nutrient: {
+    code: "not_applicable_required_nutrient",
+    title: "Required nutrient marked not applicable",
+    description:
+      "A required scoring nutrient was marked not applicable on the active nutrition basis.",
+  },
+  conflicting_or_invalid_total_sugars: {
+    code: "conflicting_or_invalid_total_sugars",
+    title: "Conflicting or invalid total sugars",
+    description:
+      "Total sugars were invalid or conflicting, preventing verification against added sugars.",
+  },
+  invalid_or_conflicting_positive_nutrient: {
+    code: "invalid_or_conflicting_positive_nutrient",
+    title: "Conflicting or invalid positive nutrient",
+    description:
+      "Reported fiber or protein contained conflicting or invalid source values.",
+  },
+  not_applicable_positive_nutrient: {
+    code: "not_applicable_positive_nutrient",
+    title: "Positive nutrient marked not applicable",
+    description:
+      "Reported fiber or protein was marked not applicable on the active scoring basis.",
+  },
+  ineligible_value_origin: {
+    code: "ineligible_value_origin",
+    title: "Ineligible nutrient value origin",
+    description:
+      "One or more required nutrient values originated from an unverified or disallowed inference source.",
+  },
+  mismatched_nutrient_basis: {
+    code: "mismatched_nutrient_basis",
+    title: "Mismatched nutrient measurement basis",
+    description:
+      "Required nutrients did not align on the active per-100g or per-100ml basis.",
+  },
+  unsupported_nutrient_unit: {
+    code: "unsupported_nutrient_unit",
+    title: "Unsupported nutrient unit",
+    description:
+      "A scored nutrient carried an unsupported or missing unit that could not be safely converted.",
+  },
+  ineligible_numeric_value: {
+    code: "ineligible_numeric_value",
+    title: "Out-of-bounds or ineligible nutrient number",
+    description:
+      "A nutrient reading failed physical bounds checks or had a non-finite value.",
+  },
+  ineligible_derived_nutrient: {
+    code: "ineligible_derived_nutrient",
+    title: "Ineligible derived nutrient calculation",
+    description:
+      "A derived nutrient (such as sodium from salt) depended on an ineligible or inconsistent upstream value.",
+  },
+  missing_required_negative_nutrient: {
+    code: "missing_required_negative_nutrient",
+    title: "Missing required negative nutrient",
+    description:
+      "Scoring requires energy (kJ), saturated fat, added sugars, and sodium on the active basis.",
+  },
+  missing_or_ineligible_added_sugars: {
+    code: "missing_or_ineligible_added_sugars",
+    title: "Added sugars missing or ineligible",
+    description:
+      "Added sugars are required as a direct eligible value; total sugars or unverified estimates are not substituted.",
+  },
+  added_sugars_exceeds_total_sugars: {
+    code: "added_sugars_exceeds_total_sugars",
+    title: "Added sugars exceed total sugars",
+    description:
+      "Reported added sugars exceeded reported total sugars beyond precision tolerance, so scoring stopped.",
+  },
+  withheld_insufficient_positive_data: {
+    code: "withheld_insufficient_positive_data",
+    title: "Positive nutrient uncertainty interval exceeds limit",
+    description:
+      "Missing or unknown positive nutrients (fiber and/or protein) produced a score uncertainty interval wider than 10.00 points (score_max − score_min > 10.00), so the score is withheld.",
+  },
+};
+
+export function getWithholdingReasonExplanation(
+  reasonCode: string
+): WithholdingReasonExplanation {
+  const known = WITHHOLDING_REASON_EXPLANATIONS[reasonCode];
+  if (known) {
+    return known;
+  }
+  return {
+    code: reasonCode,
+    title: "Score withheld by quality gates",
+    description: `The scoring engine withheld a score with code '${reasonCode}' rather than guessing from incomplete data.`,
+  };
+}
+
+const PROFILE_LABELS: Readonly<Record<ScoringProfile, string>> = {
+  general_solid_foods_100g: "Solid food profile (per 100 g)",
+  non_dairy_beverages_100ml: "Beverage profile (per 100 ml)",
+};
+
+const ENGINE_LABELS: Readonly<Record<ScoringEngineVersion, string>> = {
+  "v1.0.0": "Methodology v1.0.0 (OFF v3)",
+  "v1.1.0": "Methodology v1.1.0 (OFF v3.6)",
+};
+
+export interface FormattedScoringSummary {
+  status: "unavailable" | "withheld" | "point" | "interval";
+  engineVersion: ScoringEngineVersion | null;
+  engineLabel: string | null;
+  profileLabel: string | null;
+  basis: "100g" | "100ml" | null;
+  basisLabel: string | null;
+  score: DecimalString | null;
+  scoreMin: DecimalString | null;
+  scoreMax: DecimalString | null;
+  scoreHeadline: string;
+  grade: GradeBand | null;
+  gradeMin: GradeBand | null;
+  gradeMax: GradeBand | null;
+  gradeHeadline: string;
+  withholding: WithholdingReasonExplanation | null;
+  missingInputs: string[];
+  missingInputLabels: string[];
+  warnings: string[];
+  negativePoints: number | null;
+  positivePointsMin: number | null;
+  positivePointsMax: number | null;
+  proteinCapped: boolean;
+  computedAt: string | null;
+  disclaimer: string | null;
+  unavailableReasonNotice: string | null;
+}
+
+export function formatScoringSummary(
+  scoring: ProductScoringResponse | null
+): FormattedScoringSummary {
+  if (scoring === null) {
+    return {
+      status: "unavailable",
+      engineVersion: null,
+      engineLabel: null,
+      profileLabel: null,
+      basis: null,
+      basisLabel: null,
+      score: null,
+      scoreMin: null,
+      scoreMax: null,
+      scoreHeadline: "Score not available yet",
+      grade: null,
+      gradeMin: null,
+      gradeMax: null,
+      gradeHeadline: "N/A",
+      withholding: null,
+      missingInputs: [],
+      missingInputLabels: [],
+      warnings: [],
+      negativePoints: null,
+      positivePointsMin: null,
+      positivePointsMax: null,
+      proteinCapped: false,
+      computedAt: null,
+      disclaimer: null,
+      unavailableReasonNotice:
+        "No nutrition score is attached to this product response. It may have been cached before scoring ran, or public score display may currently be off in configuration.",
+    };
+  }
+
+  const profileLabel = scoring.profile ? PROFILE_LABELS[scoring.profile] : null;
+  const basisLabel = scoring.basis ? BASIS_LABELS[scoring.basis] : null;
+  const missingInputLabels = scoring.missing_inputs.map((rawKey) => {
+    const colonIdx = rawKey.indexOf(":");
+    if (colonIdx > 0 && colonIdx < rawKey.length - 1) {
+      const basisPart = rawKey.slice(0, colonIdx) as NutritionBasis;
+      const nutrientPart = rawKey.slice(colonIdx + 1);
+      const nutrientLabel =
+        NUTRIENT_LABELS[nutrientPart] ?? nutrientPart.replace(/_/g, " ");
+      const mappedBasis = BASIS_LABELS[basisPart];
+      return mappedBasis ? `${nutrientLabel} (${mappedBasis.toLowerCase()})` : nutrientLabel;
+    }
+    return NUTRIENT_LABELS[rawKey] ?? rawKey.replace(/_/g, " ");
+  });
+
+  if (!scoring.scoreable) {
+    const explanation = getWithholdingReasonExplanation(
+      scoring.withholding_reason ?? "withheld_insufficient_positive_data"
+    );
+    return {
+      status: "withheld",
+      engineVersion: scoring.engine_version,
+      engineLabel: ENGINE_LABELS[scoring.engine_version],
+      profileLabel,
+      basis: scoring.basis,
+      basisLabel,
+      score: null,
+      scoreMin: null,
+      scoreMax: null,
+      scoreHeadline: "Score withheld",
+      grade: null,
+      gradeMin: null,
+      gradeMax: null,
+      gradeHeadline: "Withheld",
+      withholding: explanation,
+      missingInputs: [...scoring.missing_inputs],
+      missingInputLabels,
+      warnings: [...scoring.warnings],
+      negativePoints: scoring.negative_points,
+      positivePointsMin: scoring.positive_points_min,
+      positivePointsMax: scoring.positive_points_max,
+      proteinCapped: scoring.protein_capped,
+      computedAt: scoring.computed_at,
+      disclaimer: scoring.disclaimer,
+      unavailableReasonNotice: null,
+    };
+  }
+
+  if (scoring.is_interval) {
+    const sameGrade = scoring.grade_min === scoring.grade_max;
+    return {
+      status: "interval",
+      engineVersion: scoring.engine_version,
+      engineLabel: ENGINE_LABELS[scoring.engine_version],
+      profileLabel,
+      basis: scoring.basis,
+      basisLabel,
+      score: null,
+      scoreMin: scoring.score_min,
+      scoreMax: scoring.score_max,
+      scoreHeadline: `${scoring.score_min ?? "?"}–${scoring.score_max ?? "?"} / 100`,
+      grade: null,
+      gradeMin: scoring.grade_min,
+      gradeMax: scoring.grade_max,
+      gradeHeadline: sameGrade
+        ? `Grade ${scoring.grade_min}`
+        : `Grade ${scoring.grade_min ?? "?"}–${scoring.grade_max ?? "?"}`,
+      withholding: null,
+      missingInputs: [...scoring.missing_inputs],
+      missingInputLabels,
+      warnings: [...scoring.warnings],
+      negativePoints: scoring.negative_points,
+      positivePointsMin: scoring.positive_points_min,
+      positivePointsMax: scoring.positive_points_max,
+      proteinCapped: scoring.protein_capped,
+      computedAt: scoring.computed_at,
+      disclaimer: scoring.disclaimer,
+      unavailableReasonNotice: null,
+    };
+  }
+
+  return {
+    status: "point",
+    engineVersion: scoring.engine_version,
+    engineLabel: ENGINE_LABELS[scoring.engine_version],
+    profileLabel,
+    basis: scoring.basis,
+    basisLabel,
+    score: scoring.score,
+    scoreMin: null,
+    scoreMax: null,
+    scoreHeadline: `${scoring.score ?? "?"} / 100`,
+    grade: scoring.grade,
+    gradeMin: null,
+    gradeMax: null,
+    gradeHeadline: `Grade ${scoring.grade ?? "?"}`,
+    withholding: null,
+    missingInputs: [...scoring.missing_inputs],
+    missingInputLabels,
+    warnings: [...scoring.warnings],
+    negativePoints: scoring.negative_points,
+    positivePointsMin: scoring.positive_points_min,
+    positivePointsMax: scoring.positive_points_max,
+    proteinCapped: scoring.protein_capped,
+    computedAt: scoring.computed_at,
+    disclaimer: scoring.disclaimer,
+    unavailableReasonNotice: null,
   };
 }

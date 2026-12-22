@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { AllergensSection } from "@/components/product/AllergensSection";
 import { DataQualityProvenanceSection } from "@/components/product/DataQualityProvenanceSection";
 import { IngredientsSection } from "@/components/product/IngredientsSection";
+import { NutritionScoreSection } from "@/components/product/NutritionScoreSection";
 import { NutritionSection } from "@/components/product/NutritionSection";
 import { ProductDetailSkeleton } from "@/components/product/ProductDetailSkeleton";
 import { ProductErrorView } from "@/components/product/ProductErrorView";
@@ -51,6 +52,8 @@ async function ProductLookupContent({
         dataQuality={dataQuality}
         provenance={provenance}
       />
+
+      <NutritionScoreSection scoring={product.scoring} />
 
       <NutritionSection
         nutrition={product.nutrition}

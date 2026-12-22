@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function Footer() {
   return (
     <footer className="mt-auto border-t border-border bg-muted/35">
@@ -9,7 +11,15 @@ export function Footer() {
         <p className="leading-relaxed">
           Crowdsourced records are not automatically manufacturer-verified. Missing
           or unknown nutrient and allergen information must never be treated as zero
-          or allergen-free. Nutrition scoring is not enabled in this release.
+          or allergen-free. Nutrition scoring visibility is feature-gated per
+          deployment and provisional where enabled; read the{" "}
+          <Link
+            href="/about/scoring"
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            scoring methodology &amp; limitations
+          </Link>
+          .
         </p>
       </div>
     </footer>

@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  WITHHOLDING_REASON_EXPLANATIONS,
   formatAllergensSummary,
   formatDataQualitySummary,
   formatIngredients,
   formatNutritionRow,
   formatProvenanceSummary,
+  formatScoringSummary,
+  getWithholdingReasonExplanation,
   groupMissingFieldsByBasis,
   groupNutritionByBasis,
 } from "../lib/formatters";
@@ -16,6 +19,7 @@ import type {
   ProductAllergensResponse,
   ProductIngredientResponse,
   ProductNutritionResponse,
+  ProductScoringResponse,
   ProvenanceResponse,
 } from "../lib/types";
 
@@ -523,4 +527,117 @@ test("proposal-a: distinguishes declared zero from fine-precision nonzero nutrit
     assert.equal(formatted.value, raw);
     assert.equal(formatted.unit, "g");
   }
+});
+
+test("stage4: formatScoringSummary covers null unavailable, point, interval, and all 24 withholding codes", () => {
+  const unavailable = formatScoringSummary(null);
+  assert.equal(unavailable.status, "unavailable");
+  assert.equal(unavailable.scoreHeadline, "Score not available yet");
+  // Constraint #6: must not misrepresent scoring=null as proof scoring is disabled globally
+  assert.ok(
+    !unavailable.unavailableReasonNotice?.toLowerCase().includes("scoring is disabled")
+  );
+
+  const all24Codes = [
+    "unsupported_product_type",
+    "unsupported_source_schema_version",
+    "malformed_categories_tags",
+    "missing_categories_tags",
+    "missing_or_invalid_nutriments",
+    "missing_or_invalid_v36_nutrition",
+    "unsupported_nutrition_preparation",
+    "out_of_profile_coverage",
+    "ambiguous_category",
+    "unknown_category_provenance_source",
+    "invalid_or_conflicting_required_nutrient",
+    "not_applicable_required_nutrient",
+    "conflicting_or_invalid_total_sugars",
+    "invalid_or_conflicting_positive_nutrient",
+    "not_applicable_positive_nutrient",
+    "ineligible_value_origin",
+    "mismatched_nutrient_basis",
+    "unsupported_nutrient_unit",
+    "ineligible_numeric_value",
+    "ineligible_derived_nutrient",
+    "missing_required_negative_nutrient",
+    "missing_or_ineligible_added_sugars",
+    "added_sugars_exceeds_total_sugars",
+    "withheld_insufficient_positive_data",
+  ] as const;
+
+  assert.equal(Object.keys(WITHHOLDING_REASON_EXPLANATIONS).length, 24);
+  for (const code of all24Codes) {
+    const exp = getWithholdingReasonExplanation(code);
+    assert.equal(exp.code, code);
+    assert.ok(exp.title.trim().length > 0);
+    assert.ok(exp.description.trim().length > 0);
+  }
+
+  const fallback = getWithholdingReasonExplanation("future_gate_code");
+  assert.equal(fallback.code, "future_gate_code");
+  assert.ok(fallback.description.includes("future_gate_code"));
+
+  const intervalScoring: ProductScoringResponse = {
+    engine_version: "v1.1.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: true,
+    score: null,
+    score_min: "70.00",
+    score_max: "80.00",
+    grade: null,
+    grade_min: "B",
+    grade_max: "A",
+    withholding_reason: null,
+    missing_inputs: ["100g:fiber"],
+    warnings: ["protein_capped_high_negative_points"],
+    negative_points: 10,
+    positive_points_min: 5,
+    positive_points_max: 10,
+    protein_capped: false,
+    computed_at: "2026-12-22T12:00:00Z",
+    disclaimer: "Provisional disclaimer.",
+  };
+  const formattedInterval = formatScoringSummary(intervalScoring);
+  assert.equal(formattedInterval.status, "interval");
+  assert.equal(formattedInterval.scoreHeadline, "70.00–80.00 / 100");
+  // Ascending numerical order matching 70.00 -> B and 80.00 -> A
+  assert.equal(formattedInterval.gradeHeadline, "Grade B–A");
+  assert.deepEqual(formattedInterval.missingInputLabels, ["Fiber (per 100 g)"]);
+
+  const singleBandInterval = formatScoringSummary({
+    ...intervalScoring,
+    score_min: "64.00",
+    score_max: "74.00",
+    grade: "B",
+    grade_min: "B",
+    grade_max: "B",
+  });
+  assert.equal(singleBandInterval.status, "interval");
+  assert.equal(singleBandInterval.scoreHeadline, "64.00–74.00 / 100");
+  assert.equal(singleBandInterval.gradeHeadline, "Grade B");
+
+  const insufficientPosExp = getWithholdingReasonExplanation(
+    "withheld_insufficient_positive_data"
+  );
+  assert.ok(insufficientPosExp.description.includes("10.00 points"));
+  assert.equal(insufficientPosExp.description.includes("three or more grade"), false);
+
+  const withheldSummary = formatScoringSummary({
+    ...intervalScoring,
+    scoreable: false,
+    is_interval: false,
+    score_min: null,
+    score_max: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "unknown_category_provenance_source",
+  });
+  assert.equal(withheldSummary.status, "withheld");
+  assert.equal(
+    withheldSummary.withholding?.title,
+    "Unrecognized category provenance source"
+  );
 });

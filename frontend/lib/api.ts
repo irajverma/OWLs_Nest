@@ -9,6 +9,7 @@ import type {
   AllergenStatus,
   BarcodeFormat,
   ErrorResponse,
+  GradeBand,
   IngredientNodeResponse,
   IngredientParseStatus,
   LookupCacheStatus,
@@ -20,6 +21,10 @@ import type {
   ProductLookupErrorKind,
   ProductLookupResult,
   ProductResponse,
+  ProductScoringResponse,
+  ScoringBasis,
+  ScoringEngineVersion,
+  ScoringProfile,
   SourceRecordStatus,
   SourceRefreshStatus,
 } from "./types";
@@ -101,6 +106,16 @@ const CACHE_STATUSES = new Set<LookupCacheStatus>([
   "refreshed",
   "stale_fallback",
 ]);
+const SCORING_ENGINE_VERSIONS = new Set<ScoringEngineVersion>([
+  "v1.0.0",
+  "v1.1.0",
+]);
+const SCORING_PROFILES = new Set<ScoringProfile>([
+  "general_solid_foods_100g",
+  "non_dairy_beverages_100ml",
+]);
+const SCORING_BASES = new Set<ScoringBasis>(["100g", "100ml"]);
+const GRADE_BANDS = new Set<GradeBand>(["A", "B", "C", "D", "E"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -172,6 +187,91 @@ function asNullableUnitIntervalDecimalString(
     );
   }
   return dec;
+}
+
+function normalizeNonNegativeDecimalParts(raw: string): {
+  isZero: boolean;
+  adjustedExp: number;
+  trimmedSig: string;
+} {
+  const match = /^([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(
+    raw.trim()
+  );
+  if (!match) {
+    throw new Error(`Invalid non-negative decimal string '${raw}'`);
+  }
+  const intPart = match[1];
+  const fracPart = match[2] ?? "";
+  const explicitExp = match[3] ? Number.parseInt(match[3], 10) : 0;
+  if (!Number.isSafeInteger(explicitExp)) {
+    throw new Error(`Decimal exponent out of safe bounds in '${raw}'`);
+  }
+  const combined = intPart + fracPart;
+  const noLeading = combined.replace(/^0+/, "");
+  if (noLeading === "") {
+    return { isZero: true, adjustedExp: 0, trimmedSig: "0" };
+  }
+  const adjustedExp = explicitExp - fracPart.length + noLeading.length - 1;
+  const trimmedSig = noLeading.replace(/0+$/, "");
+  return { isZero: false, adjustedExp, trimmedSig };
+}
+
+function compareNonNegativeDecimalStrings(a: string, b: string): -1 | 0 | 1 {
+  const pa = normalizeNonNegativeDecimalParts(a);
+  const pb = normalizeNonNegativeDecimalParts(b);
+  if (pa.isZero && pb.isZero) return 0;
+  if (pa.isZero) return -1;
+  if (pb.isZero) return 1;
+  if (pa.adjustedExp !== pb.adjustedExp) {
+    return pa.adjustedExp < pb.adjustedExp ? -1 : 1;
+  }
+  if (pa.trimmedSig === pb.trimmedSig) return 0;
+  return pa.trimmedSig < pb.trimmedSig ? -1 : 1;
+}
+
+function asNullableScoreDecimalString(
+  value: unknown,
+  fieldName: string
+): string | null {
+  const dec = asNullableNonNegativeDecimalString(value, fieldName);
+  if (dec === null) {
+    return null;
+  }
+  if (compareNonNegativeDecimalStrings(dec, "100") > 0) {
+    throw new Error(
+      `Expected Decimal string in [0, 100] or null for '${fieldName}'`
+    );
+  }
+  return dec;
+}
+
+function asNullableNonNegativeInt(
+  value: unknown,
+  fieldName: string
+): number | null {
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(
+      `Expected non-negative integer or null for '${fieldName}'`
+    );
+  }
+  return value;
+}
+
+function asNullableGradeBand(
+  value: unknown,
+  fieldName: string
+): GradeBand | null {
+  if (value === null) {
+    return null;
+  }
+  const s = asString(value, fieldName);
+  if (!GRADE_BANDS.has(s as GradeBand)) {
+    throw new Error(`Invalid grade '${s}' for '${fieldName}'`);
+  }
+  return s as GradeBand;
 }
 
 function asStringArray(value: unknown, fieldName: string): string[] {
@@ -549,6 +649,170 @@ function parseAllergenItem(raw: unknown, idx: number): AllergenItemResponse {
   };
 }
 
+function parseProductScoring(raw: unknown): ProductScoringResponse {
+  if (!isPlainObject(raw)) {
+    throw new Error("Expected object or null for 'scoring'");
+  }
+  const engineVersion = asString(raw.engine_version, "scoring.engine_version");
+  if (!SCORING_ENGINE_VERSIONS.has(engineVersion as ScoringEngineVersion)) {
+    throw new Error(`Invalid scoring.engine_version '${engineVersion}'`);
+  }
+  if (typeof raw.scoreable !== "boolean") {
+    throw new Error("Expected boolean for 'scoring.scoreable'");
+  }
+  if (typeof raw.is_interval !== "boolean") {
+    throw new Error("Expected boolean for 'scoring.is_interval'");
+  }
+  if (typeof raw.protein_capped !== "boolean") {
+    throw new Error("Expected boolean for 'scoring.protein_capped'");
+  }
+
+  let profile: ScoringProfile | null = null;
+  if (raw.profile !== null) {
+    const rawProfile = asString(raw.profile, "scoring.profile");
+    if (!SCORING_PROFILES.has(rawProfile as ScoringProfile)) {
+      throw new Error(`Invalid scoring.profile '${rawProfile}'`);
+    }
+    profile = rawProfile as ScoringProfile;
+  }
+
+  let basis: ScoringBasis | null = null;
+  if (raw.basis !== null) {
+    const rawBasis = asString(raw.basis, "scoring.basis");
+    if (!SCORING_BASES.has(rawBasis as ScoringBasis)) {
+      throw new Error(`Invalid scoring.basis '${rawBasis}'`);
+    }
+    basis = rawBasis as ScoringBasis;
+  }
+
+  let sugarBasis: "added_sugars" | null = null;
+  if (raw.sugar_basis !== null) {
+    const rawSugarBasis = asString(raw.sugar_basis, "scoring.sugar_basis");
+    if (rawSugarBasis !== "added_sugars") {
+      throw new Error(`Invalid scoring.sugar_basis '${rawSugarBasis}'`);
+    }
+    sugarBasis = "added_sugars";
+  }
+
+  const score = asNullableScoreDecimalString(raw.score, "scoring.score");
+  const scoreMin = asNullableScoreDecimalString(
+    raw.score_min,
+    "scoring.score_min"
+  );
+  const scoreMax = asNullableScoreDecimalString(
+    raw.score_max,
+    "scoring.score_max"
+  );
+  const grade = asNullableGradeBand(raw.grade, "scoring.grade");
+  const gradeMin = asNullableGradeBand(raw.grade_min, "scoring.grade_min");
+  const gradeMax = asNullableGradeBand(raw.grade_max, "scoring.grade_max");
+  const withholdingReason = asNullableString(
+    raw.withholding_reason,
+    "scoring.withholding_reason"
+  );
+
+  if (!raw.scoreable) {
+    if (!withholdingReason || withholdingReason.trim() === "") {
+      throw new Error(
+        "Withheld scoring payload must include non-empty 'scoring.withholding_reason'"
+      );
+    }
+    if (raw.is_interval) {
+      throw new Error("Withheld scoring payload cannot set 'scoring.is_interval' to true");
+    }
+    if (
+      score !== null ||
+      scoreMin !== null ||
+      scoreMax !== null ||
+      grade !== null ||
+      gradeMin !== null ||
+      gradeMax !== null
+    ) {
+      throw new Error("Withheld scoring payload must leave scores and grades null");
+    }
+  } else {
+    if (withholdingReason !== null) {
+      throw new Error("Scoreable payload must have null 'scoring.withholding_reason'");
+    }
+    if (!raw.is_interval) {
+      if (score === null || grade === null) {
+        throw new Error(
+          "Point scoring payload must define both 'scoring.score' and 'scoring.grade'"
+        );
+      }
+      if (
+        scoreMin !== null ||
+        scoreMax !== null ||
+        gradeMin !== null ||
+        gradeMax !== null
+      ) {
+        throw new Error("Point scoring payload must leave interval fields null");
+      }
+    } else {
+      if (score !== null) {
+        throw new Error("Interval scoring payload must leave point score null");
+      }
+      if (
+        scoreMin === null ||
+        scoreMax === null ||
+        gradeMin === null ||
+        gradeMax === null
+      ) {
+        throw new Error(
+          "Interval scoring payload must define score_min, score_max, grade_min, and grade_max"
+        );
+      }
+      if (compareNonNegativeDecimalStrings(scoreMin, scoreMax) >= 0) {
+        throw new Error("Interval scoring payload must satisfy score_min < score_max");
+      }
+      if (gradeMin === gradeMax) {
+        if (grade !== null && grade !== gradeMin) {
+          throw new Error(
+            "Single-band interval payload must match grade_min/grade_max when grade is set"
+          );
+        }
+      } else if (grade !== null) {
+        throw new Error(
+          "Multi-band interval scoring payload must leave point grade null"
+        );
+      }
+    }
+  }
+
+  return {
+    engine_version: engineVersion as ScoringEngineVersion,
+    scoreable: raw.scoreable,
+    profile,
+    basis,
+    sugar_basis: sugarBasis,
+    is_interval: raw.is_interval,
+    score,
+    score_min: scoreMin,
+    score_max: scoreMax,
+    grade,
+    grade_min: gradeMin,
+    grade_max: gradeMax,
+    withholding_reason: withholdingReason,
+    missing_inputs: asStringArray(raw.missing_inputs, "scoring.missing_inputs"),
+    warnings: asStringArray(raw.warnings, "scoring.warnings"),
+    negative_points: asNullableNonNegativeInt(
+      raw.negative_points,
+      "scoring.negative_points"
+    ),
+    positive_points_min: asNullableNonNegativeInt(
+      raw.positive_points_min,
+      "scoring.positive_points_min"
+    ),
+    positive_points_max: asNullableNonNegativeInt(
+      raw.positive_points_max,
+      "scoring.positive_points_max"
+    ),
+    protein_capped: raw.protein_capped,
+    computed_at: asString(raw.computed_at, "scoring.computed_at"),
+    disclaimer: asString(raw.disclaimer, "scoring.disclaimer"),
+  };
+}
+
 export function parseProductResponse(payload: unknown): ProductResponse {
   if (!isPlainObject(payload)) {
     throw new Error("Unexpected product response: expected a JSON object");
@@ -662,6 +926,11 @@ export function parseProductResponse(payload: unknown): ProductResponse {
     };
   });
 
+  const scoring =
+    payload.scoring === undefined || payload.scoring === null
+      ? null
+      : parseProductScoring(payload.scoring);
+
   return {
     gtin14: asString(payload.gtin14, "gtin14"),
     barcode: asString(payload.barcode, "barcode"),
@@ -729,6 +998,7 @@ export function parseProductResponse(payload: unknown): ProductResponse {
       ),
       conflicts,
     },
+    scoring,
     data_quality: {
       source_completeness_score: asNullableUnitIntervalDecimalString(
         payload.data_quality.source_completeness_score,

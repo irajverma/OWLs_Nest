@@ -172,6 +172,7 @@ function makeRepresentativeProduct(): ProductResponse {
         },
       ],
     },
+    scoring: null,
     data_quality: {
       source_completeness_score: "0.7500",
       source_completeness_origin: "open_food_facts_checklist",

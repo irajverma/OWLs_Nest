@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from app.schemas import (
     DEFAULT_LEGAL_DISCLAIMER,
     DEFAULT_OFF_ATTRIBUTION,
+    DEFAULT_SCORING_DISCLAIMER,
     AllergenConflictResponse,
     AllergenItemResponse,
     DataQualityResponse,
@@ -25,6 +26,7 @@ from app.schemas import (
     ProductIngredientResponse,
     ProductNutritionResponse,
     ProductResponse,
+    ProductScoringResponse,
     ProvenanceResponse,
 )
 from app.services.normalization_types import (
@@ -34,7 +36,7 @@ from app.services.normalization_types import (
     NormalizedIngredientNode,
     NormalizedNutritionItem,
 )
-from app.services.product_lookup import ProductLookupResult
+from app.services.product_lookup import ProductLookupResult, ProductLookupScoring
 
 
 def _build_lookup_result(**overrides: Any) -> ProductLookupResult:
@@ -719,3 +721,213 @@ def test_proposal_a_negative_nonzero_behavior_for_non_negative_vs_finite_decimal
         _serialize_bounded_fixed_point(Decimal("-1E+100000000"))
     with pytest.raises(ValueError):
         _serialize_bounded_fixed_point(Decimal("-1E-25"))
+
+
+def test_scoring_response_point_interval_withheld_and_validation() -> None:
+    """Verify ProductScoringResponse point, interval, withheld, and invariant validation."""
+    computed_at = datetime(2026, 12, 22, 12, 30, 0, tzinfo=UTC)
+
+    # Default unexposed ProductResponse serializes scoring=None
+    base_res = ProductResponse.from_lookup_result(_build_lookup_result())
+    assert base_res.scoring is None
+
+    # Point score projection
+    point_scoring = ProductLookupScoring(
+        engine_version="v1.1.0",
+        scoreable=True,
+        profile="general_solid_foods_100g",
+        basis="100g",
+        sugar_basis="added_sugars",
+        is_interval=False,
+        score=Decimal("80.00"),
+        score_min=None,
+        score_max=None,
+        grade="A",
+        grade_min=None,
+        grade_max=None,
+        withholding_reason=None,
+        missing_inputs=(),
+        warnings=("sodium_derived_from_salt",),
+        negative_points=5,
+        positive_points_min=3,
+        positive_points_max=3,
+        protein_capped=False,
+        computed_at=computed_at,
+    )
+    point_dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=point_scoring)
+    ).model_dump(mode="json")
+    assert point_dumped["scoring"] == {
+        "engine_version": "v1.1.0",
+        "scoreable": True,
+        "profile": "general_solid_foods_100g",
+        "basis": "100g",
+        "sugar_basis": "added_sugars",
+        "is_interval": False,
+        "score": "80.00",
+        "score_min": None,
+        "score_max": None,
+        "grade": "A",
+        "grade_min": None,
+        "grade_max": None,
+        "withholding_reason": None,
+        "missing_inputs": [],
+        "warnings": ["sodium_derived_from_salt"],
+        "negative_points": 5,
+        "positive_points_min": 3,
+        "positive_points_max": 3,
+        "protein_capped": False,
+        "computed_at": "2026-12-22T12:30:00Z",
+        "disclaimer": DEFAULT_SCORING_DISCLAIMER,
+    }
+
+    # Interval score projection
+    interval_scoring = ProductLookupScoring(
+        engine_version="v1.1.0",
+        scoreable=True,
+        profile="general_solid_foods_100g",
+        basis="100g",
+        sugar_basis="added_sugars",
+        is_interval=True,
+        score=None,
+        score_min=Decimal("44.00"),
+        score_max=Decimal("62.00"),
+        grade=None,
+        grade_min="C",
+        grade_max="B",
+        withholding_reason=None,
+        missing_inputs=("fiber",),
+        warnings=("protein_capped_high_negative_points",),
+        negative_points=14,
+        positive_points_min=2,
+        positive_points_max=6,
+        protein_capped=True,
+        computed_at=computed_at,
+    )
+    interval_dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=interval_scoring)
+    ).model_dump(mode="json")
+    assert interval_dumped["scoring"]["is_interval"] is True
+    assert interval_dumped["scoring"]["score"] is None
+    assert interval_dumped["scoring"]["score_min"] == "44.00"
+    assert interval_dumped["scoring"]["score_max"] == "62.00"
+    assert interval_dumped["scoring"]["grade_min"] == "C"
+    assert interval_dumped["scoring"]["grade_max"] == "B"
+
+    # Withheld score projection (0 score normalized cleanly when point)
+    withheld_scoring = ProductLookupScoring(
+        engine_version="v1.1.0",
+        scoreable=False,
+        profile=None,
+        basis=None,
+        sugar_basis="added_sugars",
+        is_interval=False,
+        score=None,
+        score_min=None,
+        score_max=None,
+        grade=None,
+        grade_min=None,
+        grade_max=None,
+        withholding_reason="unknown_category_provenance_source",
+        missing_inputs=(),
+        warnings=("unknown_category_provenance_source",),
+        negative_points=None,
+        positive_points_min=None,
+        positive_points_max=None,
+        protein_capped=False,
+        computed_at=computed_at,
+    )
+    withheld_dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=withheld_scoring)
+    ).model_dump(mode="json")
+    assert withheld_dumped["scoring"]["scoreable"] is False
+    assert withheld_dumped["scoring"]["withholding_reason"] == "unknown_category_provenance_source"
+
+    # Invariant enforcement mirrors DB check constraint
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v1.1.0",
+            scoreable=False,
+            is_interval=False,
+            score=Decimal("50.00"),
+            withholding_reason="ambiguous_category",
+            computed_at=computed_at,
+        )
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v1.1.0",
+            scoreable=True,
+            is_interval=True,
+            score_min=Decimal("60.00"),
+            score_max=Decimal("60.00"),
+            grade_min="B",
+            grade_max="B",
+            computed_at=computed_at,
+        )
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v1.1.0",
+            scoreable=True,
+            is_interval=False,
+            score=Decimal("101.00"),
+            grade="A",
+            computed_at=computed_at,
+        )
+
+    # Single-band interval (grade_min == grade_max with populated matching grade) is valid
+    single_band_interval = ProductLookupScoring(
+        engine_version="v1.1.0",
+        scoreable=True,
+        profile="general_solid_foods_100g",
+        basis="100g",
+        sugar_basis="added_sugars",
+        is_interval=True,
+        score=None,
+        score_min=Decimal("64.00"),
+        score_max=Decimal("74.00"),
+        grade="B",
+        grade_min="B",
+        grade_max="B",
+        withholding_reason=None,
+        missing_inputs=("100g:fiber",),
+        warnings=(),
+        negative_points=10,
+        positive_points_min=2,
+        positive_points_max=7,
+        protein_capped=False,
+        computed_at=computed_at,
+    )
+    single_band_dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=single_band_interval)
+    ).model_dump(mode="json")
+    assert single_band_dumped["scoring"]["is_interval"] is True
+    assert single_band_dumped["scoring"]["score"] is None
+    assert single_band_dumped["scoring"]["grade"] == "B"
+    assert single_band_dumped["scoring"]["grade_min"] == "B"
+    assert single_band_dumped["scoring"]["grade_max"] == "B"
+
+    # Cross-band interval with populated grade or single-band interval with mismatched grade fails
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v1.1.0",
+            scoreable=True,
+            is_interval=True,
+            score_min=Decimal("64.00"),
+            score_max=Decimal("74.00"),
+            grade="A",
+            grade_min="B",
+            grade_max="B",
+            computed_at=computed_at,
+        )
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v1.1.0",
+            scoreable=True,
+            is_interval=True,
+            score_min=Decimal("70.00"),
+            score_max=Decimal("80.00"),
+            grade="B",
+            grade_min="B",
+            grade_max="A",
+            computed_at=computed_at,
+        )

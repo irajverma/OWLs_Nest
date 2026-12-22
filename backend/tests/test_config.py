@@ -64,3 +64,25 @@ def test_lookup_cache_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.refresh_failure_cooldown_minutes == 15
     assert s.lookup_lock_max_entries == 1024
     assert s.scoring_compute_enabled is False
+    assert s.scoring_public_exposure_enabled is False
+    assert s.effective_scoring_public_exposure is False
+
+
+def test_scoring_public_exposure_fails_closed_when_compute_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    s_disabled = _isolated_settings(
+        monkeypatch,
+        scoring_compute_enabled=False,
+        scoring_public_exposure_enabled=True,
+    )
+    assert s_disabled.scoring_compute_enabled is False
+    assert s_disabled.scoring_public_exposure_enabled is True
+    assert s_disabled.effective_scoring_public_exposure is False
+
+    s_enabled = _isolated_settings(
+        monkeypatch,
+        scoring_compute_enabled=True,
+        scoring_public_exposure_enabled=True,
+    )
+    assert s_enabled.effective_scoring_public_exposure is True
