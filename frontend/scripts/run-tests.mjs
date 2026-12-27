@@ -29,6 +29,7 @@ const tsFiles = [
   path.join(rootDir, "tests", "metadata.test.ts"),
   path.join(rootDir, "tests", "scanner.test.ts"),
   path.join(rootDir, "tests", "scanner-controller.test.ts"),
+  path.join(rootDir, "tests", "stabilization.test.ts"),
 ];
 
 execFileSync(
@@ -61,6 +62,7 @@ const compiledTestFiles = [
   path.join(outDir, "tests", "metadata.test.js"),
   path.join(outDir, "tests", "scanner.test.js"),
   path.join(outDir, "tests", "scanner-controller.test.js"),
+  path.join(outDir, "tests", "stabilization.test.js"),
 ];
 
 execFileSync(process.execPath, ["--test", ...compiledTestFiles], {

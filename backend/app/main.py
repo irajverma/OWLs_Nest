@@ -2,6 +2,7 @@
 OWL's Nest Backend — FastAPI application entry point.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,6 +12,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from app.api.v1.router import router as v1_router
 from app.config import settings
@@ -88,6 +90,15 @@ class HealthResponse(BaseModel):
     version: str
 
 
+class ReadinessResponse(BaseModel):
+    """Database-backed readiness endpoint contract."""
+
+    status: Literal["ready", "unavailable"]
+    service: Literal["owls-nest-backend"]
+    version: str
+    database: Literal["reachable", "unreachable"]
+
+
 app = FastAPI(
     title="OWL's Nest API",
     description="Nutrition intelligence backend — global packaged food scanner.",
@@ -156,4 +167,43 @@ async def health() -> HealthResponse:
         status="ok",
         service="owls-nest-backend",
         version=app.version,
+    )
+
+
+@app.get(
+    "/health/ready",
+    tags=["health"],
+    response_model=ReadinessResponse,
+    responses={
+        503: {"model": ReadinessResponse, "description": "Database connectivity unavailable"},
+    },
+)
+async def health_ready() -> ReadinessResponse | JSONResponse:
+    """
+    Readiness check. Verifies live PostgreSQL connectivity via ``SELECT 1``
+    without exposing credentials or driver error internals.
+    """
+    try:
+        async with async_session_factory() as session:
+            await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=3.0)
+    except Exception as exc:
+        emit_operational_event(
+            logger,
+            event="health_readiness_failed",
+            level=logging.WARNING,
+            error_type=type(exc).__name__,
+        )
+        payload = ReadinessResponse(
+            status="unavailable",
+            service="owls-nest-backend",
+            version=app.version,
+            database="unreachable",
+        )
+        return JSONResponse(status_code=503, content=payload.model_dump(mode="json"))
+
+    return ReadinessResponse(
+        status="ready",
+        service="owls-nest-backend",
+        version=app.version,
+        database="reachable",
     )

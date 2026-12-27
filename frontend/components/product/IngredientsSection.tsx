@@ -114,7 +114,7 @@ function IngredientTree({
                 <span className="font-mono text-xs text-muted-foreground">
                   {node.position}.
                 </span>
-                <span className="font-medium text-foreground">{label}</span>
+                <span className="font-medium text-foreground wrap-anywhere">{label}</span>
                 {node.isInTaxonomy === false && (
                   <Badge variant="warning" className="text-[11px]">
                     Unrecognized
@@ -224,7 +224,7 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
   const statements = formatIngredients(ingredients);
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <div className="flex items-center gap-2">
           <ListTree className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -277,7 +277,7 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
                     <p className="text-xs font-medium text-muted-foreground">
                       Original ingredient statement
                     </p>
-                    <p className="text-sm leading-relaxed text-foreground">
+                    <p className="text-sm leading-relaxed text-foreground wrap-anywhere">
                       {statement.rawText}
                     </p>
                   </div>

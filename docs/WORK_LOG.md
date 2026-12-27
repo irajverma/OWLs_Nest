@@ -803,3 +803,36 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git & Milestone Boundaries
 - Local `main` is `2` commits ahead of `origin/main` (`43b9aba`, `6899ba6`, unpushed); `3` documentation files (`docs/{PROJECT_STATUS,ROADMAP,WORK_LOG}.md`) are modified and unstaged. No push, deployment, backfill execution, or flag activation performed.
+
+
+---
+
+## 2026-12-27 — M4 Stage B: Production Hardening (`deae259`), Cloud Provisioning & Consolidated MVP Stabilization
+
+### Work done
+- **Pushed Earlier Milestones (`baa7286`) & Hardened Production Runtime (`deae259`):**
+  - Pushed commits `43b9aba..baa7286` to `origin/main`, then committed and pushed `deae259` (`feat(deployment): harden production configuration and Docker runtime`: complete `.env.example` files, non-root `appuser` + `/health` `HEALTHCHECK` production `Dockerfile`, `DEPLOYMENT.md` runbook, and configuration tests) with GitHub Actions CI passing on `deae259`.
+- **Provisioned Production Infrastructure & Verified Controlled Lookup:**
+  - Provisioned Supabase (`kbgkhfmgyibfgrsbofdc`, Session Pooler `aws-0-eu-west-1.pooler.supabase.com:5432`, `ssl=require`), applied existing Alembic migrations `0001`–`0004` (`0004 (head)`), deployed backend `owls-nest-api` on Render and frontend `owls-nest-web` on Vercel, and ran one controlled lookup for barcode `8901058003017` (*Pazzta Masala Penne*, `200 OK`, persisted once in Supabase with `scoring: null`, all four rollout/scientific flags `False`).
+- **Implemented Consolidated MVP Stabilization (Uncommitted Local Changes on `deae259`):**
+  - **Mobile `375px` Horizontal Overflow:** Added `min-w-0` and `wrap-anywhere` constraints to product/compare cards, long warning/error lists, field states, and titles in `DataQualityProvenanceSection.tsx`, `ProductIdentityCard.tsx`, `IngredientsSection.tsx`, `AllergensSection.tsx`, `NutritionSection.tsx`, and `ProductComparisonView.tsx`.
+  - **Dynamic Caching & Error Non-Caching:** Added `await connection()` from `"next/server"` inside `generateMetadata` and dynamic content components of `frontend/app/product/[barcode]/page.tsx` and `frontend/app/compare/page.tsx` (emitting `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate` so transient `500`/`503` lookup errors are never cached by CDN/Vercel across requests), while keeping `/`, `/about/scoring`, and `/scan` static (`○`).
+  - **Alembic `%`-Encoded Password Support:** Updated `backend/alembic/env.py` to escape `%` as `%%` when passing `settings.database_url` to `config.set_main_option("sqlalchemy.url", ...)` while preserving `%(here)s` `script_location` interpolation, plus regression test in `backend/tests/test_migrations.py`.
+  - **Database Readiness Endpoint:** Added `ReadinessResponse` and `GET /health/ready` in `backend/app/main.py` (`3.0s` bounded `SELECT 1`, returning `200 ready` / `503 unavailable` without credential leakage), kept `GET /health` as lightweight liveness, updated `openspec/specs/system-health/spec.md` & `docs/DEPLOYMENT.md`, and added unit/timeout/live-PG (`NullPool`-isolated) tests in `backend/tests/test_health.py`.
+  - **Production Proxy & Rate-Limit Investigation:** Inspected live Render response headers (`Server: cloudflare`, `rndr-id`, `x-render-origin-server: uvicorn`). Preserved `TRUSTED_PROXY_CIDRS_RAW=""` fail-closed default pending verified Render internal proxy CIDR evidence.
+  - **Honest Nutrition Badge & Verified Sample Barcodes:** Extracted `formatNutritionStatusBadge(scoring)` in `frontend/lib/formatters.ts` (replacing hardcoded `"No nutrition score computed"` with `"Facts only · Score unavailable"` / `"Score withheld"` / scored basis label in `NutritionSection.tsx`, receiving `scoring={product.scoring}`) and replaced synthetic `012345678905` sample inputs with verified food barcodes (`8901058003017`, `3017620422003`, `89080795`) in `BarcodeEntryForm.tsx` and `CompareClientForm.tsx`.
+  - **Frontend Stabilization Tests & Docs Sync:** Added CI-safe `frontend/tests/stabilization.test.ts` (registered in `frontend/scripts/run-tests.mjs`) and synchronized `docs/{DEPLOYMENT,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+
+### Files created / modified (uncommitted on `deae259`)
+- **Backend & OpenSpec:** `backend/alembic/env.py`, `backend/app/main.py`, `backend/tests/{test_health,test_migrations}.py`, `openspec/specs/system-health/spec.md`.
+- **Frontend:** `frontend/app/{compare/page.tsx,product/[barcode]/page.tsx}`, `frontend/components/compare/{CompareClientForm,ProductComparisonView}.tsx`, `frontend/components/lookup/BarcodeEntryForm.tsx`, `frontend/components/product/{AllergensSection,DataQualityProvenanceSection,IngredientsSection,NutritionSection,ProductIdentityCard}.tsx`, `frontend/lib/formatters.ts`, `frontend/scripts/run-tests.mjs`, `frontend/tests/stabilization.test.ts`.
+- **Docs:** `docs/{DEPLOYMENT,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+
+### Verification
+- **Backend (`PG 16` at `0004 (head)`):** Ruff (`check` & `format --check`, `93` files) **passed**; `alembic current` (`0004 (head)`) & `alembic check` **clean**; full `pytest tests/ -q` **`466 passed, 0 failed, 0 skipped`** (`94%` coverage); rollout/scientific flags verified `False False False False`.
+- **Frontend:** `npm test` **`70 passed, 0 failed`**; `npm run lint` (`eslint`), `npm run type-check` (`next typegen && tsc --noEmit`), and `npm run build` (`/` `○`, `/about/scoring` `○`, `/scan` `○`, `/compare` `◐`, `/product/[barcode]` `◐`) **passed**.
+- **Local Live SSR & Playwright (`next start` + Mock API):** Consecutive `GET /product/8901058003017` (`500` -> `200`) recovered immediately (`Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`, `"Facts only · Score unavailable"` present); `375×812` & `1280×800` checks reported `overflowX: false` across all 8 routes (`/`, `/about/scoring`, `/scan`, `/compare`, `/compare?a=8901058003017&b=8901058003017`, `/compare?a=8901058003017&b=123`, `/product/123`, `/product/8901058003017`).
+- **`openspec validate --all`:** **4 passed, 0 failed**.
+
+### Git & Milestone Boundaries
+- Local `HEAD` remains `deae259` (`git diff --check` clean); no commit, push, redeploy, production DB write, backfill execution, or feature-flag change performed during stabilization. Physical hardware `/scan` camera QA and M3 Stage 5 scientific validation remain pending.

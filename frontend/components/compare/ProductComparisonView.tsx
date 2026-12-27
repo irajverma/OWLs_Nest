@@ -61,8 +61,8 @@ function SideSummarySlot({
 }) {
   if (view === null) {
     return (
-      <Card className="border-dashed bg-muted/15">
-        <CardHeader>
+      <Card className="min-w-0 border-dashed bg-muted/15">
+        <CardHeader className="min-w-0">
           <CardTitle className="text-base">{slotLabel}</CardTitle>
           <CardDescription>
             No barcode entered for {slotLabel.toLowerCase()} yet.
@@ -74,22 +74,22 @@ function SideSummarySlot({
 
   if (view.kind === "error") {
     return (
-      <Card className="border-destructive/30 bg-destructive/5">
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
+      <Card className="min-w-0 border-destructive/30 bg-destructive/5">
+        <CardHeader className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">{slotLabel}</CardTitle>
-            <Badge variant="destructive" className="font-mono">
+            <Badge variant="destructive" className="font-mono wrap-anywhere">
               {view.presentation.code}
             </Badge>
           </div>
-          <CardDescription className="text-destructive">
+          <CardDescription className="wrap-anywhere text-destructive">
             {view.presentation.title}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
-          <p className="font-mono">Barcode: {view.submittedBarcode}</p>
-          <p>{view.presentation.description}</p>
-          <p>{view.presentation.guidance}</p>
+        <CardContent className="min-w-0 space-y-2 text-xs text-muted-foreground">
+          <p className="font-mono wrap-anywhere">Barcode: {view.submittedBarcode}</p>
+          <p className="wrap-anywhere">{view.presentation.description}</p>
+          <p className="wrap-anywhere">{view.presentation.guidance}</p>
         </CardContent>
       </Card>
     );
@@ -100,16 +100,16 @@ function SideSummarySlot({
   const displayBrand = product.identity.brand?.trim() || "Brand not reported";
 
   return (
-    <Card>
-      <CardHeader className="space-y-2">
+    <Card className="min-w-0">
+      <CardHeader className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted-foreground">{slotLabel}</span>
-          <Badge variant="outline" className="font-mono">
+          <Badge variant="outline" className="font-mono wrap-anywhere">
             {product.barcode}
           </Badge>
         </div>
-        <CardTitle className="text-base">{displayName}</CardTitle>
-        <CardDescription>{displayBrand}</CardDescription>
+        <CardTitle className="text-base wrap-anywhere">{displayName}</CardTitle>
+        <CardDescription className="wrap-anywhere">{displayBrand}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-0">
         {product.provenance.freshness_warning && (
@@ -134,14 +134,14 @@ function AllergenSnapshotCard({
   side: SideComparisonSnapshot;
 }) {
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3.5 text-xs">
-      <div className="flex items-center justify-between gap-2">
+    <div className="min-w-0 space-y-2 rounded-xl border border-border bg-muted/20 p-3.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold text-foreground">{label}</p>
         <Badge variant="outline" className="font-mono">
           {side.dataQuality.sourceCompletenessPercentLabel ?? "Completeness N/A"}
         </Badge>
       </div>
-      <div className="space-y-1 text-muted-foreground">
+      <div className="min-w-0 space-y-1 text-muted-foreground wrap-anywhere">
         <p>
           <strong className="text-foreground">Contains:</strong>{" "}
           {side.allergens.contains.length > 0
@@ -180,7 +180,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
   const comparison = buildPairwiseComparison(left, right);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="grid gap-4 md:grid-cols-2">
         <SideSummarySlot slotLabel="Product A" view={left} />
         <SideSummarySlot slotLabel="Product B" view={right} />
@@ -229,7 +229,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
             </div>
           )}
 
-          <Card>
+          <Card className="min-w-0">
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1">
                 <CardTitle className="text-base">Scoring Summary Comparison</CardTitle>
@@ -255,7 +255,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                 ).map(([title, side]) => (
                   <div
                     key={title}
-                    className="space-y-2 rounded-xl border border-border bg-muted/20 p-3.5"
+                    className="min-w-0 space-y-2 rounded-xl border border-border bg-muted/20 p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-muted-foreground">
@@ -263,7 +263,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                       </span>
                       <ScoringPillSummary scoring={side.scoring} />
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="wrap-anywhere text-xs text-muted-foreground">
                       {side.scoring.status === "withheld" && side.scoring.withholding
                         ? side.scoring.withholding.description
                         : side.scoring.status === "unavailable"
@@ -298,7 +298,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle className="text-base">Side-by-Side Nutrition Matrix</CardTitle>
               <CardDescription>
@@ -344,19 +344,19 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                   <div key={row.nutrientKey} className="space-y-1.5 px-4 py-3 text-xs">
                     <p className="font-semibold text-foreground">{row.label}</p>
                     <div className="grid grid-cols-2 gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[11px] text-muted-foreground">
                           A ({comparison.left.primaryBasis ?? "N/A"})
                         </span>
-                        <span className="font-mono text-foreground">
+                        <span className="font-mono wrap-anywhere text-foreground">
                           {renderCellValue(row.left)}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[11px] text-muted-foreground">
                           B ({comparison.right.primaryBasis ?? "N/A"})
                         </span>
-                        <span className="font-mono text-foreground">
+                        <span className="font-mono wrap-anywhere text-foreground">
                           {renderCellValue(row.right)}
                         </span>
                       </div>
@@ -367,10 +367,10 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle className="text-base">Allergens &amp; Source Completeness</CardTitle>
-              <CardDescription>
+              <CardDescription className="wrap-anywhere">
                 {comparison.left.dataQuality.sourceCompletenessNotice}
               </CardDescription>
             </CardHeader>

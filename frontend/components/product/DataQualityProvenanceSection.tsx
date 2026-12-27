@@ -37,7 +37,7 @@ export function DataQualityProvenanceSection({
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <div className="flex items-center gap-2">
             <FileCheck2 className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -92,16 +92,16 @@ export function DataQualityProvenanceSection({
                 No field state metadata reported.
               </p>
             ) : (
-              <dl className="grid grid-cols-2 gap-2">
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {fieldStateEntries.map(([field, state]) => (
                   <div
                     key={field}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs"
                   >
                     <dt className="font-medium text-muted-foreground">
                       {formatTagLabel(field)}
                     </dt>
-                    <dd className="font-mono text-foreground">{state}</dd>
+                    <dd className="font-mono text-foreground wrap-anywhere">{state}</dd>
                   </div>
                 ))}
               </dl>
@@ -109,12 +109,12 @@ export function DataQualityProvenanceSection({
           </div>
 
           {dataQuality.errors.length > 0 && (
-            <div className="space-y-1.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="min-w-0 space-y-1.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
               <p className="flex items-center gap-1.5 font-semibold">
-                <AlertCircle className="size-3.5" aria-hidden="true" />
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                 Data quality errors ({dataQuality.errors.length})
               </p>
-              <ul className="list-disc space-y-1 pl-5">
+              <ul className="list-disc space-y-1 pl-5 wrap-anywhere">
                 {dataQuality.errors.map((err, idx) => (
                   <li key={`${idx}-${err}`}>{err}</li>
                 ))}
@@ -123,12 +123,12 @@ export function DataQualityProvenanceSection({
           )}
 
           {dataQuality.warnings.length > 0 && (
-            <div className="space-y-1.5 rounded-xl border border-amber-600/30 bg-amber-500/10 p-3 text-xs text-amber-950">
+            <div className="min-w-0 space-y-1.5 rounded-xl border border-amber-600/30 bg-amber-500/10 p-3 text-xs text-amber-950">
               <p className="flex items-center gap-1.5 font-semibold">
-                <AlertCircle className="size-3.5 text-amber-700" aria-hidden="true" />
+                <AlertCircle className="size-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                 Data quality warnings ({dataQuality.warnings.length})
               </p>
-              <ul className="list-disc space-y-1 pl-5">
+              <ul className="list-disc space-y-1 pl-5 wrap-anywhere">
                 {dataQuality.warnings.map((warning, idx) => (
                   <li key={`${idx}-${warning}`}>{warning}</li>
                 ))}
@@ -144,7 +144,7 @@ export function DataQualityProvenanceSection({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -171,16 +171,16 @@ export function DataQualityProvenanceSection({
           )}
 
           <dl className="grid gap-3 text-xs sm:grid-cols-2">
-            <div className="space-y-0.5 rounded-lg border border-border bg-background p-3">
+            <div className="min-w-0 space-y-0.5 rounded-lg border border-border bg-background p-3">
               <dt className="text-muted-foreground">Source &amp; API version</dt>
-              <dd className="font-medium text-foreground">
+              <dd className="font-medium text-foreground wrap-anywhere">
                 {formatTagLabel(provenance.sourceName)} ({provenance.sourceApiVersion})
               </dd>
             </div>
 
-            <div className="space-y-0.5 rounded-lg border border-border bg-background p-3">
+            <div className="min-w-0 space-y-0.5 rounded-lg border border-border bg-background p-3">
               <dt className="text-muted-foreground">Source product ID</dt>
-              <dd className="font-mono font-medium text-foreground">
+              <dd className="font-mono font-medium text-foreground wrap-anywhere">
                 {provenance.sourceProductId}
               </dd>
             </div>

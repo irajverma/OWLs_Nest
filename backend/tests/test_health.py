@@ -49,5 +49,122 @@ async def test_openapi_schema(client: AsyncClient) -> None:
     schema = response.json()
     assert schema["info"]["title"] == "OWL's Nest API"
     assert "/health" in schema["paths"]
+    assert "/health/ready" in schema["paths"]
     health_schema = schema["components"]["schemas"]["HealthResponse"]
     assert set(health_schema["required"]) == {"status", "service", "version"}
+    ready_schema = schema["components"]["schemas"]["ReadinessResponse"]
+    assert set(ready_schema["required"]) == {"status", "service", "version", "database"}
+
+
+async def test_health_ready_returns_200_with_reachable_db(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.main as main_module
+
+    class _HealthySession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+        async def execute(self, stmt: object) -> int:
+            assert "SELECT 1" in str(stmt)
+            return 1
+
+    monkeypatch.setattr(main_module, "async_session_factory", lambda: _HealthySession())
+    response = await client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "service": "owls-nest-backend",
+        "version": "0.1.0",
+        "database": "reachable",
+    }
+
+
+async def test_health_ready_live_postgresql_integration(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify real PostgreSQL 16 SELECT 1 readiness check when database is reachable."""
+    from sqlalchemy import pool
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    import app.main as main_module
+    from app.config import settings
+
+    test_engine = create_async_engine(settings.database_url, poolclass=pool.NullPool)
+    factory = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(main_module, "async_session_factory", factory)
+    try:
+        response = await client.get("/health/ready")
+    finally:
+        await test_engine.dispose()
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "service": "owls-nest-backend",
+        "version": "0.1.0",
+        "database": "reachable",
+    }
+
+
+async def test_health_ready_returns_503_on_unreachable_db_without_secret_leak(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import app.main as main_module
+
+    class _FailingSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+        async def execute(self, _stmt: object) -> None:
+            raise OSError(
+                "Connection failed to postgresql+asyncpg://u:TOP_SECRET_PW@db.example:5432/prod"
+            )
+
+    monkeypatch.setattr(main_module, "async_session_factory", lambda: _FailingSession())
+    with caplog.at_level("WARNING"):
+        ready_resp = await client.get("/health/ready")
+        live_resp = await client.get("/health")
+
+    assert live_resp.status_code == 200
+    assert ready_resp.status_code == 503
+    assert ready_resp.json() == {
+        "status": "unavailable",
+        "service": "owls-nest-backend",
+        "version": "0.1.0",
+        "database": "unreachable",
+    }
+    assert "TOP_SECRET_PW" not in ready_resp.text
+    assert "TOP_SECRET_PW" not in caplog.text
+
+
+async def test_health_ready_returns_503_on_timeout(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.main as main_module
+
+    class _HangingSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+        async def execute(self, _stmt: object) -> None:
+            raise TimeoutError("DB query timed out")
+
+    monkeypatch.setattr(main_module, "async_session_factory", lambda: _HangingSession())
+    response = await client.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json()["database"] == "unreachable"

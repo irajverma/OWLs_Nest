@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { CompareClientForm } from "@/components/compare/CompareClientForm";
 import { ProductComparisonView } from "@/components/compare/ProductComparisonView";
@@ -23,6 +24,7 @@ interface ComparePageProps {
 export async function generateMetadata({
   searchParams,
 }: ComparePageProps): Promise<Metadata> {
+  await connection();
   const rawParams = await searchParams;
   return buildComparePageMetadata(parseCompareSearchParams(rawParams));
 }
@@ -51,6 +53,7 @@ function CompareLoadingSkeleton() {
 }
 
 async function CompareContent({ searchParams }: ComparePageProps) {
+  await connection();
   const rawParams = await searchParams;
   const { barcodeA, barcodeB } = parseCompareSearchParams(rawParams);
 

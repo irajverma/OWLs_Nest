@@ -1,5 +1,6 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { AllergensSection } from "@/components/product/AllergensSection";
 import { DataQualityProvenanceSection } from "@/components/product/DataQualityProvenanceSection";
 import { IngredientsSection } from "@/components/product/IngredientsSection";
@@ -30,6 +31,7 @@ interface ProductPageProps {
 export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
+  await connection();
   const { barcode } = await params;
   const view = await loadProductCached(decodeBarcodeParam(barcode));
   return buildProductPageMetadata(view);
@@ -40,6 +42,7 @@ async function ProductLookupContent({
 }: {
   params: Promise<{ barcode: string }>;
 }) {
+  await connection();
   const { barcode } = await params;
   const view = await loadProductCached(decodeBarcodeParam(barcode));
 
@@ -74,6 +77,7 @@ async function ProductLookupContent({
       <NutritionSection
         nutrition={product.nutrition}
         identity={product.identity}
+        scoring={product.scoring}
       />
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">

@@ -63,7 +63,7 @@ function AllergenGroupList({
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{item.sourceLabel}</span>
                 {item.rawTag && (
-                  <span className="font-mono text-[11px]">{item.rawTag}</span>
+                  <span className="font-mono text-[11px] wrap-anywhere">{item.rawTag}</span>
                 )}
               </div>
             </li>
@@ -87,7 +87,7 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
     !showAllergenUnknownBanner && hasMissingTraceInfo;
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <div className="flex items-center gap-2">
           <ShieldAlert className="size-4 text-muted-foreground" aria-hidden="true" />

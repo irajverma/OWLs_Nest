@@ -14,6 +14,18 @@ The backend MUST expose `GET /health` returning HTTP `200` with `application/jso
 - **WHEN** a client sends `GET /health` to the FastAPI application
 - **THEN** the response status code is `200`, the content type contains `application/json`, and the JSON body is `{"status": "ok", "service": "owls-nest-backend", "version": "0.1.0"}`
 
+### Requirement: Backend readiness endpoint verifies database connectivity safely
+
+The backend MUST expose `GET /health/ready` returning HTTP `200` with `{"status": "ready", "service": "owls-nest-backend", "version": "0.1.0", "database": "reachable"}` when PostgreSQL responds to `SELECT 1`, and HTTP `503` with `{"status": "unavailable", "service": "owls-nest-backend", "version": "0.1.0", "database": "unreachable"}` without exposing database credentials when PostgreSQL is unavailable.
+
+#### Scenario: Readiness check returns 200 when database is reachable
+- **WHEN** a client sends `GET /health/ready` and PostgreSQL answers `SELECT 1`
+- **THEN** the response status code is `200` and `database` equals `"reachable"`
+
+#### Scenario: Readiness check returns 503 when database is unreachable
+- **WHEN** a client sends `GET /health/ready` and PostgreSQL is unreachable or times out
+- **THEN** the response status code is `503`, `status` equals `"unavailable"`, `database` equals `"unreachable"`, and no credentials or stack traces are leaked
+
 ### Requirement: OpenAPI documentation endpoints are served
 
 The backend MUST expose interactive Swagger UI documentation at `GET /docs` and the OpenAPI JSON schema at `GET /openapi.json`.

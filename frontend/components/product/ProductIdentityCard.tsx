@@ -117,12 +117,12 @@ export function ProductIdentityCard({
               alt={displayName}
             />
 
-            <div className="flex flex-1 flex-col gap-3">
+            <div className="flex flex-1 min-w-0 flex-col gap-3">
               <div className="space-y-1">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase wrap-anywhere">
                   {displayBrand}
                 </p>
-                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl wrap-anywhere">
                   {displayName}
                 </h1>
                 {!hasReportedName && (
@@ -158,7 +158,7 @@ export function ProductIdentityCard({
 
         <CardContent className="border-t border-border pt-4">
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <PackageCheck className="size-3.5" aria-hidden="true" />
                 Net quantity

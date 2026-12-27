@@ -504,3 +504,22 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
     finally:
         settings.database_url = original_db_url
         asyncio.run(_drop_temp_db())
+
+
+def test_alembic_env_handles_percent_encoded_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify alembic/env.py preserves percent-encoded credentials and %(here)s interpolation."""
+    encoded_url = (
+        "postgresql+asyncpg://postgres.proj:r%40jV%25rm%2399@localhost:5432/owls_nest?ssl=require"
+    )
+    monkeypatch.setattr(settings, "database_url", encoded_url)
+
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    command.upgrade(cfg, "head", sql=True)
+    _ = capsys.readouterr()
+
+    assert cfg.get_main_option("script_location") == str((BACKEND_DIR / "alembic").as_posix())
+    section = cfg.get_section(cfg.config_ini_section, {})
+    assert section["sqlalchemy.url"] == encoded_url

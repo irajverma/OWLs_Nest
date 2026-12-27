@@ -89,7 +89,7 @@ export function CompareClientForm({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            placeholder="e.g. 3017620422003"
+            placeholder="e.g. 8901058003017"
             value={barcodeA}
             onChange={(e) => {
               setBarcodeA(e.target.value);
@@ -129,7 +129,7 @@ export function CompareClientForm({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            placeholder="e.g. 012345678905"
+            placeholder="e.g. 3017620422003"
             value={barcodeB}
             onChange={(e) => {
               setBarcodeB(e.target.value);
@@ -161,8 +161,8 @@ export function CompareClientForm({
               if (isPending) {
                 return;
               }
-              setBarcodeA("3017620422003");
-              setBarcodeB("012345678905");
+              setBarcodeA("8901058003017");
+              setBarcodeB("3017620422003");
               setErrorMsg(null);
             }}
             className="font-medium text-foreground underline underline-offset-4 hover:text-primary disabled:pointer-events-none disabled:opacity-50"

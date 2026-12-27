@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`), Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`), Milestone 2 (`8ca805a`, physical device camera check outstanding), CI fixes (`462ed9f`), **M3 Stage 1** (`8f57027`), **M3 Stage 2** (`f9657a6`, pure scoring engine `v1.0.0`), **Proposal A** (`56a9cff`), **Stage 3A.1 (`D-020`)** (`e16afac`), **M3 Phase 3A** (`2e5700f`), **Proposal B Phases 1A–1C + Follow-Up Hardening Tests** (`81a3333`–`d46dfed`), **Stage 3B `v1.1.0` Methodology Addendum** (`39f8141`, `D-021`), **Stage 3B (`v1.1.0`) Backend Implementation** (`b0680c9`, `0004 (head)`), **Stage 4 Product Integration** (`a4919a7`, `D-022`), **M4 Stage A Hardening, Backfill Tooling & Metadata** (committed locally `43b9aba`, unpushed), and **Data-Quality & Allergen/Ingredient Fixes** (committed locally `6899ba6`, unpushed; 3-product P4 offline renormalization + live Playwright UI verified) are complete. Pushing `43b9aba..6899ba6` to CI, physical hardware `/scan` camera QA, M3 Stage 5 scientific validation, and **M4 Stage B** hosting/deployment remain outstanding; `M5` is deferred.
+> **Status:** Milestones 0–2, M3 Stages 1–4 (`a4919a7`), M4 Stage A (`43b9aba`), Post-QA Data-Quality Fixes (`6899ba6`), M4 Stage B Doc Closure (`baa7286`), and M4 Stage B Production Hardening & Initial Cloud Provisioning (`deae259` on Render `owls-nest-api`, Vercel `owls-nest-web`, and Supabase `kbgkhfmgyibfgrsbofdc`) are pushed and CI-verified. Consolidated **M4 Stage B MVP Stabilization** fixes (`375px` overflow, dynamic route non-caching, Alembic `%`-password escaping, `/health/ready`, nutrition badge/sample barcode fixes, and regression suites) are verified locally on top of `deae259` (uncommitted); stabilized redeploy, physical hardware `/scan` camera QA, cold-start/proxy-CIDR tuning, and M3 Stage 5 scientific validation remain outstanding; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -196,7 +196,7 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 4 — Polish and Public MVP
 **Goal:** Application ready for real users.
 **Estimated duration:** Week 11–14
-**Status:** ⏳ **Stage A (`43b9aba`) & Data-Quality Fixes (`6899ba6`) Committed Locally (Unpushed); Stage B Readiness Audited (`2026-12-27`), Hosting, Hardware QA & Stage 5 Scientific Gate Pending**
+**Status:** ⏳ **Stage A (`43b9aba`), Data-Quality Fixes (`6899ba6`), & Initial Cloud Provisioning (`deae259`) Pushed/Deployed; Consolidated Local Stabilization Ready for Review/Commit; Hosting Tuning, Physical Camera QA & Stage 5 Scientific Gate Pending**
 
 **Completion criteria:** Public URL accessible. Product pages shareable. No broken or empty error states. ODbL attribution present. Allergen disclaimer present. API rate-limited.
 
@@ -211,15 +211,15 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] OpenSpec `openspec/specs/operational-hardening-and-backfill/spec.md` & architecture decision `D-023`
 - [x] Post-QA allergen precautionary/trace extraction (`OFF_PRODUCT_FIELDS` + `allergen_processor.py` + `AllergensSection.tsx` missing-trace caution & `Inferred`/`Declared` badges), additive `quantity` & `is_in_taxonomy` preservation, `percent_estimate=0` suppression, contradiction flagging, 3-product P4 offline renormalization + live Playwright Chromium (`1280x800`) inspection (`6899ba6`, `459/459` backend + `66/66` frontend)
 
-### M4 Stage B — Infrastructure & Public Release (Readiness Audited `2026-12-27`; Pending Push/CI, Hosting, Hardware QA & M3 Stage 5 Approval)
-- [ ] Push local commits (`43b9aba`, `6899ba6`) and doc updates to `origin/main` and confirm GitHub Actions CI passes
-- [ ] Backend hosting provider selected and deployed (compare Render / Railway / Fly.io — see D-010; shared edge proxy rate limiting for multi-worker setups; review `Dockerfile` prod-only dependencies and non-root user)
-- [ ] Confirm no cold-start spin-down on selected hosting tier
-- [ ] Vercel project connected to `frontend/` with production `NEXT_PUBLIC_API_URL` and server-only `INTERNAL_API_URL`
-- [ ] Supabase project provisioned; SSL `DATABASE_URL`, `APP_ENV=production`, `TRUSTED_PROXY_CIDRS_RAW`, and HTTPS `CORS_ORIGINS_RAW` configured cleanly (and `backend/.env.example` / `frontend/.env.example` updated)
-- [ ] Supabase connectivity, TLS, pooler compatibility, and Alembic `0001`–`0004` verified
+### M4 Stage B — Infrastructure, Stabilization & Public Release (`deae259` Deployed; Stabilization Uncommitted Locally)
+- [x] Push local commits (`43b9aba`, `6899ba6`, `baa7286`) to `origin/main`, harden production `Dockerfile` / `.env.example` / `DEPLOYMENT.md` (`deae259`), and confirm GitHub Actions CI passes
+- [x] Provision initial cloud stack: Supabase (`kbgkhfmgyibfgrsbofdc`, Session Pooler port `5432`, SSL `require`), Render (`owls-nest-api`), and Vercel (`owls-nest-web`), configure `DATABASE_URL` / `APP_ENV=production` / `CORS_ORIGINS_RAW` / `NEXT_PUBLIC_API_URL`, and apply Alembic `0001`–`0004` (`0004 (head)`)
+- [x] Controlled production verification lookup for `8901058003017` (`200 OK`, single DB persistence, `scoring: null`, all 4 rollout/scientific flags `False`)
+- [x] Consolidated MVP Stabilization (local, uncommitted on `deae259`): fix `375px` horizontal overflow (`ProductComparisonView` & product sections), add `connection()` dynamic opt-out on `/product/[barcode]` & `/compare`, escape `%` in `backend/alembic/env.py`, add `GET /health/ready` (`SELECT 1` `200`/`503`) + OpenSpec `system-health`, inspect Render proxy headers (`Server: cloudflare`, `rndr-id`, `x-render-origin-server: uvicorn`; keep `TRUSTED_PROXY_CIDRS_RAW=""` fail-closed pending verified CIDRs), fix `NutritionSection` status badge & real barcode samples (`backend`: `466/466`, `frontend`: `70/70`, Playwright `375×812`/`1280×800`: `0` overflow across all 8 routes)
+- [ ] Commit, push, and redeploy stabilization updates to Render & Vercel, then verify live production `/health/ready`, `/compare`, and `/product/[barcode]`
+- [ ] Confirm no cold-start spin-down on production tier (~27s free-tier wake observed on Render) and verify Render internal reverse-proxy CIDRs before configuring `TRUSTED_PROXY_CIDRS_RAW` / edge rate limiting
 - [ ] Supabase storage: set alert at 400 MB
-- [ ] Interactive Chrome desktop/`375px` mobile QA (on `/compare` & `/scan`) and physical device `/scan` camera QA completed over HTTPS
+- [ ] Physical device `/scan` camera QA completed over production HTTPS (desktop & mobile hardware: `EAN-8`, `UPC-A`, `EAN-13`, permission denial, LED shutoff)
 - [ ] Post-M3 Stage 5 scientific approval obtained before running `--execute --confirm-stage5-approved` backfill or enabling rollout flags (`off_v36_enabled`, `scoring_compute_enabled`, `scoring_public_exposure_enabled`)
 
 ---

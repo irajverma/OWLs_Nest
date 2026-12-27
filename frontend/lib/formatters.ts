@@ -1026,3 +1026,23 @@ export function formatScoringSummary(
     unavailableReasonNotice: null,
   };
 }
+
+export interface NutritionStatusBadgeInfo {
+  label: string;
+  variant: "outline" | "secondary" | "warning";
+}
+
+export function formatNutritionStatusBadge(
+  scoring: ProductScoringResponse | null | undefined
+): NutritionStatusBadgeInfo {
+  if (!scoring) {
+    return { label: "Facts only · Score unavailable", variant: "outline" };
+  }
+  if (!scoring.scoreable) {
+    return { label: "Score withheld", variant: "warning" };
+  }
+  return {
+    label: scoring.basis ? `Scored basis: ${scoring.basis}` : "Scored facts",
+    variant: "secondary",
+  };
+}

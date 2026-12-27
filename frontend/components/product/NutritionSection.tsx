@@ -9,14 +9,20 @@ import {
 } from "@/components/ui/card";
 import {
   formatNutrientLabel,
+  formatNutritionStatusBadge,
   type FormattedNutritionRow,
 } from "@/lib/formatters";
 import { buildNutritionBasisSections } from "@/lib/product-view";
-import type { ProductIdentityResponse, ProductNutritionResponse } from "@/lib/types";
+import type {
+  ProductIdentityResponse,
+  ProductNutritionResponse,
+  ProductScoringResponse,
+} from "@/lib/types";
 
 interface NutritionSectionProps {
   nutrition: ProductNutritionResponse;
   identity: ProductIdentityResponse;
+  scoring?: ProductScoringResponse | null;
 }
 
 function getOriginBadgeVariant(
@@ -99,18 +105,20 @@ function renderNormalizedValueCell(row: FormattedNutritionRow) {
 export function NutritionSection({
   nutrition,
   identity,
+  scoring = null,
 }: NutritionSectionProps) {
   const sections = buildNutritionBasisSections(nutrition);
+  const statusBadge = formatNutritionStatusBadge(scoring);
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Scale className="size-4 text-muted-foreground" aria-hidden="true" />
             <CardTitle>Nutrition information</CardTitle>
           </div>
-          <Badge variant="outline">No nutrition score computed</Badge>
+          <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
         </div>
         <CardDescription>
           Normalized Open Food Facts values separated by measurement basis.

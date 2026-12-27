@@ -8,9 +8,9 @@ import { Input } from "@/components/ui/input";
 import { safeValidateBarcode } from "@/lib/barcode";
 
 const SAMPLE_BARCODES: readonly { code: string; label: string }[] = [
+  { code: "8901058003017", label: "EAN-13 (8901058003017)" },
   { code: "3017620422003", label: "EAN-13 (3017620422003)" },
-  { code: "012345678905", label: "UPC-A (012345678905)" },
-  { code: "96385074", label: "EAN-8 (96385074)" },
+  { code: "89080795", label: "EAN-8 (89080795)" },
 ];
 
 export function BarcodeEntryForm() {

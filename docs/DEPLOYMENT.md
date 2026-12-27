@@ -94,10 +94,11 @@ Required production environment variables:
 
 Verify immediately after deploy:
 1. **Liveness:** `GET https://<backend>/health` returns HTTP `200` with `{"status":"ok","service":"owls-nest-backend","version":"0.1.0"}`.
-2. **Database & Lookup:** `GET https://<backend>/api/v1/products/8901058003017` returns HTTP `200`, valid normalized product payload, and `"scoring": null` while rollout flags are `False`.
-3. **CORS Enforcement:** Requests from `https://<frontend>` succeed; disallowed/non-HTTPS origins do not receive `Access-Control-Allow-Origin`.
-4. **Error & Rate-Limit Boundaries:** Invalid barcode (`123`) returns `422 INVALID_BARCODE`; exceeding ingress burst returns `429 HTTP_RATE_LIMITED` with `Retry-After`.
-5. **Frontend Routes & Hardware Camera QA:** Confirm `/`, `/about/scoring`, `/compare`, `/product/8901058003017`, and `/scan` load without console errors, with physical HTTPS camera scanning verified on mobile/desktop hardware.
+2. **Readiness:** `GET https://<backend>/health/ready` returns HTTP `200` with `{"status":"ready","service":"owls-nest-backend","version":"0.1.0","database":"reachable"}` (returns HTTP `503` when PostgreSQL is unreachable or times out).
+3. **Database & Lookup:** `GET https://<backend>/api/v1/products/8901058003017` returns HTTP `200`, valid normalized product payload, and `"scoring": null` while rollout flags are `False`.
+4. **CORS Enforcement:** Requests from `https://<frontend>` succeed; disallowed/non-HTTPS origins do not receive `Access-Control-Allow-Origin`.
+5. **Error & Rate-Limit Boundaries:** Invalid barcode (`123`) returns `422 INVALID_BARCODE`; exceeding ingress burst returns `429 HTTP_RATE_LIMITED` with `Retry-After`.
+6. **Frontend Routes & Hardware Camera QA:** Confirm `/`, `/about/scoring`, `/compare`, `/product/8901058003017`, and `/scan` load without console errors, with physical HTTPS camera scanning verified on mobile/desktop hardware.
 
 ---
 
