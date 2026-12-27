@@ -1,13 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import type { ValidatedBarcode } from "@/lib/barcode";
 import {
   type BarcodeDetectorConstructorLike,
   type CameraVerificationResult,
   detectPreferredFacingMode,
+  getRecentScanSnapshot,
   type PreferredFacingMode,
+  type RecentScanRecord,
+  saveRecentScan,
+  subscribeRecentScan,
 } from "@/lib/scanner";
 import {
   createScannerSessionController,
@@ -22,6 +33,7 @@ import {
 export type {
   CameraVerificationResult,
   PreferredFacingMode,
+  RecentScanRecord,
 } from "@/lib/scanner";
 export type {
   ScannerEngine,
@@ -37,6 +49,7 @@ export interface UseBarcodeDetectorReturn {
   activeCamera: CameraVerificationResult | null;
   hintMessage: string | null;
   detectedBarcode: ValidatedBarcode | null;
+  recentScan: RecentScanRecord | null;
   videoDevices: VideoDeviceOption[];
   activeDeviceId: string | null;
   isBusy: boolean;
@@ -44,6 +57,7 @@ export interface UseBarcodeDetectorReturn {
   selectCamera: (deviceId: string) => Promise<void>;
   stopCamera: () => void;
   switchCamera: () => Promise<void>;
+  scanAgain: (preferredDeviceId?: string) => Promise<void>;
 }
 
 export function useBarcodeDetector(): UseBarcodeDetectorReturn {
@@ -64,8 +78,23 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
   const [hintMessage, setHintMessage] = useState<string | null>(null);
   const [detectedBarcode, setDetectedBarcode] =
     useState<ValidatedBarcode | null>(null);
+  const recentScan = useSyncExternalStore<RecentScanRecord | null>(
+    subscribeRecentScan,
+    getRecentScanSnapshot,
+    () => null
+  );
   const [videoDevices, setVideoDevices] = useState<VideoDeviceOption[]>([]);
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
+
+  const clearUiState = useCallback(() => {
+    setStatus("idle");
+    setEngine(null);
+    setActiveCamera(null);
+    setHintMessage(null);
+    setDetectedBarcode(null);
+    setVideoDevices([]);
+    setActiveDeviceId(null);
+  }, []);
 
   useEffect(() => {
     const controller = createScannerSessionController({
@@ -95,7 +124,10 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
       onEngineChange: setEngine,
       onCameraChange: setActiveCamera,
       onHintChange: setHintMessage,
-      onDetected: setDetectedBarcode,
+      onDetected: (barcode) => {
+        setDetectedBarcode(barcode);
+        saveRecentScan(barcode);
+      },
       onDevicesChange: (nextDevices, nextActiveId) => {
         setVideoDevices(nextDevices);
         setActiveDeviceId(nextActiveId);
@@ -118,19 +150,28 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     const handlePageHide = () => {
       controller.stopCamera();
     };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        controller.resetSession();
+        clearUiState();
+      }
+    };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
       controller.destroy();
       if (controllerRef.current === controller) {
         controllerRef.current = null;
       }
+      clearUiState();
     };
-  }, [router]);
+  }, [router, clearUiState]);
 
   const startCamera = useCallback(async (preferredDeviceId?: string) => {
     setDetectedBarcode(null);
@@ -152,6 +193,14 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     await controllerRef.current?.switchCamera();
   }, []);
 
+  const scanAgain = useCallback(async (preferredDeviceId?: string) => {
+    controllerRef.current?.resetSession();
+    setDetectedBarcode(null);
+    setHintMessage(null);
+    setPreferredFacingMode(detectPreferredFacingMode());
+    await controllerRef.current?.startCamera(preferredDeviceId);
+  }, []);
+
   return {
     videoRef,
     status,
@@ -160,6 +209,7 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     activeCamera,
     hintMessage,
     detectedBarcode,
+    recentScan,
     videoDevices,
     activeDeviceId,
     isBusy:
@@ -168,5 +218,6 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     selectCamera,
     stopCamera,
     switchCamera,
+    scanAgain,
   };
 }

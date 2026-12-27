@@ -895,3 +895,173 @@ test("explicit selectCamera uses exact deviceId even on mobile and skips retry o
   assert.equal(hDenied.statuses[hDenied.statuses.length - 1], "permission_denied");
   assert.deepEqual(deniedDevices, []);
 });
+
+test("resetSession clears navigation and detection locks so repeated scan cycles work without refresh", async () => {
+  const streams = [
+    makeFakeStream("cam-1", { facingMode: "user", label: "Front" }),
+    makeFakeStream("cam-2", { facingMode: "user", label: "Front" }),
+  ];
+  let pauseCalls = 0;
+  let streamIdx = 0;
+  let currentValue = "8909081007163";
+
+  const video: VideoElementLike = {
+    srcObject: null,
+    readyState: 4,
+    play: async () => {},
+    pause: () => {
+      pauseCalls += 1;
+    },
+  };
+
+  const frames = new Map<number, (now: number) => void>();
+  let nextHandle = 1;
+  const statuses: ScannerStatus[] = [];
+  const navigations: string[] = [];
+
+  const controller = createScannerSessionController({
+    getVideoElement: () => video,
+    checkEnvironment: () => "ready",
+    getPreferredFacingMode: () => "user",
+    getUserMedia: async () => streams[streamIdx++],
+    getBarcodeDetectorCtor: () =>
+      class {
+        static async getSupportedFormats() {
+          return ["ean_13"];
+        }
+        async detect() {
+          return [
+            { rawValue: currentValue, format: "ean_13" },
+            { rawValue: currentValue, format: "ean_13" },
+          ];
+        }
+      },
+    loadZxing: async () => {
+      throw new Error("ZXing should not run");
+    },
+    requestFrame: (cb) => {
+      const id = nextHandle++;
+      frames.set(id, cb);
+      return id;
+    },
+    cancelFrame: (id) => {
+      frames.delete(id);
+    },
+    onStatusChange: (s) => statuses.push(s),
+    onEngineChange: () => {},
+    onHintChange: () => {},
+    onDetected: () => {},
+    onDevicesChange: () => {},
+    onNavigate: (url) => navigations.push(url),
+  });
+
+  async function flushFrame(nowMs: number) {
+    const first = frames.entries().next();
+    if (!first.done) {
+      const [id, cb] = first.value;
+      frames.delete(id);
+      cb(nowMs);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  // First scan session
+  await controller.startCamera();
+  await flushFrame(200);
+  await flushFrame(400);
+  assert.deepEqual(navigations, ["/product/8909081007163"]);
+  assert.equal(statuses[statuses.length - 1], "detected");
+  assert.equal(streams[0].stopCalls(), 1);
+  assert.equal(video.srcObject, null);
+  assert.equal(pauseCalls, 1);
+  assert.equal(frames.size, 0);
+
+  // Without resetSession, startCamera must stay locked while detected/navigating
+  await controller.startCamera();
+  assert.equal(streamIdx, 1);
+
+  // Simulate returning to /scan or clicking "Scan another product"
+  controller.resetSession();
+  assert.equal(statuses[statuses.length - 1], "idle");
+
+  currentValue = "8901058003017";
+  await controller.startCamera();
+  assert.equal(streamIdx, 2);
+  await flushFrame(600);
+  assert.deepEqual(navigations, [
+    "/product/8909081007163",
+    "/product/8901058003017",
+  ]);
+  assert.equal(streams[1].stopCalls(), 1);
+  assert.equal(video.srcObject, null);
+  assert.equal(pauseCalls, 2);
+  assert.equal(frames.size, 0);
+});
+
+test("ZXing fallback releases decoder controls on destroy and supports fresh cycle after resetMount", async () => {
+  const streams = [
+    makeFakeStream("cam-z1", { facingMode: "user", label: "Front" }),
+    makeFakeStream("cam-z2", { facingMode: "user", label: "Front" }),
+  ];
+  let zxingControlStops = 0;
+  let zxingSessions = 0;
+  const zxingCallbacks: Array<
+    (res: { getText(): string; getBarcodeFormat(): number } | undefined) => void
+  > = [];
+
+  let streamIdx = 0;
+  const h = makeHarness({
+    getPreferredFacingMode: () => "user",
+    getUserMedia: async () => streams[streamIdx++],
+    getBarcodeDetectorCtor: () => null,
+    loadZxing: async () => ({
+      BarcodeFormat: {
+        EAN_8: BarcodeFormat.EAN_8,
+        UPC_A: BarcodeFormat.UPC_A,
+        EAN_13: BarcodeFormat.EAN_13,
+      },
+      BrowserMultiFormatReader: class {
+        possibleFormats: number[] = [];
+        async decodeFromStream(
+          _stream: MediaStreamLike,
+          _preview: VideoElementLike,
+          cb: (res: { getText(): string; getBarcodeFormat(): number } | undefined) => void
+        ) {
+          zxingSessions += 1;
+          zxingCallbacks.push(cb);
+          return {
+            stop: () => {
+              zxingControlStops += 1;
+            },
+          };
+        }
+      },
+    }),
+  });
+
+  // Cycle 1
+  await h.controller.startCamera();
+  assert.equal(zxingSessions, 1);
+  zxingCallbacks[0]({
+    getText: () => "8909081007163",
+    getBarcodeFormat: () => BarcodeFormat.EAN_13,
+  });
+  assert.deepEqual(h.navigations, ["/product/8909081007163"]);
+  assert.equal(zxingControlStops, 1);
+  assert.equal(streams[0].stopCalls(), 1);
+
+  // Unmount/hide then remount/return
+  h.controller.destroy();
+  h.controller.resetMount();
+
+  // Cycle 2
+  await h.controller.startCamera();
+  assert.equal(zxingSessions, 2);
+  zxingCallbacks[1]({
+    getText: () => "89080795",
+    getBarcodeFormat: () => BarcodeFormat.EAN_8,
+  });
+  assert.deepEqual(h.navigations, ["/product/8909081007163", "/product/89080795"]);
+  assert.equal(zxingControlStops, 2);
+  assert.equal(streams[1].stopCalls(), 1);
+});

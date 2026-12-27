@@ -9,13 +9,17 @@ import {
   configureZxingReader,
   detectPreferredFacingMode,
   inferCameraDirection,
+  loadRecentScan,
   normalizeScannedBarcode,
   probeNativeDecoderCapability,
+  RECENT_SCAN_STORAGE_KEY,
+  saveRecentScan,
   selectAllowedNativeFormats,
   shouldThrottleScanHint,
   verifySelectedCamera,
   type BarcodeDetectorConstructorLike,
 } from "../lib/scanner";
+import { safeValidateBarcode } from "../lib/barcode";
 
 test("checkCameraEnvironment distinguishes insecure context, missing camera API, and ready", () => {
   assert.equal(
@@ -306,4 +310,42 @@ test("inferCameraDirection and verifySelectedCamera prioritize facingMode and di
     deviceId: "other-id",
   });
   assert.equal(explicitMismatch.status, "mismatch");
+});
+
+test("saveRecentScan and loadRecentScan persist valid scans and ignore corrupt or invalid storage entries", () => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  const validated = safeValidateBarcode("8909081007163");
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+
+  const saved = saveRecentScan(
+    validated.barcode,
+    mockStorage,
+    "2026-12-28T00:00:00.000Z"
+  );
+  assert.deepEqual(saved, {
+    barcode: "8909081007163",
+    barcodeFormat: "EAN_13",
+    gtin14: "08909081007163",
+    scannedAt: "2026-12-28T00:00:00.000Z",
+  });
+  assert.deepEqual(loadRecentScan(mockStorage), saved);
+
+  store.set(RECENT_SCAN_STORAGE_KEY, "{not-json");
+  assert.equal(loadRecentScan(mockStorage), null);
+
+  store.set(
+    RECENT_SCAN_STORAGE_KEY,
+    JSON.stringify({ barcode: "123", scannedAt: "2026-12-28T00:00:00.000Z" })
+  );
+  assert.equal(loadRecentScan(mockStorage), null);
+
+  assert.equal(loadRecentScan(null), null);
 });

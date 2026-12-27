@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Camera,
@@ -19,7 +20,7 @@ import {
   useBarcodeDetector,
 } from "@/components/scanner/useBarcodeDetector";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -145,6 +146,7 @@ export function BarcodeScanner() {
     activeCamera,
     hintMessage,
     detectedBarcode,
+    recentScan,
     videoDevices,
     activeDeviceId,
     isBusy,
@@ -152,6 +154,7 @@ export function BarcodeScanner() {
     selectCamera,
     stopCamera,
     switchCamera,
+    scanAgain,
   } = useBarcodeDetector();
 
   const [userSelectedDeviceId, setUserSelectedDeviceId] = useState<string>("");
@@ -202,6 +205,46 @@ export function BarcodeScanner() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {recentScan !== null && !isScanning && !isRequesting && (
+            <div
+              aria-label="Recent scan"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  Last scanned barcode
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-semibold text-foreground wrap-anywhere">
+                    {recentScan.barcode}
+                  </span>
+                  <Badge variant="outline">{recentScan.barcodeFormat}</Badge>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/product/${encodeURIComponent(recentScan.barcode)}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  View product
+                </Link>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    status === "insecure_context" ||
+                    status === "camera_api_unavailable"
+                  }
+                  onClick={() => void scanAgain()}
+                  className="gap-1.5 cursor-pointer"
+                >
+                  <Camera className="size-3.5" aria-hidden="true" />
+                  Scan another product
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-muted/40">
             <video
               ref={videoRef}
@@ -266,6 +309,16 @@ export function BarcodeScanner() {
                 <p className="font-mono text-sm text-muted-foreground">
                   {detectedBarcode.submitted} ({detectedBarcode.barcodeFormat})
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void scanAgain()}
+                  className="mt-1 gap-1.5 cursor-pointer"
+                >
+                  <Camera className="size-3.5" aria-hidden="true" />
+                  Scan another product
+                </Button>
               </div>
             )}
 

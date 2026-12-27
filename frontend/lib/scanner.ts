@@ -436,3 +436,136 @@ export function shouldThrottleScanHint(
   }
   return nowMs - lastShownAtMs < cooldownMs;
 }
+
+export const RECENT_SCAN_STORAGE_KEY = "owls_nest:recent_scan";
+
+export interface RecentScanRecord {
+  barcode: string;
+  barcodeFormat: BarcodeFormat;
+  gtin14: string;
+  scannedAt: string;
+}
+
+function resolveSessionStorage(
+  explicitStorage?: Pick<Storage, "getItem" | "setItem"> | null
+): Pick<Storage, "getItem" | "setItem"> | null {
+  if (explicitStorage !== undefined) {
+    return explicitStorage;
+  }
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+const recentScanListeners = new Set<() => void>();
+let cachedRecentScanRaw: string | null | undefined = undefined;
+let cachedRecentScanValue: RecentScanRecord | null = null;
+
+function notifyRecentScanListeners() {
+  for (const listener of recentScanListeners) {
+    listener();
+  }
+}
+
+export function subscribeRecentScan(listener: () => void): () => void {
+  recentScanListeners.add(listener);
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", listener);
+    window.addEventListener("pageshow", listener);
+  }
+  return () => {
+    recentScanListeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", listener);
+      window.removeEventListener("pageshow", listener);
+    }
+  };
+}
+
+export function getRecentScanSnapshot(): RecentScanRecord | null {
+  const target = resolveSessionStorage();
+  if (!target) {
+    return null;
+  }
+  try {
+    const raw = target.getItem(RECENT_SCAN_STORAGE_KEY);
+    if (raw === cachedRecentScanRaw) {
+      return cachedRecentScanValue;
+    }
+    cachedRecentScanRaw = raw;
+    cachedRecentScanValue = loadRecentScan(target);
+    return cachedRecentScanValue;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRecentScan(
+  barcode: ValidatedBarcode,
+  storage?: Pick<Storage, "getItem" | "setItem"> | null,
+  scannedAt: string = new Date().toISOString()
+): RecentScanRecord {
+  const record: RecentScanRecord = {
+    barcode: barcode.submitted,
+    barcodeFormat: barcode.barcodeFormat,
+    gtin14: barcode.gtin14,
+    scannedAt,
+  };
+  const target = resolveSessionStorage(storage);
+  if (target) {
+    try {
+      const raw = JSON.stringify(record);
+      target.setItem(RECENT_SCAN_STORAGE_KEY, raw);
+      if (storage === undefined) {
+        cachedRecentScanRaw = raw;
+        cachedRecentScanValue = record;
+        notifyRecentScanListeners();
+      }
+    } catch {
+      // Ignore storage quota / privacy-mode errors.
+    }
+  }
+  return record;
+}
+
+export function loadRecentScan(
+  storage?: Pick<Storage, "getItem" | "setItem"> | null
+): RecentScanRecord | null {
+  const target = resolveSessionStorage(storage);
+  if (!target) {
+    return null;
+  }
+  try {
+    const raw = target.getItem(RECENT_SCAN_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<RecentScanRecord> | null;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.barcode !== "string" ||
+      typeof parsed.scannedAt !== "string" ||
+      parsed.scannedAt.trim() === ""
+    ) {
+      return null;
+    }
+    const validated = safeValidateBarcode(parsed.barcode);
+    if (!validated.ok) {
+      return null;
+    }
+    return {
+      barcode: validated.barcode.submitted,
+      barcodeFormat: validated.barcode.barcodeFormat,
+      gtin14: validated.barcode.gtin14,
+      scannedAt: parsed.scannedAt,
+    };
+  } catch {
+    return null;
+  }
+}

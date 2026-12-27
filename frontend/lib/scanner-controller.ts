@@ -60,6 +60,7 @@ export interface VideoElementLike {
   srcObject: MediaStreamLike | null;
   readyState: number;
   play(): Promise<void>;
+  pause?: () => void;
 }
 
 export interface ZxingControlsLike {
@@ -175,10 +176,34 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
       videoEl.srcObject === ownedStream
     ) {
       videoEl.srcObject = null;
+      if (typeof videoEl.pause === "function") {
+        try {
+          videoEl.pause();
+        } catch {
+          // Ignore pause errors during teardown.
+        }
+      }
     }
     if (activeSession === session) {
       activeSession = null;
     }
+  }
+
+  function resetSession() {
+    mounted = true;
+    navigating = false;
+    sessionCounter += 1;
+    lastHintAtMs = null;
+    activeDeviceId = null;
+    devices = [];
+    const prev = activeSession;
+    activeSession = null;
+    teardownSession(prev);
+    deps.onEngineChange(null);
+    deps.onCameraChange?.(null);
+    deps.onHintChange(null);
+    deps.onDevicesChange([], null);
+    setStatus("idle");
   }
 
   function stopCamera() {
@@ -647,6 +672,10 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
   function resetMount() {
     mounted = true;
     navigating = false;
+    lastHintAtMs = null;
+    activeDeviceId = null;
+    devices = [];
+    status = "idle";
   }
 
   return {
@@ -654,6 +683,7 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     selectCamera,
     stopCamera,
     switchCamera,
+    resetSession,
     destroy,
     resetMount,
   };
