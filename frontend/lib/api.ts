@@ -1145,6 +1145,9 @@ export function mapHttpErrorKind(
   if (status === 422 && code === "INVALID_BARCODE") {
     return "invalid_barcode";
   }
+  if (status === 429) {
+    return "http_rate_limited";
+  }
   if (status === 404) {
     return code === "NON_FOOD_PRODUCT" ? "non_food" : "not_found";
   }

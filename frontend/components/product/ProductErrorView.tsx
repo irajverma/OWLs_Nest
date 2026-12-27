@@ -55,7 +55,9 @@ export function ProductErrorView({
               <div className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-muted/40">
                 {renderStatusIcon(presentation.kind)}
               </div>
-              <CardTitle className="text-xl">{presentation.title}</CardTitle>
+              <h1 className="text-xl font-semibold leading-snug tracking-tight">
+                {presentation.title}
+              </h1>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

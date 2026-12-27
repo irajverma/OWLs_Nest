@@ -222,6 +222,7 @@ export type ProductLookupErrorKind =
   | "invalid_barcode"
   | "not_found"
   | "non_food"
+  | "http_rate_limited"
   | "local_rate_limited"
   | "upstream_rate_limited"
   | "upstream_timeout"

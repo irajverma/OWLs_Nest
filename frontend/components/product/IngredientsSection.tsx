@@ -193,7 +193,11 @@ function StatementNotice({
   }
 
   const qualityNotes: string[] = [];
-  if (statement.hasUnrecognizedNodes) {
+  if (statement.hasContaminatedNodes) {
+    qualityNotes.push(
+      "Upstream ingredient hierarchy includes non-ingredient packaging, distributor, or malformed tokens; rank-based percentage estimates are withheld—refer to the Original ingredient statement."
+    );
+  } else if (statement.hasUnrecognizedNodes) {
     qualityNotes.push(
       "Some items are unrecognized by Open Food Facts (such as pack text, OCR noise, or merged ingredients) and are preserved verbatim."
     );

@@ -198,3 +198,17 @@ test("nutrition badge copy and sample barcodes avoid stale or synthetic dummy st
     assert.match(src, /8901058003017/);
   }
 });
+
+test("ProductErrorView renders an h1 heading and next.config.ts defines baseline security headers with camera=(self)", () => {
+  const errorView = readFrontendSource(
+    "components/product/ProductErrorView.tsx"
+  );
+  assert.match(errorView, /<h1[\s>]/);
+  assert.match(errorView, /presentation\.title/);
+
+  const nextConfig = readFrontendSource("next.config.ts");
+  assert.match(nextConfig, /X-Content-Type-Options/);
+  assert.match(nextConfig, /X-Frame-Options/);
+  assert.match(nextConfig, /Referrer-Policy/);
+  assert.match(nextConfig, /camera=\(self\)/);
+});

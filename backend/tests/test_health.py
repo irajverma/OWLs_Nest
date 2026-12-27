@@ -168,3 +168,29 @@ async def test_health_ready_returns_503_on_timeout(
     response = await client.get("/health/ready")
     assert response.status_code == 503
     assert response.json()["database"] == "unreachable"
+
+
+async def test_baseline_security_headers_present_and_docs_disabled_in_production(
+    client: AsyncClient,
+) -> None:
+    from app.main import create_app
+
+    dev_resp = await client.get("/health")
+    assert dev_resp.headers["x-content-type-options"] == "nosniff"
+    assert dev_resp.headers["x-frame-options"] == "DENY"
+    assert dev_resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "camera=()" in dev_resp.headers["permissions-policy"]
+
+    prod_app = create_app(app_env="production")
+    async with AsyncClient(
+        transport=ASGITransport(app=prod_app),
+        base_url="http://prodtest",
+    ) as prod_client:
+        health_resp = await prod_client.get("/health")
+        assert health_resp.status_code == 200
+        assert health_resp.headers["x-content-type-options"] == "nosniff"
+        assert health_resp.headers["x-frame-options"] == "DENY"
+
+        for doc_path in ("/docs", "/redoc", "/openapi.json"):
+            doc_resp = await prod_client.get(doc_path)
+            assert doc_resp.status_code == 404, f"{doc_path} must be disabled in production"

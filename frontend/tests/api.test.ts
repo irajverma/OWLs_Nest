@@ -536,6 +536,14 @@ test("fetchProductByBarcode maps all M1-E HTTP errors and preserves Retry-After 
       expectedRetryAfter: 19,
     },
     {
+      status: 429,
+      code: "HTTP_RATE_LIMITED",
+      expectedKind: "http_rate_limited",
+      retryHeader: "45",
+      details: { retry_after_seconds: 45 },
+      expectedRetryAfter: 45,
+    },
+    {
       status: 503,
       code: "UPSTREAM_RATE_LIMITED",
       expectedKind: "upstream_rate_limited",

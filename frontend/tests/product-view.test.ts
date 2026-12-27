@@ -467,4 +467,22 @@ test("getProductErrorPresentation handles upstream_timeout, upstream_unavailable
   });
   assert.equal(malformedView.tone, "destructive");
   assert.equal(malformedView.httpStatusLabel, "HTTP 200");
+
+  const rateLimitedView = getProductErrorPresentation({
+    ok: false,
+    status: 429,
+    kind: "http_rate_limited",
+    error: {
+      code: "HTTP_RATE_LIMITED",
+      message: "Too many product lookup requests. Please retry later.",
+      details: { retry_after_seconds: 45 },
+    },
+    retryAfterSeconds: 45,
+  });
+  assert.equal(rateLimitedView.kind, "http_rate_limited");
+  assert.equal(rateLimitedView.httpStatusLabel, "HTTP 429");
+  assert.equal(rateLimitedView.canRetry, true);
+  assert.equal(rateLimitedView.retryAfterSeconds, 45);
+  assert.equal(rateLimitedView.tone, "warning");
+  assert.ok(rateLimitedView.guidance.includes("45 seconds"));
 });

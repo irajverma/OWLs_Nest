@@ -1014,3 +1014,101 @@ test("invalid nutrition values and OFF v3 sub-gram display units format clearly"
     null
   );
 });
+
+test("ingredient formatter withholds percent_estimate on cached contaminated trees while preserving valid unrecognized foods", () => {
+  const cachedContaminated = formatIngredients([
+    {
+      language: "en",
+      raw_text:
+        "CARBONATED WATER, SUGAR, MARKETED BY: RELIANCE CONSUMER PRODUCTS LIMITED, FLOOR-4, MAHARASHTRA-400002",
+      parse_status: "parsed",
+      source_name: "open_food_facts",
+      parsed_items: [
+        {
+          position: 1,
+          id: "en:carbonated-water",
+          text: "CARBONATED WATER",
+          percent: null,
+          percent_estimate: "54.65",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "54.65" },
+          vegan: "yes",
+          vegetarian: "yes",
+          from_palm_oil: null,
+          quantity: null,
+          is_in_taxonomy: true,
+          sub_ingredients: [],
+        },
+        {
+          position: 2,
+          id: "en:FLOOR-4",
+          text: "FLOOR-4",
+          percent: null,
+          percent_estimate: "1.73",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "1.73" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          quantity: null,
+          is_in_taxonomy: false,
+          sub_ingredients: [],
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(cachedContaminated[0].hasContaminatedNodes, true);
+  assert.equal(cachedContaminated[0].hasQualityWarnings, true);
+  assert.equal(cachedContaminated[0].nodes[0].percentEstimate, null);
+  assert.equal(cachedContaminated[0].nodes[1].percentEstimate, null);
+
+  // Genuine unrecognized food names (e.g. Aloo Bhujia) retain coherent estimates.
+  const validUnrecognized = formatIngredients([
+    {
+      language: "en",
+      raw_text: "Refined Ricebran Oil, Husked Dew Moth Bean Flour",
+      parse_status: "parsed",
+      source_name: "open_food_facts",
+      parsed_items: [
+        {
+          position: 1,
+          id: "en:Refined Ricebran Oil",
+          text: "Refined Ricebran Oil",
+          percent: null,
+          percent_estimate: "53.97",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "53.97" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          quantity: null,
+          is_in_taxonomy: false,
+          sub_ingredients: [],
+        },
+        {
+          position: 2,
+          id: "en:Husked Dew Moth Bean Flour",
+          text: "Husked Dew Moth Bean Flour",
+          percent: null,
+          percent_estimate: "46.03",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "46.03" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          quantity: null,
+          is_in_taxonomy: false,
+          sub_ingredients: [],
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(validUnrecognized[0].hasContaminatedNodes, false);
+  assert.equal(validUnrecognized[0].nodes[0].percentEstimate, "53.97");
+});

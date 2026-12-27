@@ -227,6 +227,20 @@ export function getProductErrorPresentation(
         tone: "secondary",
       };
 
+    case "http_rate_limited":
+      return {
+        kind: failure.kind,
+        code: failure.error.code,
+        httpStatusLabel: `HTTP ${failure.status ?? 429}`,
+        title: "Too many lookup requests",
+        description:
+          "You have sent too many product lookup requests in a short window.",
+        guidance: `Request throttling is temporary.${retryHint}`,
+        canRetry: true,
+        retryAfterSeconds,
+        tone: "warning",
+      };
+
     case "local_rate_limited":
       return {
         kind: failure.kind,

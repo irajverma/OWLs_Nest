@@ -99,111 +99,129 @@ class ReadinessResponse(BaseModel):
     database: Literal["reachable", "unreachable"]
 
 
-app = FastAPI(
-    title="OWL's Nest API",
-    description="Nutrition intelligence backend — global packaged food scanner.",
-    version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    lifespan=lifespan,
-)
+def create_app(*, app_env: str | None = None) -> FastAPI:
+    """Create and configure the OWL's Nest FastAPI application instance."""
+    resolved_env = (app_env if app_env is not None else settings.app_env).strip().lower()
+    is_production = resolved_env == "production"
 
-# ---------------------------------------------------------------------------
-# CORS — during local development allow the Next.js dev server.
-# In production this will be restricted to the deployed frontend domain.
-# ---------------------------------------------------------------------------
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-)
-
-
-@app.exception_handler(HttpRateLimitExceededError)
-async def _handle_http_rate_limit(
-    request: Request,
-    exc: HttpRateLimitExceededError,
-) -> JSONResponse:
-    emit_operational_event(
-        logger,
-        event="http_rate_limited",
-        level=logging.WARNING,
-        path=request.url.path,
-        retry_after_seconds=exc.retry_after_seconds,
+    application = FastAPI(
+        title="OWL's Nest API",
+        description="Nutrition intelligence backend — global packaged food scanner.",
+        version="0.1.0",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
     )
-    payload = ErrorResponse(
-        error=ErrorDetail(
-            code="HTTP_RATE_LIMITED",
-            message="Too many product lookup requests. Please retry later.",
-            details={"retry_after_seconds": exc.retry_after_seconds},
+
+    @application.middleware("http")
+    async def _attach_security_headers(request: Request, call_next: object) -> object:
+        response = await call_next(request)  # type: ignore[operator]
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
         )
-    )
-    return JSONResponse(
-        status_code=429,
-        content=payload.model_dump(mode="json"),
-        headers={"Retry-After": str(exc.retry_after_seconds)},
-    )
+        return response
 
-
-# ---------------------------------------------------------------------------
-# Routers
-# ---------------------------------------------------------------------------
-app.include_router(
-    v1_router,
-    prefix="/api/v1",
-    dependencies=[Depends(enforce_http_rate_limit)],
-)
-
-
-@app.get("/health", tags=["health"], response_model=HealthResponse)
-async def health() -> HealthResponse:
-    """
-    Liveness check. Returns service status, identifier, and version.
-    Used by M0 local connectivity verification.
-    """
-    return HealthResponse(
-        status="ok",
-        service="owls-nest-backend",
-        version=app.version,
+    # ---------------------------------------------------------------------------
+    # CORS — during local development allow the Next.js dev server.
+    # In production this will be restricted to the deployed frontend domain.
+    # ---------------------------------------------------------------------------
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
     )
 
-
-@app.get(
-    "/health/ready",
-    tags=["health"],
-    response_model=ReadinessResponse,
-    responses={
-        503: {"model": ReadinessResponse, "description": "Database connectivity unavailable"},
-    },
-)
-async def health_ready() -> ReadinessResponse | JSONResponse:
-    """
-    Readiness check. Verifies live PostgreSQL connectivity via ``SELECT 1``
-    without exposing credentials or driver error internals.
-    """
-    try:
-        async with async_session_factory() as session:
-            await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=3.0)
-    except Exception as exc:
+    @application.exception_handler(HttpRateLimitExceededError)
+    async def _handle_http_rate_limit(
+        request: Request,
+        exc: HttpRateLimitExceededError,
+    ) -> JSONResponse:
         emit_operational_event(
             logger,
-            event="health_readiness_failed",
+            event="http_rate_limited",
             level=logging.WARNING,
-            error_type=type(exc).__name__,
+            path=request.url.path,
+            retry_after_seconds=exc.retry_after_seconds,
         )
-        payload = ReadinessResponse(
-            status="unavailable",
-            service="owls-nest-backend",
-            version=app.version,
-            database="unreachable",
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="HTTP_RATE_LIMITED",
+                message="Too many product lookup requests. Please retry later.",
+                details={"retry_after_seconds": exc.retry_after_seconds},
+            )
         )
-        return JSONResponse(status_code=503, content=payload.model_dump(mode="json"))
+        return JSONResponse(
+            status_code=429,
+            content=payload.model_dump(mode="json"),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        )
 
-    return ReadinessResponse(
-        status="ready",
-        service="owls-nest-backend",
-        version=app.version,
-        database="reachable",
+    application.include_router(
+        v1_router,
+        prefix="/api/v1",
+        dependencies=[Depends(enforce_http_rate_limit)],
     )
+
+    @application.get("/health", tags=["health"], response_model=HealthResponse)
+    async def health() -> HealthResponse:
+        """
+        Liveness check. Returns service status, identifier, and version.
+        Used by M0 local connectivity verification.
+        """
+        return HealthResponse(
+            status="ok",
+            service="owls-nest-backend",
+            version=application.version,
+        )
+
+    @application.get(
+        "/health/ready",
+        tags=["health"],
+        response_model=ReadinessResponse,
+        responses={
+            503: {
+                "model": ReadinessResponse,
+                "description": "Database connectivity unavailable",
+            },
+        },
+    )
+    async def health_ready() -> ReadinessResponse | JSONResponse:
+        """
+        Readiness check. Verifies live PostgreSQL connectivity via ``SELECT 1``
+        without exposing credentials or driver error internals.
+        """
+        try:
+            async with async_session_factory() as session:
+                await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=3.0)
+        except Exception as exc:
+            emit_operational_event(
+                logger,
+                event="health_readiness_failed",
+                level=logging.WARNING,
+                error_type=type(exc).__name__,
+            )
+            payload = ReadinessResponse(
+                status="unavailable",
+                service="owls-nest-backend",
+                version=application.version,
+                database="unreachable",
+            )
+            return JSONResponse(status_code=503, content=payload.model_dump(mode="json"))
+
+        return ReadinessResponse(
+            status="ready",
+            service="owls-nest-backend",
+            version=application.version,
+            database="reachable",
+        )
+
+    return application
+
+
+app = create_app()

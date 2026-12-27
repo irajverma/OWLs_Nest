@@ -30,6 +30,16 @@ _MAX_QUANTITY_LEN = 64
 
 _LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,6})?\Z")
 _PERCENT_FIELDS: tuple[str, ...] = ("percent", "percent_estimate", "percent_min", "percent_max")
+_CONTAMINATED_DISTRIBUTOR_RE = re.compile(
+    r"\b(?:marketed|manufactured|packed|distributed|imported|exported)\s+by\b"
+    r"|\b(?:customer\s+care|consumer\s+products\s+limited)\b",
+    re.IGNORECASE,
+)
+_CONTAMINATED_ADDRESS_RE = re.compile(
+    r"\b(?:floor-\d+|plot\s+\d+|court\s+house)\b|(?:^|[-,\s])\d{6}\Z",
+    re.IGNORECASE,
+)
+_LANG_PREFIX_RE = re.compile(r"^[a-z]{2,3}:", re.IGNORECASE)
 
 
 def _add_unique(items: list[str], value: str) -> None:
@@ -123,6 +133,54 @@ def _parse_is_in_taxonomy(raw_val: Any) -> bool | None:
         if stripped in ("0", "1"):
             return stripped == "1"
     return None
+
+
+def _is_contaminated_node(node: NormalizedIngredientNode) -> bool:
+    candidates = [c for c in (node.text, node.id) if c]
+    stripped_candidates = [_LANG_PREFIX_RE.sub("", c).strip() for c in candidates]
+    for raw in stripped_candidates:
+        if _CONTAMINATED_DISTRIBUTOR_RE.search(raw):
+            return True
+    if node.is_in_taxonomy is not True:
+        for raw in stripped_candidates:
+            if _CONTAMINATED_ADDRESS_RE.search(raw):
+                return True
+            if raw.isdigit():
+                return True
+    return False
+
+
+def _has_contaminated_nodes(nodes: tuple[NormalizedIngredientNode, ...]) -> bool:
+    for node in nodes:
+        if _is_contaminated_node(node) or _has_contaminated_nodes(node.sub_ingredients):
+            return True
+    return False
+
+
+def _clear_contaminated_estimates(
+    nodes: tuple[NormalizedIngredientNode, ...],
+) -> tuple[NormalizedIngredientNode, ...]:
+    cleared: list[NormalizedIngredientNode] = []
+    for node in nodes:
+        cleared.append(
+            NormalizedIngredientNode(
+                position=node.position,
+                id=node.id,
+                text=node.text,
+                percent=node.percent,
+                percent_estimate=None,
+                percent_min=None,
+                percent_max=None,
+                raw_percentages=node.raw_percentages,
+                vegan=node.vegan,
+                vegetarian=node.vegetarian,
+                from_palm_oil=node.from_palm_oil,
+                sub_ingredients=_clear_contaminated_estimates(node.sub_ingredients),
+                quantity=node.quantity,
+                is_in_taxonomy=node.is_in_taxonomy,
+            )
+        )
+    return tuple(cleared)
 
 
 def _parse_ingredient_list(
@@ -278,6 +336,9 @@ def normalize_ingredients(
             warnings=warnings,
         )
         if nodes:
+            if _has_contaminated_nodes(nodes):
+                _add_unique(warnings, "contaminated_ingredient_tree")
+                nodes = _clear_contaminated_estimates(nodes)
             parsed_items = nodes
             parse_status = "parsed"
             if saw_malformed:

@@ -196,6 +196,7 @@ export interface FormattedIngredientStatement {
   isUnparseable: boolean;
   isUnknown: boolean;
   hasUnrecognizedNodes: boolean;
+  hasContaminatedNodes: boolean;
   hasPercentContradiction: boolean;
   hasUnallocatedZeroEstimates: boolean;
   hasQualityWarnings: boolean;
@@ -613,8 +614,37 @@ function parseFinitePercentNumber(val: DecimalString | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+const CONTAMINATED_DISTRIBUTOR_RE =
+  /\b(?:marketed|manufactured|packed|distributed|imported|exported)\s+by\b|\b(?:customer\s+care|consumer\s+products\s+limited)\b/i;
+const CONTAMINATED_ADDRESS_RE =
+  /\b(?:floor-\d+|plot\s+\d+|court\s+house)\b|(?:^|[-,\s])\d{6}$/i;
+
+function isContaminatedIngredientNode(
+  text: string | null,
+  id: string | null,
+  isInTaxonomy: boolean | null
+): boolean {
+  const candidates = [text, id]
+    .filter((v): v is string => typeof v === "string" && v.trim() !== "")
+    .map((v) => v.replace(/^[a-z]{2,3}:/i, "").trim());
+  for (const raw of candidates) {
+    if (CONTAMINATED_DISTRIBUTOR_RE.test(raw)) {
+      return true;
+    }
+  }
+  if (isInTaxonomy !== true) {
+    for (const raw of candidates) {
+      if (CONTAMINATED_ADDRESS_RE.test(raw) || /^[0-9]+$/.test(raw)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 interface IngredientTreeDiagnostics {
   hasUnrecognizedNodes: boolean;
+  hasContaminatedNodes: boolean;
   hasPercentContradiction: boolean;
   hasUnallocatedZeroEstimates: boolean;
   nodes: FormattedIngredientNode[];
@@ -624,6 +654,7 @@ function analyzeIngredientList(
   rawNodes: readonly IngredientNodeResponse[]
 ): IngredientTreeDiagnostics {
   let hasUnrecognizedNodes = false;
+  let hasContaminatedNodes = false;
   let hasPercentContradiction = false;
   let hasUnallocatedZeroEstimates = false;
 
@@ -631,6 +662,9 @@ function analyzeIngredientList(
     const childAnalysis = analyzeIngredientList(node.sub_ingredients);
     if (childAnalysis.hasUnrecognizedNodes) {
       hasUnrecognizedNodes = true;
+    }
+    if (childAnalysis.hasContaminatedNodes) {
+      hasContaminatedNodes = true;
     }
     if (childAnalysis.hasPercentContradiction) {
       hasPercentContradiction = true;
@@ -643,6 +677,9 @@ function analyzeIngredientList(
       typeof node.is_in_taxonomy === "boolean" ? node.is_in_taxonomy : null;
     if (isInTaxonomy === false) {
       hasUnrecognizedNodes = true;
+    }
+    if (isContaminatedIngredientNode(node.text, node.id, isInTaxonomy)) {
+      hasContaminatedNodes = true;
     }
 
     const isUnallocatedZeroEstimate = isDecimalZeroString(node.percent_estimate);
@@ -707,15 +744,28 @@ function analyzeIngredientList(
     hasPercentContradiction = true;
   }
 
-  const nodes = levelContradiction
-    ? stage1.map((n) => ({
-        ...n,
-        hasContradictorySiblingGroup: true,
-      }))
+  const withConflictFlags = levelContradiction
+    ? stage1.map((n) => ({ ...n, hasContradictorySiblingGroup: true }))
     : stage1;
+
+  const clearEstimatesRecursively = (
+    list: readonly FormattedIngredientNode[]
+  ): FormattedIngredientNode[] =>
+    list.map((n) => ({
+      ...n,
+      percentEstimate: null,
+      percentMin: null,
+      percentMax: null,
+      subIngredients: clearEstimatesRecursively(n.subIngredients),
+    }));
+
+  const nodes = hasContaminatedNodes
+    ? clearEstimatesRecursively(withConflictFlags)
+    : withConflictFlags;
 
   return {
     hasUnrecognizedNodes,
+    hasContaminatedNodes,
     hasPercentContradiction,
     hasUnallocatedZeroEstimates,
     nodes,
@@ -730,13 +780,16 @@ export function formatIngredients(
       statement.parsed_items === null
         ? {
             hasUnrecognizedNodes: false,
+            hasContaminatedNodes: false,
             hasPercentContradiction: false,
             hasUnallocatedZeroEstimates: false,
             nodes: [],
           }
         : analyzeIngredientList(statement.parsed_items);
     const hasQualityWarnings =
-      analysis.hasUnrecognizedNodes || analysis.hasPercentContradiction;
+      analysis.hasUnrecognizedNodes ||
+      analysis.hasContaminatedNodes ||
+      analysis.hasPercentContradiction;
     return {
       language: statement.language,
       rawText: statement.raw_text,
@@ -748,6 +801,7 @@ export function formatIngredients(
       isUnparseable: statement.parse_status === "unparseable",
       isUnknown: statement.parse_status === "unknown",
       hasUnrecognizedNodes: analysis.hasUnrecognizedNodes,
+      hasContaminatedNodes: analysis.hasContaminatedNodes,
       hasPercentContradiction: analysis.hasPercentContradiction,
       hasUnallocatedZeroEstimates: analysis.hasUnallocatedZeroEstimates,
       hasQualityWarnings,

@@ -537,5 +537,93 @@ def test_aloo_bhujia_unrecognized_nodes_with_positive_estimates_remain_valid() -
     assert "unrecognized_ingredient_taxonomy_nodes" in res.warnings
     assert "conflicting_ingredient_percentages" not in res.warnings
     assert "unallocated_ingredient_percent_estimate" not in res.warnings
+    assert "contaminated_ingredient_tree" not in res.warnings
     assert res.items[0].parsed_items[0].percent_estimate == Decimal("53.97")  # type: ignore[index]
+    _assert_db_invariants(res)
+
+
+def test_campa_cola_contaminated_ingredient_tree_withholds_distorted_estimates() -> None:
+    """Contaminated address/distributor/artifact nodes suppress distorted estimates cleanly."""
+    raw_text = (
+        "CARBONATED WATER, SUGAR, COLOUR (150d), ACIDITY REGULATORS (338, 331 ()), "
+        "PRESERVATIVE (211), CAFFEINE (9.4 mg/100 ml), NATURAL FLAVOURING SUBSTANCES\n\n"
+        "MARKETED BY: RELIANCE CONSUMER PRODUCTS LIMITED,\n\n"
+        "FLOOR-4, PLOT 298/302, COURT HOUSE, LOKMANYA TILAK MARG, KALBADEVI, "
+        "GREATER MUMBAI, MAHARASHTRA-400002"
+    )
+    campa = _make_raw_product(
+        ingredients_text=raw_text,
+        ingredients=[
+            {
+                "id": "en:carbonated-water",
+                "text": "CARBONATED WATER",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 54.65,
+            },
+            {
+                "id": "en:sugar",
+                "text": "SUGAR",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 10.6,
+            },
+            {
+                "id": "en:331",
+                "text": "331",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 3.95,
+            },
+            {
+                "id": "en:caffeine",
+                "text": "CAFFEINE",
+                "is_in_taxonomy": 1,
+                "quantity": "100 ml",
+                "percent_estimate": 2.42,
+            },
+            {
+                "id": "en:NATURAL FLAVOURING SUBSTANCES MARKETED BY",
+                "text": "NATURAL FLAVOURING SUBSTANCES MARKETED BY",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 2.02,
+                "ingredients": [
+                    {
+                        "id": "en:RELIANCE CONSUMER PRODUCTS LIMITED",
+                        "text": "RELIANCE CONSUMER PRODUCTS LIMITED",
+                        "is_in_taxonomy": 0,
+                        "percent_estimate": 2.02,
+                    }
+                ],
+            },
+            {
+                "id": "en:FLOOR-4",
+                "text": "FLOOR-4",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 1.73,
+            },
+            {
+                "id": "en:PLOT 298",
+                "text": "PLOT 298",
+                "is_in_taxonomy": 0,
+                "quantity": "302",
+                "percent_estimate": 1.52,
+            },
+            {
+                "id": "en:MAHARASHTRA-400002",
+                "text": "MAHARASHTRA-400002",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 0.98,
+            },
+        ],
+    )
+    res = normalize_ingredients(campa)
+    assert "unrecognized_ingredient_taxonomy_nodes" in res.warnings
+    assert "contaminated_ingredient_tree" in res.warnings
+    item = res.items[0]
+    assert item.raw_text == raw_text
+    assert item.parsed_items is not None
+    # Rank-based distorted percent_estimate values are cleared while raw_percentages stays intact.
+    for node in item.parsed_items:
+        assert node.percent_estimate is None
+        assert "percent_estimate" in dict(node.raw_percentages)
+        for sub in node.sub_ingredients:
+            assert sub.percent_estimate is None
     _assert_db_invariants(res)
