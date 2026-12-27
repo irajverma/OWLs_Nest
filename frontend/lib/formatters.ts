@@ -106,7 +106,9 @@ export interface FormattedNutritionRow {
   sourceName: string;
   rawValueText: string | null;
   rawUnit: string | null;
+  rawSourceLabel?: string | null;
   issue: string | null;
+  issueLabel?: string | null;
   isZero: boolean;
   isAvailable: boolean;
   isConflicting: boolean;
@@ -283,6 +285,149 @@ export function groupMissingFieldsByBasis(
   return grouped;
 }
 
+const NUTRITION_ISSUE_LABELS: Readonly<Record<string, string>> = {
+  exceeds_100g_physical_limit:
+    "Value exceeds the 100 g physical limit per 100 g and was rejected (may indicate an upstream unit-entry error).",
+  negative_value:
+    "Negative nutrient value is physically invalid and was rejected.",
+  unsupported_unit:
+    "Reported measurement unit is not supported for normalization and was rejected.",
+  non_numeric_value:
+    "Reported source value is non-numeric and was rejected.",
+  numeric_overflow:
+    "Reported value exceeds numeric magnitude limits and was rejected.",
+  excessive_decimal_precision:
+    "Reported value exceeds supported decimal precision and was rejected.",
+  salt_sodium_mismatch:
+    "Reported salt and sodium values conflict beyond consistency tolerance; withheld.",
+  energy_kcal_kj_mismatch:
+    "Reported kcal and kJ values conflict beyond consistency tolerance; withheld.",
+  sugars_exceeds_carbohydrates:
+    "Reported sugars exceed total carbohydrates beyond tolerance; withheld.",
+  saturated_fat_exceeds_fat:
+    "Reported saturated fat exceeds total fat beyond tolerance; withheld.",
+  duplicate_canonical_key_collision:
+    "Conflicting duplicate nutrient entries were reported upstream; withheld.",
+  duplicate_canonical_key_consistent:
+    "Duplicate consistent nutrient entries collapsed cleanly.",
+  derived_from_salt: "Calculated from reported salt (salt ÷ 2.5).",
+  derived_from_sodium: "Calculated from reported sodium (sodium × 2.5).",
+  derived_from_energy_kcal: "Calculated from reported Energy (kcal × 4.184).",
+  derived_from_energy_kj: "Calculated from reported Energy (kJ ÷ 4.184).",
+};
+
+const SUBGRAM_DISPLAY_UNITS = new Set(["mg", "mcg", "\u00b5g", "\u03bcg", "ug"]);
+const NUMERIC_DECIMAL_TEXT_RE = /^-?[0-9]+(?:\.[0-9]+)?$/;
+
+export function formatNutritionIssueLabel(issue: string | null): string | null {
+  if (!issue) {
+    return null;
+  }
+  const parts = issue
+    .split(";")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return null;
+  }
+  return parts
+    .map((code) => NUTRITION_ISSUE_LABELS[code] ?? code.replace(/_/g, " "))
+    .join(" ");
+}
+
+function normalizeDecimalComparisonKey(raw: string | null): string | null {
+  if (!raw) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!NUMERIC_DECIMAL_TEXT_RE.test(trimmed)) {
+    return null;
+  }
+  const negative = trimmed.startsWith("-");
+  const unsigned = negative ? trimmed.slice(1) : trimmed;
+  const [rawInt, rawFrac = ""] = unsigned.split(".");
+  const intPart = rawInt.replace(/^0+/, "") || "0";
+  const fracPart = rawFrac.replace(/0+$/, "");
+  if (intPart === "0" && fracPart === "") {
+    return "0";
+  }
+  const sign = negative ? "-" : "";
+  return fracPart ? `${sign}${intPart}.${fracPart}` : `${sign}${intPart}`;
+}
+
+function sameDecimalValueText(
+  rawText: string | null,
+  normalizedValue: string | null
+): boolean {
+  const a = normalizeDecimalComparisonKey(rawText);
+  const b = normalizeDecimalComparisonKey(normalizedValue);
+  return a !== null && b !== null && a === b;
+}
+
+function formatWithDisplayUnitNote(
+  canonicalText: string,
+  rawUnit: string | null
+): string {
+  if (
+    rawUnit &&
+    SUBGRAM_DISPLAY_UNITS.has(rawUnit.toLowerCase()) &&
+    !canonicalText.includes("(_value:")
+  ) {
+    return `${canonicalText} (label display unit: ${rawUnit})`;
+  }
+  return canonicalText;
+}
+
+export function formatNutritionRawSourceLabel(input: {
+  isInvalid: boolean;
+  isAvailable: boolean;
+  value: DecimalString | null;
+  unit: string | null;
+  rawValueText: string | null;
+  rawUnit: string | null;
+  issue?: string | null;
+}): string | null {
+  if (input.rawValueText === null) {
+    return null;
+  }
+  const rawText = input.rawValueText.trim();
+  if (rawText === "") {
+    return null;
+  }
+  const rawUnit = input.rawUnit?.trim() || null;
+  const isSubgramUnit =
+    rawUnit !== null && SUBGRAM_DISPLAY_UNITS.has(rawUnit.toLowerCase());
+  const hasCanonicalSuffix = /\s(?:g|kcal|kJ)(?:\s*\(_value:|$)/i.test(rawText);
+  const issueCodes = (input.issue ?? "")
+    .split(";")
+    .map((code) => code.trim())
+    .filter(Boolean);
+  const isLegacyCanonicalKnown =
+    input.isAvailable &&
+    input.unit === "g" &&
+    isSubgramUnit &&
+    sameDecimalValueText(rawText, input.value);
+  const isLegacyPhysicalLimitInvalid =
+    input.isInvalid &&
+    isSubgramUnit &&
+    NUMERIC_DECIMAL_TEXT_RE.test(rawText) &&
+    issueCodes.includes("exceeds_100g_physical_limit");
+
+  let valueWithUnit: string;
+  if (hasCanonicalSuffix) {
+    valueWithUnit = formatWithDisplayUnitNote(rawText, rawUnit);
+  } else if (isLegacyCanonicalKnown || isLegacyPhysicalLimitInvalid) {
+    // Legacy cached rows stored canonical gram text alongside sub-gram `_unit`.
+    valueWithUnit = formatWithDisplayUnitNote(`${rawText} g`, rawUnit);
+  } else {
+    valueWithUnit = rawUnit ? `${rawText} ${rawUnit}` : rawText;
+  }
+
+  return input.isInvalid
+    ? `Upstream reported (rejected): ${valueWithUnit}`
+    : `Raw: ${valueWithUnit}`;
+}
+
 export function formatNutritionRow(
   item: NutritionValueResponse
 ): FormattedNutritionRow {
@@ -303,6 +448,17 @@ export function formatNutritionRow(
     unavailableLabel = stateLabel;
   }
 
+  const issueLabel = formatNutritionIssueLabel(item.issue);
+  const rawSourceLabel = formatNutritionRawSourceLabel({
+    isInvalid,
+    isAvailable,
+    value,
+    unit: item.unit,
+    rawValueText: item.raw_value_text,
+    rawUnit: item.raw_unit,
+    issue: item.issue,
+  });
+
   return {
     nutrientKey: item.nutrient_key,
     label: formatNutrientLabel(item.nutrient_key),
@@ -317,7 +473,9 @@ export function formatNutritionRow(
     sourceName: item.source_name,
     rawValueText: item.raw_value_text,
     rawUnit: item.raw_unit,
+    rawSourceLabel,
     issue: item.issue,
+    issueLabel,
     isZero: isAvailable && isDecimalZeroString(value),
     isAvailable,
     isConflicting,

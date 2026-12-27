@@ -6,6 +6,8 @@ import {
   formatAllergensSummary,
   formatDataQualitySummary,
   formatIngredients,
+  formatNutritionIssueLabel,
+  formatNutritionRawSourceLabel,
   formatNutritionRow,
   formatProvenanceSummary,
   formatScoringSummary,
@@ -811,4 +813,204 @@ test("ingredient formatter neutralizes zero percent_estimate and flags taxonomy 
   assert.equal(formatted.nodes[4].percentEstimate, null);
   assert.equal(formatted.nodes[4].isUnallocatedZeroEstimate, true);
   assert.equal(formatted.nodes[4].quantity, "635");
+});
+
+test("invalid nutrition values and OFF v3 sub-gram display units format clearly", () => {
+  const rejectedSalt: NutritionValueResponse = {
+    nutrient_key: "salt",
+    basis: "100g",
+    value: null,
+    reported_value: null,
+    unit: null,
+    data_state: "invalid",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "1831.5",
+    raw_unit: "g",
+    issue: "exceeds_100g_physical_limit",
+  };
+  const saltRow = formatNutritionRow(rejectedSalt);
+  assert.equal(saltRow.isInvalid, true);
+  assert.equal(saltRow.isAvailable, false);
+  assert.equal(saltRow.value, null);
+  assert.equal(saltRow.issue, "exceeds_100g_physical_limit");
+  assert.ok(saltRow.issueLabel?.includes("100 g physical limit"));
+  assert.ok(saltRow.issueLabel?.includes("upstream unit-entry error"));
+  assert.equal(saltRow.rawSourceLabel, "Upstream reported (rejected): 1831.5 g");
+
+  const rejectedSodium: NutritionValueResponse = {
+    nutrient_key: "sodium",
+    basis: "100g",
+    value: null,
+    reported_value: null,
+    unit: null,
+    data_state: "invalid",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "732.6",
+    raw_unit: "g",
+    issue: "exceeds_100g_physical_limit",
+  };
+  const sodiumRow = formatNutritionRow(rejectedSodium);
+  assert.equal(sodiumRow.rawSourceLabel, "Upstream reported (rejected): 732.6 g");
+
+  // Consistent _value + mg unit shows mg cleanly
+  const validMgRow = formatNutritionRow({
+    nutrient_key: "sodium",
+    basis: "100g",
+    value: "0.7326",
+    reported_value: null,
+    unit: "g",
+    data_state: "known",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "732.6",
+    raw_unit: "mg",
+    issue: null,
+  });
+  assert.equal(validMgRow.rawSourceLabel, "Raw: 732.6 mg");
+
+  // Canonical _100g value paired with sub-gram label display unit never prints "0.05 µg"
+  const canonicalWithDisplayUnit = formatNutritionRow({
+    nutrient_key: "vitamin_c",
+    basis: "100g",
+    value: "0.0500",
+    reported_value: null,
+    unit: "g",
+    data_state: "known",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "0.05 g",
+    raw_unit: "\u00b5g",
+    issue: null,
+  });
+  assert.equal(
+    canonicalWithDisplayUnit.rawSourceLabel,
+    "Raw: 0.05 g (label display unit: \u00b5g)"
+  );
+
+  // Legacy cached row compatibility: bare canonical gram string matching normalized value
+  const legacyCachedMismatch = formatNutritionRow({
+    nutrient_key: "vitamin_c",
+    basis: "100g",
+    value: "0.0500",
+    reported_value: null,
+    unit: "g",
+    data_state: "known",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "0.05",
+    raw_unit: "\u00b5g",
+    issue: null,
+  });
+  assert.equal(
+    legacyCachedMismatch.rawSourceLabel,
+    "Raw: 0.05 g (label display unit: \u00b5g)"
+  );
+
+  assert.equal(
+    formatNutritionIssueLabel("negative_value"),
+    "Negative nutrient value is physically invalid and was rejected."
+  );
+  assert.equal(
+    formatNutritionIssueLabel("non_numeric_value"),
+    "Reported source value is non-numeric and was rejected."
+  );
+  assert.equal(
+    formatNutritionIssueLabel(
+      "duplicate_canonical_key_consistent;sugars_exceeds_carbohydrates"
+    ),
+    "Duplicate consistent nutrient entries collapsed cleanly. Reported sugars exceed total carbohydrates beyond tolerance; withheld."
+  );
+  assert.equal(formatNutritionIssueLabel(null), null);
+  assert.equal(
+    formatNutritionRawSourceLabel({
+      isInvalid: true,
+      isAvailable: false,
+      value: null,
+      unit: null,
+      rawValueText: "732.6 g (_value: 732.6 mg)",
+      rawUnit: "mg",
+      issue: "exceeds_100g_physical_limit",
+    }),
+    "Upstream reported (rejected): 732.6 g (_value: 732.6 mg)"
+  );
+
+  // Legacy invalid cached row with >100g physical rejection and sub-gram _unit clarifies canonical grams.
+  const legacyInvalidSubgram = formatNutritionRow({
+    nutrient_key: "sodium",
+    basis: "100g",
+    value: null,
+    reported_value: null,
+    unit: null,
+    data_state: "invalid",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "732.6",
+    raw_unit: "mg",
+    issue: "exceeds_100g_physical_limit",
+  });
+  assert.equal(legacyInvalidSubgram.isInvalid, true);
+  assert.equal(legacyInvalidSubgram.isAvailable, false);
+  assert.equal(legacyInvalidSubgram.value, null);
+  assert.equal(
+    legacyInvalidSubgram.rawSourceLabel,
+    "Upstream reported (rejected): 732.6 g (label display unit: mg)"
+  );
+
+  // Conflicting row keeps value null while disclosing reported_value and issue explanation.
+  const conflictingRow = formatNutritionRow({
+    nutrient_key: "salt",
+    basis: "100g",
+    value: null,
+    reported_value: "5.0000",
+    unit: "g",
+    data_state: "conflicting",
+    value_origin: "inferred",
+    source_name: "open_food_facts",
+    raw_value_text: "5",
+    raw_unit: "g",
+    issue: "salt_sodium_mismatch",
+  });
+  assert.equal(conflictingRow.isConflicting, true);
+  assert.equal(conflictingRow.isAvailable, false);
+  assert.equal(conflictingRow.value, null);
+  assert.equal(conflictingRow.reportedValue, "5.0000");
+  assert.equal(conflictingRow.rawSourceLabel, "Raw: 5 g");
+  assert.ok(conflictingRow.issueLabel?.includes("withheld"));
+
+  // Empty, whitespace, and null raw_value_text are handled safely.
+  assert.equal(
+    formatNutritionRawSourceLabel({
+      isInvalid: false,
+      isAvailable: false,
+      value: null,
+      unit: null,
+      rawValueText: "",
+      rawUnit: "g",
+    }),
+    null
+  );
+  assert.equal(
+    formatNutritionRawSourceLabel({
+      isInvalid: false,
+      isAvailable: false,
+      value: null,
+      unit: null,
+      rawValueText: "   ",
+      rawUnit: "g",
+    }),
+    null
+  );
+  assert.equal(
+    formatNutritionRawSourceLabel({
+      isInvalid: false,
+      isAvailable: false,
+      value: null,
+      unit: null,
+      rawValueText: null,
+      rawUnit: null,
+    }),
+    null
+  );
 });

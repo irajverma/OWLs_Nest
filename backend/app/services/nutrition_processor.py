@@ -158,6 +158,15 @@ _SKIPPED_OFF_PREFIXES: tuple[str, ...] = (
 # supplied in canonical mass (`g`) or energy (`kcal`/`kJ`) units.
 # Support both U+00B5 (MICRO SIGN) and U+03BC (GREEK SMALL LETTER MU).
 _MASS_DISPLAY_UNITS = frozenset({"g", "mg", "mcg", "\u00b5g", "\u03bcg", "ug"})
+_SUBGRAM_MASS_TO_G: dict[str, Decimal] = {
+    "mg": Decimal("0.001"),
+    "mcg": Decimal("0.000001"),
+    "\u00b5g": Decimal("0.000001"),
+    "\u03bcg": Decimal("0.000001"),
+    "ug": Decimal("0.000001"),
+}
+_SUBGRAM_MATCH_TOLERANCE = Decimal("0.05")
+_SUBGRAM_MATCH_FLOOR_G = Decimal("1e-7")
 _ENERGY_KCAL_UNITS = frozenset({"kcal"})
 _ENERGY_KJ_UNITS = frozenset({"kj"})
 
@@ -361,6 +370,57 @@ def _make_invalid_item(
     )
 
 
+def _resolve_raw_value_text(
+    *,
+    nutriments: dict[str, Any] | None,
+    stem: str | None,
+    basis: NutritionBasis,
+    label_basis: NutritionBasis | None,
+    raw_value: Any,
+    parsed_suffix: Decimal | None,
+    canonical_unit: str,
+    raw_unit: str | None,
+    is_valid_canonical: bool,
+) -> str:
+    """Resolve raw_value_text without conflating canonical _100g/_serving grams with sub-gram _unit."""
+    raw_val_text = str(raw_value)
+    if raw_unit is None:
+        return raw_val_text
+
+    unit_lower = raw_unit.lower()
+    subgram_factor = _SUBGRAM_MASS_TO_G.get(unit_lower)
+    if subgram_factor is None:
+        return raw_val_text
+
+    label_val: Any = None
+    parsed_label: Decimal | None = None
+    if (
+        nutriments is not None
+        and stem is not None
+        and label_basis is not None
+        and basis == label_basis
+    ):
+        candidate_label = nutriments.get(f"{stem}_value")
+        if not _is_empty_raw_value(candidate_label):
+            label_val = candidate_label
+            parsed_label = _parse_decimal(candidate_label)
+
+    if (
+        is_valid_canonical
+        and parsed_suffix is not None
+        and parsed_label is not None
+        and parsed_label >= Decimal("0")
+    ):
+        converted_g = parsed_label * subgram_factor
+        tolerance_g = max(abs(parsed_suffix) * _SUBGRAM_MATCH_TOLERANCE, _SUBGRAM_MATCH_FLOOR_G)
+        if abs(converted_g - parsed_suffix) <= tolerance_g:
+            return str(label_val)
+
+    if label_val is not None:
+        return f"{raw_val_text} {canonical_unit} (_value: {str(label_val)} {raw_unit})"
+    return f"{raw_val_text} {canonical_unit}"
+
+
 def _parse_source_nutrient(
     *,
     canonical_key: str,
@@ -368,6 +428,9 @@ def _parse_source_nutrient(
     raw_value: Any,
     raw_unit: str | None,
     warnings: list[str],
+    nutriments: dict[str, Any] | None = None,
+    stem: str | None = None,
+    label_basis: NutritionBasis | None = None,
 ) -> NormalizedNutritionItem:
     canonical_unit, unit_supported = _expected_unit_and_is_supported(canonical_key, raw_unit)
     if not unit_supported:
@@ -390,12 +453,25 @@ def _parse_source_nutrient(
             notes="non_numeric_value",
         )
 
+    def _raw_text(*, parsed_suffix: Decimal | None, is_valid_canonical: bool) -> str:
+        return _resolve_raw_value_text(
+            nutriments=nutriments,
+            stem=stem,
+            basis=basis,
+            label_basis=label_basis,
+            raw_value=raw_value,
+            parsed_suffix=parsed_suffix,
+            canonical_unit=canonical_unit,
+            raw_unit=raw_unit,
+            is_valid_canonical=is_valid_canonical,
+        )
+
     quantized, err_note = _normalize_nutrition_decimal(parsed)
     if quantized is None:
         return _make_invalid_item(
             nutrient_key=canonical_key,
             basis=basis,
-            raw_value=raw_value,
+            raw_value=_raw_text(parsed_suffix=None, is_valid_canonical=False),
             raw_unit=raw_unit,
             notes=err_note or "numeric_overflow",
         )
@@ -409,7 +485,7 @@ def _parse_source_nutrient(
         return _make_invalid_item(
             nutrient_key=canonical_key,
             basis=basis,
-            raw_value=raw_value,
+            raw_value=_raw_text(parsed_suffix=quantized, is_valid_canonical=False),
             raw_unit=raw_unit,
             notes="exceeds_100g_physical_limit",
         )
@@ -421,8 +497,6 @@ def _parse_source_nutrient(
         elif canonical_key == "energy_kj" and quantized > _ENERGY_KJ_100G_WARNING_LIMIT:
             _add_unique(warnings, "suspicious_energy_per_100g:energy_kj")
 
-    # Legacy OFF v3 stores `<stem>_100g`/`_serving` text in `raw_value_text` (canonical
-    # `g`/`kcal`/`kJ`) alongside `<stem>_unit` display metadata in `raw_unit`.
     return NormalizedNutritionItem(
         nutrient_key=canonical_key,
         basis=basis,
@@ -431,7 +505,7 @@ def _parse_source_nutrient(
         data_state="known",
         value_origin="inferred",
         source_name=SOURCE_NAME,
-        raw_value_text=str(raw_value),
+        raw_value_text=_raw_text(parsed_suffix=quantized, is_valid_canonical=True),
         raw_unit=raw_unit,
     )
 
@@ -842,6 +916,8 @@ def _build_basis_items(
     basis: NutritionBasis,
     raw_entries: dict[str, tuple[Any, str | None]],
     warnings: list[str],
+    nutriments: dict[str, Any] | None = None,
+    label_basis: NutritionBasis | None = None,
 ) -> list[NormalizedNutritionItem]:
     items: dict[str, NormalizedNutritionItem] = {
         key: _make_unknown_item(key, basis) for key in CORE_NUTRIENT_KEYS
@@ -870,6 +946,9 @@ def _build_basis_items(
             raw_value=raw_val,
             raw_unit=raw_unit,
             warnings=warnings,
+            nutriments=nutriments,
+            stem=stem,
+            label_basis=label_basis,
         )
 
         if canonical_key in seen_sources:
@@ -985,12 +1064,21 @@ def normalize_nutrition(source: OFFFetchedProduct | OFFProductRaw) -> NutritionP
         warnings,
     )
 
+    raw_per = (product.nutrition_data_per or "").strip().lower()
+    label_basis: NutritionBasis | None = (
+        "serving"
+        if raw_per == "serving"
+        else ("100ml" if raw_per == "100ml" else ("100g" if raw_per in ("", "100g") else None))
+    )
+
     basis_map: dict[NutritionBasis, list[NormalizedNutritionItem]] = {}
     if per100_basis is not None:
         basis_map[per100_basis] = _build_basis_items(
             basis=per100_basis,
             raw_entries=per100_entries,
             warnings=warnings,
+            nutriments=nutriments,
+            label_basis=label_basis,
         )
 
     if _has_real_nutrient_entries(serving_entries):
@@ -998,6 +1086,8 @@ def normalize_nutrition(source: OFFFetchedProduct | OFFProductRaw) -> NutritionP
             basis="serving",
             raw_entries=serving_entries,
             warnings=warnings,
+            nutriments=nutriments,
+            label_basis=label_basis,
         )
     elif (product.nutrition_data_per or "").strip().lower() == "serving":
         _add_unique(warnings, "missing_serving_nutrients_with_serving_basis")

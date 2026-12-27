@@ -185,24 +185,26 @@ export function NutritionSection({
                             </div>
                           </td>
                           <td className="py-2.5 text-xs text-muted-foreground align-top">
-                            {row.issue && (
+                            {(row.issueLabel ?? row.issue) && (
                               <p className="flex items-start gap-1 text-foreground">
                                 <AlertTriangle
                                   className="mt-0.5 size-3.5 shrink-0 text-amber-700"
                                   aria-hidden="true"
                                 />
-                                <span>{row.issue}</span>
+                                <span>{row.issueLabel ?? row.issue}</span>
                               </p>
                             )}
-                            {row.rawValueText !== null && (
+                            {(row.rawSourceLabel !== null || row.rawValueText !== null) && (
                               <p className="font-mono">
-                                Raw: {row.rawValueText}
-                                {row.rawUnit ? ` ${row.rawUnit}` : ""}
+                                {row.rawSourceLabel ??
+                                  `Raw: ${row.rawValueText}${row.rawUnit ? ` ${row.rawUnit}` : ""}`}
                               </p>
                             )}
-                            {!row.issue && row.rawValueText === null && (
-                              <span>{row.sourceName}</span>
-                            )}
+                            {!(row.issueLabel ?? row.issue) &&
+                              row.rawSourceLabel === null &&
+                              row.rawValueText === null && (
+                                <span>{row.sourceName}</span>
+                              )}
                           </td>
                         </tr>
                       ))}

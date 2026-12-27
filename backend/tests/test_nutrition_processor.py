@@ -857,3 +857,232 @@ def test_m1c_derivation_quantization_remains_compatible_with_scoring_v1() -> Non
     assert salt.data_state == "known"
     assert salt.value_origin == "derived"
     assert salt.value_numeric == Decimal("0.3086")
+
+
+def test_bingo_tedhe_medhe_payload_rejects_excessive_salt_and_sodium_without_guessing_mg() -> None:
+    """Bingo Tedhe Medhe (8909081007163) explicitly declares 'g' >100g; stays invalid with raw preserved."""
+    raw = _make_raw_product(
+        nutrition_data_per="100g",
+        nutriments={
+            "carbohydrates": 55.9,
+            "carbohydrates_100g": 55.9,
+            "carbohydrates_unit": "g",
+            "carbohydrates_value": 55.9,
+            "energy": 2281.2,
+            "energy-kcal": 541,
+            "energy-kcal_100g": 541,
+            "energy-kcal_unit": "kcal",
+            "energy-kcal_value": 541,
+            "energy-kj": 2281.2,
+            "energy-kj_100g": 2281.2,
+            "energy-kj_unit": "kJ",
+            "energy-kj_value": 2281.2,
+            "fat": 32.8,
+            "fat_100g": 32.8,
+            "fat_unit": "g",
+            "fat_value": 32.8,
+            "proteins": 6.9,
+            "proteins_100g": 6.9,
+            "proteins_unit": "g",
+            "proteins_value": 6.9,
+            "salt": 1831.5,
+            "salt_100g": 1831.5,
+            "salt_unit": "g",
+            "salt_value": 1831.5,
+            "saturated-fat": 7.7,
+            "saturated-fat_100g": 7.7,
+            "saturated-fat_unit": "g",
+            "saturated-fat_value": 7.7,
+            "sodium": 732.6,
+            "sodium_100g": 732.6,
+            "sodium_unit": "g",
+            "sodium_value": 732.6,
+            "sugars": 1.8,
+            "sugars_100g": 1.8,
+            "sugars_unit": "g",
+            "sugars_value": 1.8,
+        },
+    )
+    result = normalize_nutrition(raw)
+    by_key = _by_key(result.items, "100g")
+
+    assert by_key["salt"].data_state == "invalid"
+    assert by_key["salt"].value_numeric is None
+    assert by_key["salt"].unit is None
+    assert by_key["salt"].raw_value_text == "1831.5"
+    assert by_key["salt"].raw_unit == "g"
+    assert by_key["salt"].notes == "exceeds_100g_physical_limit"
+
+    assert by_key["sodium"].data_state == "invalid"
+    assert by_key["sodium"].value_numeric is None
+    assert by_key["sodium"].unit is None
+    assert by_key["sodium"].raw_value_text == "732.6"
+    assert by_key["sodium"].raw_unit == "g"
+    assert by_key["sodium"].notes == "exceeds_100g_physical_limit"
+
+    # Other nutrients on the same product remain valid and normalized.
+    assert by_key["energy_kcal"].value_numeric == Decimal("541.0000")
+    assert by_key["fat"].value_numeric == Decimal("32.8000")
+    assert by_key["carbohydrates"].value_numeric == Decimal("55.9000")
+    assert by_key["proteins"].value_numeric == Decimal("6.9000")
+    _assert_all_invariants(result)
+
+
+def test_off_v3_distinguishes_canonical_100g_from_subgram_value_and_unit() -> None:
+    """Distinguish canonical _100g grams from _value/_unit (mg/ug) across basis combinations."""
+    # Matching label_basis with consistent _value in mg and ug preserves label _value as raw_value_text
+    # while canonical value_numeric stays in grams from _100g/_serving.
+    consistent = _make_raw_product(
+        nutrition_data_per="100g",
+        nutriments={
+            "sodium_100g": 0.7326,
+            "sodium_value": 732.6,
+            "sodium_unit": "mg",
+            "vitamin-b12_100g": "0.000002",
+            "vitamin-b12_value": "2",
+            "vitamin-b12_unit": "\u00b5g",
+            # Missing _value: raw_value_text must explicitly preserve canonical 'g' unit
+            "vitamin-c_100g": 0.05,
+            "vitamin-c_unit": "\u03bcg",
+            # Inconsistent _value vs _100g preserves both without hiding discrepancy
+            "calcium_100g": 0.12,
+            "calcium_value": 500,
+            "calcium_unit": "mg",
+        },
+    )
+    res_100g = normalize_nutrition(consistent)
+    m_100g = _by_key(res_100g.items, "100g")
+
+    assert m_100g["sodium"].value_numeric == Decimal("0.7326")
+    assert m_100g["sodium"].unit == "g"
+    assert m_100g["sodium"].raw_value_text == "732.6"
+    assert m_100g["sodium"].raw_unit == "mg"
+
+    assert m_100g["vitamin_b12"].value_numeric == Decimal("0.000002")
+    assert m_100g["vitamin_b12"].unit == "g"
+    assert m_100g["vitamin_b12"].raw_value_text == "2"
+    assert m_100g["vitamin_b12"].raw_unit == "\u00b5g"
+
+    assert m_100g["vitamin_c"].value_numeric == Decimal("0.0500")
+    assert m_100g["vitamin_c"].unit == "g"
+    assert m_100g["vitamin_c"].raw_value_text == "0.05 g"
+    assert m_100g["vitamin_c"].raw_unit == "\u03bcg"
+
+    assert m_100g["calcium"].value_numeric == Decimal("0.1200")
+    assert m_100g["calcium"].unit == "g"
+    assert m_100g["calcium"].raw_value_text == "0.12 g (_value: 500 mg)"
+    assert m_100g["calcium"].raw_unit == "mg"
+    _assert_all_invariants(res_100g)
+
+    # 100g + serving coexistence with nutrition_data_per="100g": _value applies only to 100g,
+    # never bleeding onto the serving row.
+    coexisting = _make_raw_product(
+        nutrition_data_per="100g",
+        nutriments={
+            "sodium_100g": 0.7326,
+            "sodium_serving": 0.2198,
+            "sodium_value": 732.6,
+            "sodium_unit": "mg",
+            "vitamin-d_100g": "0.00001",
+            "vitamin-d_value": "10",
+            "vitamin-d_unit": "mcg",
+            "selenium_100g": "0.000055",
+            "selenium_value": "55",
+            "selenium_unit": "ug",
+            "iron_100g": "0.014",
+            "iron_value": "14",
+            "iron_unit": "MG",
+        },
+    )
+    res_co = normalize_nutrition(coexisting)
+    co_100g = _by_key(res_co.items, "100g")
+    co_srv = _by_key(res_co.items, "serving")
+    assert co_100g["sodium"].raw_value_text == "732.6"
+    assert co_100g["sodium"].raw_unit == "mg"
+    assert co_srv["sodium"].value_numeric == Decimal("0.2198")
+    assert co_srv["sodium"].raw_value_text == "0.2198 g"
+    assert co_srv["sodium"].raw_unit == "mg"
+    assert co_100g["vitamin_d"].raw_value_text == "10"
+    assert co_100g["vitamin_d"].raw_unit == "mcg"
+    assert co_100g["selenium"].raw_value_text == "55"
+    assert co_100g["selenium"].raw_unit == "ug"
+    assert co_100g["iron"].raw_value_text == "14"
+    assert co_100g["iron"].raw_unit == "MG"
+    _assert_all_invariants(res_co)
+
+    # Serving label_basis applies _value only to the serving row.
+    serving_per = _make_raw_product(
+        nutrition_data_per="serving",
+        nutriments={
+            "sodium_serving": 0.2198,
+            "sodium_value": 219.8,
+            "sodium_unit": "mg",
+        },
+    )
+    res_srv = normalize_nutrition(serving_per)
+    m_srv = _by_key(res_srv.items, "serving")
+    assert m_srv["sodium"].value_numeric == Decimal("0.2198")
+    assert m_srv["sodium"].unit == "g"
+    assert m_srv["sodium"].raw_value_text == "219.8"
+    assert m_srv["sodium"].raw_unit == "mg"
+
+    # 100ml basis resolves label_basis="100ml" cleanly for sub-gram _value/_unit.
+    per_100ml = _make_raw_product(
+        nutrition_data_per="100ml",
+        nutriments={
+            "sodium_100g": 0.05,
+            "sodium_value": 50,
+            "sodium_unit": "mg",
+        },
+    )
+    res_ml = normalize_nutrition(per_100ml)
+    m_ml = _by_key(res_ml.items, "100ml")
+    assert m_ml["sodium"].value_numeric == Decimal("0.0500")
+    assert m_ml["sodium"].raw_value_text == "50"
+    assert m_ml["sodium"].raw_unit == "mg"
+
+    # Unrecognized nutrition_data_per leaves label_basis=None and preserves canonical unit on serving.
+    unrecognized_per = _make_raw_product(
+        nutrition_data_per="package",
+        nutriments={
+            "sodium_serving": 0.2198,
+            "sodium_value": 219.8,
+            "sodium_unit": "mg",
+        },
+    )
+    res_unrec = normalize_nutrition(unrecognized_per)
+    assert "unrecognized_nutrition_data_per:package" in res_unrec.warnings
+    assert _by_key(res_unrec.items, "serving")["sodium"].raw_value_text == "0.2198 g"
+
+    # Non-numeric invalid input with sub-gram _unit never gets canonical "g" appended.
+    non_numeric_mg = _make_raw_product(
+        nutrition_data_per="100g",
+        nutriments={
+            "sodium_100g": "N/A",
+            "sodium_unit": "mg",
+        },
+    )
+    res_na = normalize_nutrition(non_numeric_mg)
+    na_sodium = _by_key(res_na.items, "100g")["sodium"]
+    assert na_sodium.data_state == "invalid"
+    assert na_sodium.notes == "non_numeric_value"
+    assert na_sodium.raw_value_text == "N/A"
+    assert na_sodium.raw_unit == "mg"
+
+    # Invalid >100g sodium with _unit='mg' stays rejected and exposes canonical _100g grams.
+    invalid_mg = _make_raw_product(
+        nutrition_data_per="100g",
+        nutriments={
+            "sodium_100g": 732.6,
+            "sodium_value": 732.6,
+            "sodium_unit": "mg",
+        },
+    )
+    res_inv = normalize_nutrition(invalid_mg)
+    inv_sodium = _by_key(res_inv.items, "100g")["sodium"]
+    assert inv_sodium.data_state == "invalid"
+    assert inv_sodium.notes == "exceeds_100g_physical_limit"
+    assert inv_sodium.value_numeric is None
+    assert inv_sodium.raw_value_text == "732.6 g (_value: 732.6 mg)"
+    assert inv_sodium.raw_unit == "mg"
+    _assert_all_invariants(res_inv)
