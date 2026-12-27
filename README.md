@@ -26,6 +26,7 @@ See [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) for detailed status and v
 | [`AI_CONTEXT.md`](AI_CONTEXT.md) | **Start here for every new AI session.** Master context file. |
 | [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md) | Product vision, objectives, scope and MVP boundaries |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Technology stack, system design, DB schema, API structure |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production deployment checklist, PostgreSQL SSL, Alembic, smoke tests & rollback |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestones, tasks, dependencies and completion criteria |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Current phase, completed work, blockers, next task |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Technical and product decisions with reasoning |

@@ -142,3 +142,95 @@ def test_production_cors_validation(monkeypatch: pytest.MonkeyPatch) -> None:
                 app_env="production",
                 cors_origins_raw=bad_cors,
             )
+
+
+def test_database_url_ssl_and_production_scheme_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject unsupported asyncpg sslmode= parameter and accept ?ssl=require."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    with pytest.raises(ValueError, match="sslmode="):
+        _isolated_settings(
+            monkeypatch,
+            database_url="postgresql+asyncpg://u:p@db.example.com:5432/owls_nest?sslmode=require",
+        )
+
+    with pytest.raises(ValueError, match="postgresql\\+asyncpg"):
+        _isolated_settings(
+            monkeypatch,
+            app_env="production",
+            cors_origins_raw="https://app.owlsnest.example",
+            database_url="postgresql://u:p@db.example.com:5432/owls_nest?ssl=require",
+        )
+
+    s_ssl = _isolated_settings(
+        monkeypatch,
+        app_env="production",
+        cors_origins_raw="https://app.owlsnest.example",
+        database_url="postgresql+asyncpg://u:p@db.example.com:5432/owls_nest?ssl=require",
+        trusted_proxy_cidrs_raw="10.0.0.0/8",
+    )
+    engine = create_async_engine(s_ssl.database_url)
+    _, connect_kwargs = engine.dialect.create_connect_args(make_url(s_ssl.database_url))
+    assert connect_kwargs["ssl"] == "require"
+
+
+def test_env_examples_and_dockerfile_deployment_hygiene(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify .env.example templates, Dockerfile non-root/healthcheck/prod deps, and .dockerignore."""
+    import pathlib
+
+    repo_root = pathlib.Path(__file__).resolve().parents[2]
+    backend_env = (repo_root / "backend" / ".env.example").read_text(encoding="utf-8")
+    frontend_env = (repo_root / "frontend" / ".env.example").read_text(encoding="utf-8")
+    dockerfile = (repo_root / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    dockerignore = (repo_root / "backend" / ".dockerignore").read_text(encoding="utf-8")
+
+    # Parse non-comment key=value lines from backend/.env.example and verify Settings compatibility
+    parsed_env: dict[str, str] = {}
+    for raw_line in backend_env.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        parsed_env[k.strip()] = v.strip()
+
+    for required_key in (
+        "APP_ENV",
+        "DEBUG",
+        "DATABASE_URL",
+        "CORS_ORIGINS_RAW",
+        "HTTP_RATE_LIMIT_ENABLED",
+        "HTTP_RATE_LIMIT_PER_MINUTE",
+        "HTTP_RATE_LIMIT_MAX_CLIENTS",
+        "TRUSTED_PROXY_CIDRS_RAW",
+        "OFF_V36_ENABLED",
+        "SCORING_COMPUTE_ENABLED",
+        "SCORING_PUBLIC_EXPOSURE_ENABLED",
+    ):
+        assert required_key in parsed_env
+
+    for field_name in Settings.model_fields:
+        monkeypatch.delenv(field_name.upper(), raising=False)
+    for k, v in parsed_env.items():
+        monkeypatch.setenv(k, v)
+    loaded = Settings(_env_file=None)
+    assert loaded.off_v36_enabled is False
+    assert loaded.scoring_compute_enabled is False
+    assert loaded.scoring_public_exposure_enabled is False
+    assert loaded.effective_scoring_public_exposure is False
+
+    assert "NEXT_PUBLIC_API_URL=" in frontend_env
+    assert "INTERNAL_API_URL=" in frontend_env
+
+    assert '".[dev]"' not in dockerfile
+    assert "uv pip install --system --no-cache -r pyproject.toml" in dockerfile
+    assert "COPY pyproject.toml README.md ./" in dockerfile
+    assert "USER appuser" in dockerfile
+    assert "HEALTHCHECK " in dockerfile
+    assert "127.0.0.1:8000/health" in dockerfile
+    assert ".venv/" in dockerignore
+    assert ".env" in dockerignore

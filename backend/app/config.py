@@ -8,6 +8,7 @@ Production: values come from the hosting provider's environment.
 
 import ipaddress
 from typing import Self
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,7 +37,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://owl:owl@localhost:5432/owls_nest"
 
     # ------------------------------------------------------------------
-    # CORS — space-separated list of allowed frontend origins.
+    # CORS — comma-separated list of allowed frontend origins.
     # Local:      http://localhost:3000
     # Production: https://your-deployed-domain.com  (set at deploy time)
     # ------------------------------------------------------------------
@@ -106,7 +107,19 @@ class Settings(BaseSettings):
         # Validate CIDR formatting upfront even outside production
         _ = self.trusted_proxy_networks
 
+        parsed_db_url = urlsplit(self.database_url)
+        query_params = {k.lower(): v for k, v in parse_qs(parsed_db_url.query).items()}
+        if "sslmode" in query_params:
+            raise ValueError(
+                "DATABASE_URL uses 'sslmode=', which asyncpg rejects; "
+                "use '?ssl=require' or '?ssl=verify-full' instead."
+            )
+
         if self.app_env.strip().lower() == "production":
+            if parsed_db_url.scheme.lower() != "postgresql+asyncpg":
+                raise ValueError(
+                    "Production DATABASE_URL must use the 'postgresql+asyncpg' driver scheme."
+                )
             origins = self.cors_origins
             if not origins:
                 raise ValueError(

@@ -1,0 +1,19 @@
+# Exclude virtual environments, secrets, caches, tests, and local scratch files
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+tests/
+benchmarks/
+scripts/
+.vscode/
+.idea/
