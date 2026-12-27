@@ -10,12 +10,16 @@ import {
   type BarcodeDetectorConstructorLike,
   type CameraErrorKind,
   type CameraEnvironmentStatus,
+  type CameraVerificationResult,
   checkCameraEnvironment,
   classifyCameraError,
   configureZxingReader,
+  detectPreferredFacingMode,
   normalizeScannedBarcode,
+  type PreferredFacingMode,
   probeNativeDecoderCapability,
   shouldThrottleScanHint,
+  verifySelectedCamera,
   type ZxingFormatEnumLike,
   type ZxingReaderLike,
 } from "./scanner";
@@ -28,6 +32,7 @@ export type ScannerStatus =
   | "camera_api_unavailable"
   | "requesting_permission"
   | "permission_denied"
+  | "preferred_camera_unavailable"
   | "no_camera"
   | "camera_in_use"
   | "stream_error"
@@ -41,8 +46,9 @@ export interface VideoDeviceOption {
 }
 
 export interface MediaTrackLike {
+  label?: string;
   stop(): void;
-  getSettings?: () => { deviceId?: string };
+  getSettings?: () => { deviceId?: string; facingMode?: string };
 }
 
 export interface MediaStreamLike {
@@ -78,6 +84,7 @@ export interface ZxingModuleLike {
 export interface ScannerControllerDeps {
   getVideoElement: () => VideoElementLike | null;
   checkEnvironment?: () => CameraEnvironmentStatus;
+  getPreferredFacingMode?: () => PreferredFacingMode;
   getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStreamLike>;
   enumerateDevices?: () => Promise<MediaDeviceInfo[]>;
   getBarcodeDetectorCtor?: () => BarcodeDetectorConstructorLike | null;
@@ -87,6 +94,7 @@ export interface ScannerControllerDeps {
   nowMs?: () => number;
   onStatusChange: (status: ScannerStatus) => void;
   onEngineChange: (engine: ScannerEngine | null) => void;
+  onCameraChange?: (camera: CameraVerificationResult | null) => void;
   onHintChange: (hint: string | null) => void;
   onDetected: (barcode: ValidatedBarcode) => void;
   onDevicesChange: (devices: VideoDeviceOption[], activeDeviceId: string | null) => void;
@@ -175,12 +183,15 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
 
   function stopCamera() {
     sessionCounter += 1;
+    activeDeviceId = null;
     const prev = activeSession;
     activeSession = null;
     teardownSession(prev);
     if (mounted) {
       deps.onEngineChange(null);
+      deps.onCameraChange?.(null);
       deps.onHintChange(null);
+      deps.onDevicesChange(devices, null);
       if (status !== "detected") {
         setStatus("idle");
       }
@@ -385,6 +396,35 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     return true;
   }
 
+  async function refreshAvailableDevices(
+    session: SessionResources,
+    selectedDeviceId: string | null
+  ): Promise<void> {
+    if (!deps.enumerateDevices) {
+      return;
+    }
+    try {
+      const allDevices = await deps.enumerateDevices();
+      if (!isSessionCurrent(session)) {
+        return;
+      }
+      devices = allDevices
+        .filter(
+          (d) =>
+            d.kind === "videoinput" &&
+            typeof d.deviceId === "string" &&
+            d.deviceId.trim() !== ""
+        )
+        .map((d, idx) => ({
+          deviceId: d.deviceId.trim(),
+          label: d.label.trim() || `Camera ${idx + 1}`,
+        }));
+      deps.onDevicesChange(devices, selectedDeviceId);
+    } catch {
+      // Enumeration is best-effort; ignore failures cleanly.
+    }
+  }
+
   async function startCamera(preferredDeviceId?: string): Promise<void> {
     if (navigating) {
       return;
@@ -402,9 +442,12 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     teardownSession(prev);
 
     lastHintAtMs = null;
+    activeDeviceId = null;
     if (mounted) {
       deps.onHintChange(null);
       deps.onEngineChange(null);
+      deps.onCameraChange?.(null);
+      deps.onDevicesChange(devices, null);
     }
 
     const envStatus = (deps.checkEnvironment ?? (() => checkCameraEnvironment()))();
@@ -418,11 +461,21 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
 
     setStatus("requesting_permission");
 
+    const trimmedPreferredId = preferredDeviceId?.trim() || "";
+    const isExplicitSelection = trimmedPreferredId !== "";
+    const requestedFacingMode: PreferredFacingMode | null = isExplicitSelection
+      ? null
+      : (deps.getPreferredFacingMode?.() ?? detectPreferredFacingMode());
+
     const primaryConstraints: MediaStreamConstraints = {
-      video: preferredDeviceId
-        ? { deviceId: { exact: preferredDeviceId } }
+      video: isExplicitSelection
+        ? {
+            deviceId: { exact: trimmedPreferredId },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          }
         : {
-            facingMode: { ideal: "environment" },
+            facingMode: { exact: requestedFacingMode! },
             width: { ideal: 1280 },
             height: { ideal: 720 },
           },
@@ -445,13 +498,25 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
           ? (err as { name: string }).name
           : "";
 
-      if (errName === "OverconstrainedError") {
+      if (
+        errName === "OverconstrainedError" &&
+        !isExplicitSelection &&
+        requestedFacingMode === "user"
+      ) {
         try {
           acquiredStream = await deps.getUserMedia({
-            video: true,
+            video: {
+              facingMode: { ideal: "user" },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
             audio: false,
           });
         } catch (retryErr: unknown) {
+          if (!isSessionCurrent(session)) {
+            return;
+          }
+          await refreshAvailableDevices(session, null);
           if (isSessionCurrent(session)) {
             activeSession = null;
             const kind: CameraErrorKind = classifyCameraError(retryErr);
@@ -460,6 +525,7 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
           return;
         }
       } else {
+        await refreshAvailableDevices(session, null);
         if (isSessionCurrent(session)) {
           activeSession = null;
           const kind: CameraErrorKind = classifyCameraError(err);
@@ -477,30 +543,46 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     session.stream = acquiredStream;
 
     const activeTrack = acquiredStream.getVideoTracks()[0];
-    activeDeviceId = activeTrack?.getSettings?.().deviceId ?? null;
+    const trackSettings = activeTrack?.getSettings?.();
+    activeDeviceId = trackSettings?.deviceId?.trim() || null;
     deps.onDevicesChange(devices, activeDeviceId);
 
-    if (deps.enumerateDevices) {
-      try {
-        const allDevices = await deps.enumerateDevices();
-        if (isSessionCurrent(session)) {
-          devices = allDevices
-            .filter((d) => d.kind === "videoinput" && d.deviceId)
-            .map((d, idx) => ({
-              deviceId: d.deviceId,
-              label: d.label.trim() || `Camera ${idx + 1}`,
-            }));
-          deps.onDevicesChange(devices, activeDeviceId);
-        }
-      } catch {
-        // Camera switching is optional; ignore enumeration errors.
-      }
-    }
+    await refreshAvailableDevices(session, activeDeviceId);
 
     if (!isSessionCurrent(session)) {
       teardownSession(session);
       return;
     }
+
+    const matchedDevice =
+      activeDeviceId !== null
+        ? devices.find((d) => d.deviceId === activeDeviceId)
+        : undefined;
+
+    const verification = verifySelectedCamera({
+      requestedFacingMode,
+      settingsFacingMode: trackSettings?.facingMode ?? null,
+      trackLabel: activeTrack?.label ?? null,
+      matchedDeviceLabel: matchedDevice?.label ?? null,
+      deviceId: activeDeviceId,
+      expectedDeviceId: isExplicitSelection ? trimmedPreferredId : null,
+    });
+
+    const isRejected =
+      verification.status === "mismatch" ||
+      (requestedFacingMode === "environment" &&
+        verification.status === "unverified");
+
+    if (isRejected) {
+      activeDeviceId = null;
+      deps.onDevicesChange(devices, null);
+      deps.onCameraChange?.(null);
+      teardownSession(session);
+      setStatus("preferred_camera_unavailable");
+      return;
+    }
+
+    deps.onCameraChange?.(verification);
 
     const detectorCtor = deps.getBarcodeDetectorCtor
       ? deps.getBarcodeDetectorCtor()
@@ -533,6 +615,14 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     await startZxingFallback(session);
   }
 
+  async function selectCamera(deviceId: string): Promise<void> {
+    const trimmed = deviceId.trim();
+    if (!trimmed) {
+      return;
+    }
+    await startCamera(trimmed);
+  }
+
   async function switchCamera(): Promise<void> {
     if (devices.length < 2) {
       return;
@@ -548,6 +638,7 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
     mounted = false;
     navigating = false;
     sessionCounter += 1;
+    activeDeviceId = null;
     const prev = activeSession;
     activeSession = null;
     teardownSession(prev);
@@ -560,6 +651,7 @@ export function createScannerSessionController(deps: ScannerControllerDeps) {
 
   return {
     startCamera,
+    selectCamera,
     stopCamera,
     switchCamera,
     destroy,

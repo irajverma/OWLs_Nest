@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ValidatedBarcode } from "@/lib/barcode";
-import type { BarcodeDetectorConstructorLike } from "@/lib/scanner";
+import {
+  type BarcodeDetectorConstructorLike,
+  type CameraVerificationResult,
+  detectPreferredFacingMode,
+  type PreferredFacingMode,
+} from "@/lib/scanner";
 import {
   createScannerSessionController,
   type MediaStreamLike,
@@ -15,6 +20,10 @@ import {
 } from "@/lib/scanner-controller";
 
 export type {
+  CameraVerificationResult,
+  PreferredFacingMode,
+} from "@/lib/scanner";
+export type {
   ScannerEngine,
   ScannerStatus,
   VideoDeviceOption,
@@ -24,12 +33,15 @@ export interface UseBarcodeDetectorReturn {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   status: ScannerStatus;
   engine: ScannerEngine | null;
+  preferredFacingMode: PreferredFacingMode;
+  activeCamera: CameraVerificationResult | null;
   hintMessage: string | null;
   detectedBarcode: ValidatedBarcode | null;
   videoDevices: VideoDeviceOption[];
   activeDeviceId: string | null;
   isBusy: boolean;
   startCamera: (preferredDeviceId?: string) => Promise<void>;
+  selectCamera: (deviceId: string) => Promise<void>;
   stopCamera: () => void;
   switchCamera: () => Promise<void>;
 }
@@ -45,6 +57,10 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
 
   const [status, setStatus] = useState<ScannerStatus>("idle");
   const [engine, setEngine] = useState<ScannerEngine | null>(null);
+  const [preferredFacingMode, setPreferredFacingMode] =
+    useState<PreferredFacingMode>("user");
+  const [activeCamera, setActiveCamera] =
+    useState<CameraVerificationResult | null>(null);
   const [hintMessage, setHintMessage] = useState<string | null>(null);
   const [detectedBarcode, setDetectedBarcode] =
     useState<ValidatedBarcode | null>(null);
@@ -55,6 +71,7 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     const controller = createScannerSessionController({
       getVideoElement: () =>
         videoRef.current as unknown as VideoElementLike | null,
+      getPreferredFacingMode: () => detectPreferredFacingMode(),
       getUserMedia: (constraints) =>
         navigator.mediaDevices.getUserMedia(
           constraints
@@ -76,6 +93,7 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
       cancelFrame: (handle) => cancelAnimationFrame(handle),
       onStatusChange: setStatus,
       onEngineChange: setEngine,
+      onCameraChange: setActiveCamera,
       onHintChange: setHintMessage,
       onDetected: setDetectedBarcode,
       onDevicesChange: (nextDevices, nextActiveId) => {
@@ -116,7 +134,14 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
 
   const startCamera = useCallback(async (preferredDeviceId?: string) => {
     setDetectedBarcode(null);
+    setPreferredFacingMode(detectPreferredFacingMode());
     await controllerRef.current?.startCamera(preferredDeviceId);
+  }, []);
+
+  const selectCamera = useCallback(async (deviceId: string) => {
+    setDetectedBarcode(null);
+    setPreferredFacingMode(detectPreferredFacingMode());
+    await controllerRef.current?.selectCamera(deviceId);
   }, []);
 
   const stopCamera = useCallback(() => {
@@ -131,6 +156,8 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     videoRef,
     status,
     engine,
+    preferredFacingMode,
+    activeCamera,
     hintMessage,
     detectedBarcode,
     videoDevices,
@@ -138,6 +165,7 @@ export function useBarcodeDetector(): UseBarcodeDetectorReturn {
     isBusy:
       status === "requesting_permission" || status === "detected" || isPending,
     startCamera,
+    selectCamera,
     stopCamera,
     switchCamera,
   };

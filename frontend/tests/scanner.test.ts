@@ -7,10 +7,13 @@ import {
   checkCameraEnvironment,
   classifyCameraError,
   configureZxingReader,
+  detectPreferredFacingMode,
+  inferCameraDirection,
   normalizeScannedBarcode,
   probeNativeDecoderCapability,
   selectAllowedNativeFormats,
   shouldThrottleScanHint,
+  verifySelectedCamera,
   type BarcodeDetectorConstructorLike,
 } from "../lib/scanner";
 
@@ -118,7 +121,14 @@ test("classifyCameraError maps DOMException names accurately", () => {
   assert.equal(classifyCameraError(makeErr("DevicesNotFoundError")), "no_camera");
   assert.equal(classifyCameraError(makeErr("NotReadableError")), "camera_in_use");
   assert.equal(classifyCameraError(makeErr("AbortError")), "camera_in_use");
-  assert.equal(classifyCameraError(makeErr("OverconstrainedError")), "stream_error");
+  assert.equal(
+    classifyCameraError(makeErr("OverconstrainedError")),
+    "preferred_camera_unavailable"
+  );
+  assert.equal(
+    classifyCameraError(makeErr("ConstraintNotSatisfiedError")),
+    "preferred_camera_unavailable"
+  );
   assert.equal(classifyCameraError(new Error("generic")), "stream_error");
 });
 
@@ -200,4 +210,100 @@ test("shouldThrottleScanHint throttles repeated hints within cooldown window", (
   assert.equal(shouldThrottleScanHint(null, 1000), false);
   assert.equal(shouldThrottleScanHint(1000, 2000, 1500), true);
   assert.equal(shouldThrottleScanHint(1000, 2500, 1500), false);
+});
+
+test("detectPreferredFacingMode classifies mobile vs desktop without using touchscreen alone", () => {
+  assert.equal(
+    detectPreferredFacingMode({
+      mobileHint: true,
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    }),
+    "environment"
+  );
+  assert.equal(
+    detectPreferredFacingMode({
+      mobileHint: false,
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)",
+    }),
+    "user"
+  );
+  assert.equal(
+    detectPreferredFacingMode({
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      maxTouchPoints: 5,
+    }),
+    "environment"
+  );
+  assert.equal(
+    detectPreferredFacingMode({
+      userAgent: "Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36",
+      maxTouchPoints: 5,
+    }),
+    "environment"
+  );
+  assert.equal(
+    detectPreferredFacingMode({
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      maxTouchPoints: 5,
+    }),
+    "environment"
+  );
+  // Windows touchscreen laptop must remain user-facing
+  assert.equal(
+    detectPreferredFacingMode({
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      maxTouchPoints: 10,
+    }),
+    "user"
+  );
+  assert.equal(
+    detectPreferredFacingMode({
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      maxTouchPoints: 0,
+    }),
+    "user"
+  );
+});
+
+test("inferCameraDirection and verifySelectedCamera prioritize facingMode and distinguish verified, unverified, and mismatch", () => {
+  assert.equal(inferCameraDirection("environment", "Front Label"), "environment");
+  assert.equal(inferCameraDirection("user", "Back Label"), "user");
+  assert.equal(inferCameraDirection(undefined, "camera2 0, facing back"), "environment");
+  assert.equal(inferCameraDirection(undefined, "FaceTime HD Camera"), "user");
+  assert.equal(inferCameraDirection(undefined, "USB Video Device"), "unknown");
+
+  const verifiedRear = verifySelectedCamera({
+    requestedFacingMode: "environment",
+    settingsFacingMode: "environment",
+    trackLabel: "Camera 0",
+    deviceId: "rear-1",
+  });
+  assert.equal(verifiedRear.status, "verified");
+  assert.equal(verifiedRear.actualDirection, "environment");
+
+  const mismatchedFront = verifySelectedCamera({
+    requestedFacingMode: "environment",
+    settingsFacingMode: "user",
+    trackLabel: "Front Camera",
+    deviceId: "front-1",
+  });
+  assert.equal(mismatchedFront.status, "mismatch");
+  assert.equal(mismatchedFront.actualDirection, "user");
+
+  const unverifiedUnknown = verifySelectedCamera({
+    requestedFacingMode: "user",
+    settingsFacingMode: undefined,
+    trackLabel: "fake_device_0",
+    deviceId: "fake-0",
+  });
+  assert.equal(unverifiedUnknown.status, "unverified");
+  assert.equal(unverifiedUnknown.actualDirection, "unknown");
+
+  const explicitMismatch = verifySelectedCamera({
+    requestedFacingMode: null,
+    expectedDeviceId: "rear-1",
+    settingsFacingMode: "environment",
+    deviceId: "other-id",
+  });
+  assert.equal(explicitMismatch.status, "mismatch");
 });

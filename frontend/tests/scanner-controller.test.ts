@@ -24,16 +24,25 @@ function createDeferred<T>() {
   return { promise, resolve, reject };
 }
 
-function makeFakeStream(deviceId = "cam-1"): MediaStreamLike & {
+function makeFakeStream(
+  deviceId = "cam-1",
+  extras: { facingMode?: string; label?: string } = {}
+): MediaStreamLike & {
   stopCalls: () => number;
 } {
   let stopped = 0;
   const track = {
+    label: extras.label,
     stop() {
       stopped += 1;
     },
     getSettings() {
-      return { deviceId };
+      return {
+        deviceId,
+        ...(extras.facingMode !== undefined
+          ? { facingMode: extras.facingMode }
+          : {}),
+      };
     },
   };
   return {
@@ -259,6 +268,7 @@ test("camera switching stops previous stream and handles mid-switch cancellation
   };
 
   const h = makeHarness({
+    getPreferredFacingMode: () => "environment",
     getUserMedia: async () => {
       callCount += 1;
       if (callCount === 1) {
@@ -681,4 +691,207 @@ test("cancelling pending getUserMedia before OverconstrainedError does not trigg
   assert.equal(h.statuses.includes("scanning"), false);
   assert.equal(h.statuses[h.statuses.length - 1], "idle");
   assert.equal(h.video.srcObject, null);
+});
+
+test("mobile requests exact environment camera, avoids silent fallback on OverconstrainedError, and enumerates usable devices", async () => {
+  const seenConstraints: MediaStreamConstraints[] = [];
+  let reportedDevices: Array<{ deviceId: string; label: string }> = [];
+
+  const h = makeHarness({
+    getPreferredFacingMode: () => "environment",
+    getUserMedia: async (constraints) => {
+      seenConstraints.push(constraints);
+      throw Object.assign(new Error("No rear camera"), {
+        name: "OverconstrainedError",
+      });
+    },
+    enumerateDevices: async () =>
+      [
+        { kind: "videoinput", deviceId: "", label: "" },
+        { kind: "videoinput", deviceId: "front-id", label: "Front Camera" },
+      ] as MediaDeviceInfo[],
+    onDevicesChange: (devs) => {
+      reportedDevices = devs;
+    },
+  });
+
+  await h.controller.startCamera();
+
+  assert.equal(seenConstraints.length, 1);
+  assert.deepEqual(
+    (seenConstraints[0].video as MediaTrackConstraints).facingMode,
+    { exact: "environment" }
+  );
+  assert.equal(
+    h.statuses[h.statuses.length - 1],
+    "preferred_camera_unavailable"
+  );
+  assert.deepEqual(reportedDevices, [
+    { deviceId: "front-id", label: "Front Camera" },
+  ]);
+});
+
+test("mobile rejects front-facing or unverified tracks immediately without entering scanning state", async () => {
+  for (const trackMeta of [
+    { facingMode: "user", label: "Front Camera" },
+    { facingMode: undefined, label: "Generic Camera" },
+  ]) {
+    const stream = makeFakeStream("cam-x", trackMeta);
+    let detectorCalled = false;
+    const cameras: Array<unknown> = [];
+
+    const h = makeHarness({
+      getPreferredFacingMode: () => "environment",
+      getUserMedia: async () => stream,
+      getBarcodeDetectorCtor: () =>
+        class {
+          static async getSupportedFormats() {
+            return ["ean_13"];
+          }
+          async detect() {
+            detectorCalled = true;
+            return [];
+          }
+        },
+      onCameraChange: (c) => cameras.push(c),
+    });
+
+    await h.controller.startCamera();
+
+    assert.equal(stream.stopCalls(), 1);
+    assert.equal(detectorCalled, false);
+    assert.equal(h.statuses.includes("scanning"), false);
+    assert.equal(
+      h.statuses[h.statuses.length - 1],
+      "preferred_camera_unavailable"
+    );
+    assert.equal(cameras[cameras.length - 1], null);
+  }
+});
+
+test("desktop retries ideal user once on OverconstrainedError, preserves unverified status for USB webcams, and rejects rear cameras", async () => {
+  const seenConstraints: MediaStreamConstraints[] = [];
+  const usbStream = makeFakeStream("usb-1", { label: "USB Webcam" });
+  const reportedCameras: Array<{
+    status: string;
+    actualDirection: string;
+  } | null> = [];
+
+  const h = makeHarness({
+    getPreferredFacingMode: () => "user",
+    getUserMedia: async (constraints) => {
+      seenConstraints.push(constraints);
+      if (seenConstraints.length === 1) {
+        throw Object.assign(new Error("Unsupported exact"), {
+          name: "OverconstrainedError",
+        });
+      }
+      return usbStream;
+    },
+    getBarcodeDetectorCtor: () =>
+      class {
+        static async getSupportedFormats() {
+          return ["ean_13"];
+        }
+        async detect() {
+          return [];
+        }
+      },
+    onCameraChange: (c) =>
+      reportedCameras.push(
+        c ? { status: c.status, actualDirection: c.actualDirection } : null
+      ),
+  });
+
+  await h.controller.startCamera();
+
+  assert.equal(seenConstraints.length, 2);
+  assert.deepEqual(
+    (seenConstraints[0].video as MediaTrackConstraints).facingMode,
+    { exact: "user" }
+  );
+  assert.deepEqual(
+    (seenConstraints[1].video as MediaTrackConstraints).facingMode,
+    { ideal: "user" }
+  );
+  assert.equal(h.statuses[h.statuses.length - 1], "scanning");
+  assert.deepEqual(reportedCameras[reportedCameras.length - 1], {
+    status: "unverified",
+    actualDirection: "unknown",
+  });
+
+  // Now verify desktop rejects rear camera returned by fallback
+  const rearStream = makeFakeStream("rear-1", {
+    facingMode: "environment",
+    label: "Rear Camera",
+  });
+  const hReject = makeHarness({
+    getPreferredFacingMode: () => "user",
+    getUserMedia: async () => rearStream,
+  });
+  await hReject.controller.startCamera();
+  assert.equal(rearStream.stopCalls(), 1);
+  assert.equal(
+    hReject.statuses[hReject.statuses.length - 1],
+    "preferred_camera_unavailable"
+  );
+});
+
+test("explicit selectCamera uses exact deviceId even on mobile and skips retry on permission_denied", async () => {
+  const seenConstraints: MediaStreamConstraints[] = [];
+  const frontStream = makeFakeStream("front-id", {
+    facingMode: "user",
+    label: "Front Camera",
+  });
+  const h = makeHarness({
+    getPreferredFacingMode: () => "environment",
+    getUserMedia: async (constraints) => {
+      seenConstraints.push(constraints);
+      return frontStream;
+    },
+    getBarcodeDetectorCtor: () =>
+      class {
+        static async getSupportedFormats() {
+          return ["ean_13"];
+        }
+        async detect() {
+          return [];
+        }
+      },
+  });
+
+  await h.controller.selectCamera("front-id");
+
+  assert.equal(seenConstraints.length, 1);
+  assert.deepEqual(
+    (seenConstraints[0].video as MediaTrackConstraints).deviceId,
+    { exact: "front-id" }
+  );
+  assert.equal(h.statuses[h.statuses.length - 1], "scanning");
+
+  // Non-OverconstrainedError does not retry and ignores redacted device IDs
+  let deniedCalls = 0;
+  let deniedDevices: Array<{ deviceId: string; label: string }> = [
+    { deviceId: "stale", label: "stale" },
+  ];
+  const hDenied = makeHarness({
+    getPreferredFacingMode: () => "user",
+    getUserMedia: async () => {
+      deniedCalls += 1;
+      throw Object.assign(new Error("Denied"), { name: "NotAllowedError" });
+    },
+    enumerateDevices: async () =>
+      [
+        { kind: "videoinput", deviceId: "", label: "" },
+        { kind: "audioinput", deviceId: "mic-1", label: "Mic" },
+      ] as MediaDeviceInfo[],
+    onDevicesChange: (devs) => {
+      deniedDevices = devs;
+    },
+  });
+
+  await hDenied.controller.startCamera();
+  assert.equal(deniedCalls, 1);
+  assert.equal(hDenied.statuses[hDenied.statuses.length - 1], "permission_denied");
+  assert.deepEqual(deniedDevices, []);
 });

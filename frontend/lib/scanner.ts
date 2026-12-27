@@ -50,6 +50,12 @@ export interface ZxingReaderLike {
   possibleFormats: number[];
 }
 
+export type PreferredFacingMode = "environment" | "user";
+
+export type CameraDirection = "environment" | "user" | "unknown";
+
+export type CameraVerificationStatus = "verified" | "unverified" | "mismatch";
+
 export type CameraEnvironmentStatus =
   | "ready"
   | "insecure_context"
@@ -57,9 +63,24 @@ export type CameraEnvironmentStatus =
 
 export type CameraErrorKind =
   | "permission_denied"
+  | "preferred_camera_unavailable"
   | "no_camera"
   | "camera_in_use"
   | "stream_error";
+
+export interface CameraVerificationResult {
+  status: CameraVerificationStatus;
+  requestedFacingMode: PreferredFacingMode | null;
+  actualDirection: CameraDirection;
+  deviceId: string | null;
+  label: string | null;
+}
+
+export interface DeviceClassificationEnv {
+  mobileHint?: boolean | null;
+  userAgent?: string;
+  maxTouchPoints?: number;
+}
 
 export type NativeDecoderProbeResult =
   | {
@@ -117,6 +138,115 @@ export function checkCameraEnvironment(env?: {
   }
 
   return "ready";
+}
+
+const MOBILE_USER_AGENT_RE =
+  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
+const REAR_CAMERA_LABEL_RE = /\b(back|rear|environment)\b/i;
+const FRONT_CAMERA_LABEL_RE = /\b(front|user|facetime|selfie)\b/i;
+
+export function detectPreferredFacingMode(
+  env?: DeviceClassificationEnv
+): PreferredFacingMode {
+  const nav =
+    typeof navigator !== "undefined"
+      ? (navigator as Navigator & { userAgentData?: { mobile?: boolean } })
+      : undefined;
+
+  const mobileHint =
+    env && "mobileHint" in env ? env.mobileHint : nav?.userAgentData?.mobile;
+  if (typeof mobileHint === "boolean") {
+    return mobileHint ? "environment" : "user";
+  }
+
+  const userAgent = env?.userAgent ?? nav?.userAgent ?? "";
+  if (MOBILE_USER_AGENT_RE.test(userAgent)) {
+    return "environment";
+  }
+
+  const maxTouchPoints = env?.maxTouchPoints ?? nav?.maxTouchPoints ?? 0;
+  if (/Macintosh/i.test(userAgent) && maxTouchPoints > 1) {
+    return "environment";
+  }
+
+  return "user";
+}
+
+export function inferCameraDirection(
+  settingsFacingMode?: string | null,
+  label?: string | null
+): CameraDirection {
+  if (typeof settingsFacingMode === "string") {
+    const normalizedFacing = settingsFacingMode.trim().toLowerCase();
+    if (normalizedFacing === "environment" || normalizedFacing === "user") {
+      return normalizedFacing;
+    }
+  }
+
+  if (typeof label === "string") {
+    const trimmedLabel = label.trim();
+    if (trimmedLabel !== "") {
+      if (REAR_CAMERA_LABEL_RE.test(trimmedLabel)) {
+        return "environment";
+      }
+      if (FRONT_CAMERA_LABEL_RE.test(trimmedLabel)) {
+        return "user";
+      }
+    }
+  }
+
+  return "unknown";
+}
+
+export interface VerifySelectedCameraInput {
+  requestedFacingMode: PreferredFacingMode | null;
+  settingsFacingMode?: string | null;
+  trackLabel?: string | null;
+  matchedDeviceLabel?: string | null;
+  deviceId?: string | null;
+  expectedDeviceId?: string | null;
+}
+
+export function verifySelectedCamera(
+  input: VerifySelectedCameraInput
+): CameraVerificationResult {
+  const label =
+    input.trackLabel?.trim() || input.matchedDeviceLabel?.trim() || null;
+  const deviceId = input.deviceId?.trim() || null;
+  const actualDirection = inferCameraDirection(input.settingsFacingMode, label);
+
+  if (input.expectedDeviceId) {
+    const expectedId = input.expectedDeviceId.trim();
+    const status: CameraVerificationStatus =
+      deviceId !== null && deviceId !== expectedId
+        ? "mismatch"
+        : actualDirection === "unknown"
+          ? "unverified"
+          : "verified";
+    return {
+      status,
+      requestedFacingMode: null,
+      actualDirection,
+      deviceId,
+      label,
+    };
+  }
+
+  const requested = input.requestedFacingMode;
+  const status: CameraVerificationStatus =
+    requested === null || actualDirection === "unknown"
+      ? "unverified"
+      : actualDirection === requested
+        ? "verified"
+        : "mismatch";
+
+  return {
+    status,
+    requestedFacingMode: requested,
+    actualDirection,
+    deviceId,
+    label,
+  };
 }
 
 export function selectAllowedNativeFormats(
@@ -206,6 +336,9 @@ export function classifyCameraError(error: unknown): CameraErrorKind {
     case "NotAllowedError":
     case "PermissionDeniedError":
       return "permission_denied";
+    case "OverconstrainedError":
+    case "ConstraintNotSatisfiedError":
+      return "preferred_camera_unavailable";
     case "NotFoundError":
     case "DevicesNotFoundError":
       return "no_camera";

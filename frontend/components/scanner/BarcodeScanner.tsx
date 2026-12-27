@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertCircle,
   Camera,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react";
 import { BarcodeEntryForm } from "@/components/lookup/BarcodeEntryForm";
 import {
+  type CameraVerificationResult,
+  type PreferredFacingMode,
   type ScannerStatus,
   useBarcodeDetector,
 } from "@/components/scanner/useBarcodeDetector";
@@ -52,7 +55,14 @@ const ERROR_COPY: Readonly<
   permission_denied: {
     title: "Camera permission was denied",
     description:
-      "Allow camera access in your browser site settings and click Try camera again, or enter the barcode manually below.",
+      "Allow camera access in your browser site settings and click Try camera again, select an available camera if listed below, or enter the barcode manually below.",
+    canRetry: true,
+    tone: "warning",
+  },
+  preferred_camera_unavailable: {
+    title: "Preferred camera could not be verified",
+    description:
+      "The default camera for this device could not be opened or verified. Select another available camera explicitly below, retry, or enter the barcode manually.",
     canRetry: true,
     tone: "warning",
   },
@@ -86,24 +96,80 @@ const ERROR_COPY: Readonly<
   },
 };
 
+function getErrorCopy(
+  status: ScannerStatus,
+  preferredFacingMode: PreferredFacingMode
+): StatusMessageCopy | null {
+  if (status === "preferred_camera_unavailable") {
+    return preferredFacingMode === "environment"
+      ? {
+          title: "Rear camera unavailable or unverified",
+          description:
+            "The rear-facing camera could not be opened or verified, and this page will not silently switch to your front camera. Select an alternate camera below, try again, or enter the barcode manually.",
+          canRetry: true,
+          tone: "warning",
+        }
+      : {
+          title: "Front webcam unavailable or unverified",
+          description:
+            "A user-facing webcam could not be opened (or a rear-facing camera was rejected). Select an alternate camera below, try again, or enter the barcode manually.",
+          canRetry: true,
+          tone: "warning",
+        };
+  }
+  return ERROR_COPY[status] ?? null;
+}
+
+function getCameraVerificationBadge(
+  camera: CameraVerificationResult | null
+): { label: string; variant: "success" | "warning" | "outline" } | null {
+  if (!camera) {
+    return null;
+  }
+  if (camera.status === "verified") {
+    const dirLabel =
+      camera.actualDirection === "environment"
+        ? "Verified rear camera"
+        : "Verified front camera";
+    return { label: dirLabel, variant: "success" };
+  }
+  return { label: "Direction unverified", variant: "warning" };
+}
+
 export function BarcodeScanner() {
   const {
     videoRef,
     status,
     engine,
+    preferredFacingMode,
+    activeCamera,
     hintMessage,
     detectedBarcode,
     videoDevices,
+    activeDeviceId,
     isBusy,
     startCamera,
+    selectCamera,
     stopCamera,
     switchCamera,
   } = useBarcodeDetector();
 
+  const [userSelectedDeviceId, setUserSelectedDeviceId] = useState<string>("");
+
+  const selectedDeviceId =
+    userSelectedDeviceId &&
+    videoDevices.some((device) => device.deviceId === userSelectedDeviceId)
+      ? userSelectedDeviceId
+      : activeDeviceId &&
+          videoDevices.some((device) => device.deviceId === activeDeviceId)
+        ? activeDeviceId
+        : (videoDevices[0]?.deviceId ?? "");
+
   const isScanning = status === "scanning";
   const isRequesting = status === "requesting_permission";
   const isDetected = status === "detected";
-  const errorInfo = ERROR_COPY[status] ?? null;
+  const errorInfo = getErrorCopy(status, preferredFacingMode);
+  const cameraBadge = isScanning ? getCameraVerificationBadge(activeCamera) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,6 +182,9 @@ export function BarcodeScanner() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {cameraBadge && (
+                <Badge variant={cameraBadge.variant}>{cameraBadge.label}</Badge>
+              )}
               {isScanning && engine === "native" && (
                 <Badge variant="success">Native BarcodeDetector</Badge>
               )}
@@ -240,6 +309,20 @@ export function BarcodeScanner() {
                 {hintMessage}
               </p>
             )}
+
+            {isScanning && activeCamera && (
+              <p className="text-xs text-muted-foreground">
+                Active camera:{" "}
+                <span className="font-medium text-foreground">
+                  {activeCamera.label ?? "Default camera"}
+                </span>{" "}
+                ({activeCamera.status === "verified" ? "verified" : "unverified"}
+                {activeCamera.actualDirection !== "unknown"
+                  ? ` · ${activeCamera.actualDirection}`
+                  : ""}
+                )
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -286,6 +369,52 @@ export function BarcodeScanner() {
               </Button>
             )}
           </div>
+
+          {!isRequesting &&
+            !isDetected &&
+            videoDevices.length > 0 &&
+            (errorInfo !== null || (isScanning && videoDevices.length > 1)) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/25 p-3">
+                <label
+                  htmlFor="scanner-camera-select"
+                  className="text-xs font-medium text-foreground"
+                >
+                  Choose camera:
+                </label>
+                <select
+                  id="scanner-camera-select"
+                  aria-label="Choose camera"
+                  value={selectedDeviceId}
+                  onChange={(event) => {
+                    const nextId = event.target.value;
+                    setUserSelectedDeviceId(nextId);
+                    if (isScanning && nextId) {
+                      void selectCamera(nextId);
+                    }
+                  }}
+                  disabled={isBusy}
+                  className="h-9 min-w-[180px] flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {videoDevices.map((device) => (
+                    <option key={device.deviceId} value={device.deviceId}>
+                      {device.label}
+                    </option>
+                  ))}
+                </select>
+                {errorInfo !== null && selectedDeviceId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => void selectCamera(selectedDeviceId)}
+                    className="h-9 cursor-pointer"
+                  >
+                    Use selected camera
+                  </Button>
+                )}
+              </div>
+            )}
 
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
