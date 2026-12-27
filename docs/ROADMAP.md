@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestone 0 (`0196d36`), Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`), Milestone 2 (`8ca805a`, real-device camera check outstanding), CI fixes (`462ed9f`), **M3 Stage 1** (`8f57027`), **M3 Stage 2** (`f9657a6`, pure scoring engine `v1.0.0`), **Proposal A** (`56a9cff`), **Stage 3A.1 (`D-020`)** (`e16afac`), **M3 Phase 3A** (`2e5700f`), **Proposal B Phases 1A–1C + Follow-Up Hardening Tests** (`81a3333`–`d46dfed`), **Stage 3B `v1.1.0` Methodology Addendum** (`39f8141`, `D-021`), **Stage 3B (`v1.1.0`) Backend Implementation** (`b0680c9`, `0004 (head)`), and **Stage 4 Product Integration** (uncommitted `2026-12-22`, `D-022`: public `ProductResponse.scoring`, fail-closed `scoring_public_exposure_enabled=False`, `NutritionScoreSection`, `/about/scoring`, `/compare`, `439/439` backend + `59/59` frontend passing) are complete. Interactive browser visual check (`DevToolsActivePort` ENOENT), real-device camera QA, and **M4** (rate limiting, deployment) remain outstanding; `M5` is deferred.
+> **Status:** Milestone 0 (`0196d36`), Milestone 1 (`M1-Backend` `cfa70e6`; `M1-Frontend` `0b37086`), Milestone 2 (`8ca805a`, physical device camera check outstanding), CI fixes (`462ed9f`), **M3 Stage 1** (`8f57027`), **M3 Stage 2** (`f9657a6`, pure scoring engine `v1.0.0`), **Proposal A** (`56a9cff`), **Stage 3A.1 (`D-020`)** (`e16afac`), **M3 Phase 3A** (`2e5700f`), **Proposal B Phases 1A–1C + Follow-Up Hardening Tests** (`81a3333`–`d46dfed`), **Stage 3B `v1.1.0` Methodology Addendum** (`39f8141`, `D-021`), **Stage 3B (`v1.1.0`) Backend Implementation** (`b0680c9`, `0004 (head)`), **Stage 4 Product Integration** (`a4919a7`, `D-022`), **M4 Stage A Hardening, Backfill Tooling & Metadata** (committed locally `43b9aba`, unpushed), and **Data-Quality & Allergen/Ingredient Fixes** (committed locally `6899ba6`, unpushed; 3-product P4 offline renormalization + live Playwright UI verified) are complete. Pushing `43b9aba..6899ba6` to CI, physical hardware `/scan` camera QA, M3 Stage 5 scientific validation, and **M4 Stage B** hosting/deployment remain outstanding; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -196,11 +196,11 @@ Estimated pace: solo developer, ~10–15 hours/week.
 ## Milestone 4 — Polish and Public MVP
 **Goal:** Application ready for real users.
 **Estimated duration:** Week 11–14
-**Status:** ⏳ **Stage A Implemented (Uncommitted `D-023`); Stage B (Deployment & Flag Activation) Pending M3 Stage 5 Scientific Gate & Hosting**
+**Status:** ⏳ **Stage A (`43b9aba`) & Data-Quality Fixes (`6899ba6`) Committed Locally (Unpushed); Stage B Readiness Audited (`2026-12-27`), Hosting, Hardware QA & Stage 5 Scientific Gate Pending**
 
 **Completion criteria:** Public URL accessible. Product pages shareable. No broken or empty error states. ODbL attribution present. Allergen disclaimer present. API rate-limited.
 
-### M4 Stage A — Operational Hardening, Backfill Tooling & SEO/Shareability (Completed & Uncommitted, `D-023`)
+### M4 Stage A — Operational Hardening, Backfill Tooling, Metadata & Data-Quality Fixes (`43b9aba`, `6899ba6`, unpushed)
 - [x] Dependency-free per-IP sliding-window HTTP rate limiting middleware (`app/services/http_rate_limit.py`, `/api/v1/*` protected with `HTTP 429` + `Retry-After` + `ErrorResponse`, `/health` exempt, explicit `trusted_proxy_cidrs_raw` CIDR boundary + multi-header `X-Forwarded-For` handling + single-process vs multi-worker edge-proxy limitation documented)
 - [x] Production CORS validation in `Settings` (requires explicit `https://` origins and rejects empty/wildcard/`null` when `app_env="production"`)
 - [x] Sanitized structured operational JSON logging (`app/services/observability.py`) covering lookup fresh hits, cache-miss fetches, refreshes, failure/stale fallbacks, cooldown skips, fail-closed exposure suppression, and `429` ingress rate limits
@@ -209,14 +209,17 @@ Estimated pace: solo developer, ~10–15 hours/week.
 - [x] Allergen badges refined (`contains` / `may_contain` / `free_from` / `unknown` with legal disclaimer — delivered in M1-Frontend & D-016)
 - [x] Open Food Facts attribution in footer (ODbL 1.0 compliance — delivered in M1-Frontend & Stage 4)
 - [x] OpenSpec `openspec/specs/operational-hardening-and-backfill/spec.md` & architecture decision `D-023`
+- [x] Post-QA allergen precautionary/trace extraction (`OFF_PRODUCT_FIELDS` + `allergen_processor.py` + `AllergensSection.tsx` missing-trace caution & `Inferred`/`Declared` badges), additive `quantity` & `is_in_taxonomy` preservation, `percent_estimate=0` suppression, contradiction flagging, 3-product P4 offline renormalization + live Playwright Chromium (`1280x800`) inspection (`6899ba6`, `459/459` backend + `66/66` frontend)
 
-### M4 Stage B — Infrastructure & Public Release (Pending Hosting, Hardware QA & M3 Stage 5 Approval)
-- [ ] Backend hosting provider selected and deployed (compare Render / Railway / Fly.io — see D-010; shared edge proxy rate limiting for multi-worker setups)
+### M4 Stage B — Infrastructure & Public Release (Readiness Audited `2026-12-27`; Pending Push/CI, Hosting, Hardware QA & M3 Stage 5 Approval)
+- [ ] Push local commits (`43b9aba`, `6899ba6`) and doc updates to `origin/main` and confirm GitHub Actions CI passes
+- [ ] Backend hosting provider selected and deployed (compare Render / Railway / Fly.io — see D-010; shared edge proxy rate limiting for multi-worker setups; review `Dockerfile` prod-only dependencies and non-root user)
 - [ ] Confirm no cold-start spin-down on selected hosting tier
-- [ ] Vercel project connected to `frontend/`
-- [ ] Supabase project provisioned; connection string & `DATABASE_URL` / `TRUSTED_PROXY_CIDRS` / production `CORS_ORIGINS` added cleanly
+- [ ] Vercel project connected to `frontend/` with production `NEXT_PUBLIC_API_URL` and server-only `INTERNAL_API_URL`
+- [ ] Supabase project provisioned; SSL `DATABASE_URL`, `APP_ENV=production`, `TRUSTED_PROXY_CIDRS_RAW`, and HTTPS `CORS_ORIGINS_RAW` configured cleanly (and `backend/.env.example` / `frontend/.env.example` updated)
+- [ ] Supabase connectivity, TLS, pooler compatibility, and Alembic `0001`–`0004` verified
 - [ ] Supabase storage: set alert at 400 MB
-- [ ] Interactive Chrome desktop/`375px` mobile QA and `/scan` hardware camera QA completed
+- [ ] Interactive Chrome desktop/`375px` mobile QA (on `/compare` & `/scan`) and physical device `/scan` camera QA completed over HTTPS
 - [ ] Post-M3 Stage 5 scientific approval obtained before running `--execute --confirm-stage5-approved` backfill or enabling rollout flags (`off_v36_enabled`, `scoring_compute_enabled`, `scoring_public_exposure_enabled`)
 
 ---

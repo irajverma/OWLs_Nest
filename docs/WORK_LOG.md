@@ -773,3 +773,33 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git & Milestone Boundaries
 - No staging, committing, pushing, deployment, database migrations, live backfill execution, or feature-flag activation executed; `HEAD` remains cleanly at `a4919a7`. Interactive Chrome/mobile and physical camera QA remain pending.
+
+
+---
+
+## 2026-12-27 — Allergen & Ingredient Data-Quality Fixes (`6899ba6`), Three-Product Renormalization & M4 Stage B Documentation / Deployment-Readiness Audit
+
+### Work done
+- **Committed M4 Stage A (`43b9aba`):** Locally committed the audited M4 Stage A hardening, gated backfill, and metadata changes (`23` files, unpushed).
+- **Physical-Scan Product Data-Quality Investigation & Fixes (`6899ba6`):**
+  - Recovered local Docker PostgreSQL (`owls_nest_db`) and conducted a read-only data-quality audit across three physically scanned products (`89080795` *Maggi Masala Magic*, `8901414000056` *Aloo Bhujia*, `8901058003017` *Pazzta Masala Penne*).
+  - **Allergen Handling:** Added `"traces"` and `"traces_from_ingredients"` to OFF v3 `OFF_PRODUCT_FIELDS` & `OFFProductRaw` (`backend/app/integrations/open_food_facts/schemas.py`, leaving 32-field `OFF_V36_PRODUCT_FIELDS` untouched); added `traces` / `traces_from_ingredients` parsing, conservative English precautionary-clause extraction from `ingredients_text` (`may_contain` + `inferred` while preserving `off_tag` precedence and skipping negations), and `missing_trace_allergen_information` warning (`backend/app/services/allergen_processor.py`); updated `AllergensSection.tsx`, `ProductComparisonView.tsx`, and `formatters.ts` so missing trace coverage displays explicit warnings alongside confirmed allergens (`Inferred`/`Declared` badges shown; never claims allergen-free).
+  - **Ingredient Parsing & Percentage Presentation:** Preserved OFF `quantity` additive codes (`"635"`, `"508"`, `"150 d"`, `"330"`) and `is_in_taxonomy` flags across `normalization_types.py`, `ingredient_processor.py`, `product_lookup.py`, `schemas/product.py`, `frontend/lib/{types,api,formatters}.ts`, and `IngredientsSection.tsx`; suppressed unallocated `percent_estimate=0` to `None` (no `est. 0.0000%`); added sibling explicit sum `>100.5%` (`ingredient_percent_sum_exceeds_100`) and node/combined contradiction (`conflicting_ingredient_percentages`) diagnostics, `Unrecognized` & `Code / Qty:` UI badges, and `"Structured tree (unverified quality)"` warning banner withholding conflicting top-level synthetic estimates.
+  - **Regression Verification & Pre-Commit Audit:** Verified full backend suite (`459 passed, 0 failed, 0 skipped`, `PG 16` at `0004`, `94%` coverage), Ruff (`check` & `format --check`, `93` files), `alembic check`, frontend `npm test` (`66 passed, 0 failed`), `eslint`, `type-check`, `next build`, and `openspec validate --all` (`4/4` passed); passed pre-commit read-only audit (0 blockers) and committed locally as `6899ba6` (`19` files, unpushed).
+- **Approved 3-Product P4 Offline Renormalization & Live Runtime Verification:**
+  - Ran `ProductLookupService.renormalize_source_record_offline` strictly for the three existing `source_record_id` rows (`08901058003017`, `00000089080795`, `08901414000056`; `scoring_compute_enabled=False`, `off_v36_enabled=False`, `write_version 1 -> 2`, raw payloads and `retrieved_at`/`expires_at`/`data_provenance_log` preserved, `scoring_count = 0`).
+  - Verified live `GET /api/v1/products/{barcode}` (`200 OK`) and headless Playwright Chromium (`1280x800`) pages: Pazzta now surfaces `Mustard` and `Soybeans` (`May contain traces`, `Inferred`), additive `Code / Qty:` (`635`, `508`, `150 d`, `330`), `Unrecognized` node badges, withheld conflicting estimates, and preserved per-`100g` / per-`serving` salt/sodium; Maggi Masala Magic eliminates `est. 0.0000%` while preserving `salt`/`sodium` conflicts; Aloo Bhujia preserves `__all__ unknown` allergens, `energy_kcal`/`kJ` conflict, and `Unrecognized` node badges.
+- **M4 Stage B History & Read-Only Deployment-Readiness Audit (`2026-12-27`):**
+  - Audited `43b9aba` and `6899ba6` (`origin/main..HEAD`, `2` local commits ahead of `origin/main`, not pushed), updated documentation, and audited Docker/CI/env/Alembic/security/frontend deployment configuration. Confirmed all rollout flags remain `False`, CI has not yet run on `43b9aba`..`6899ba6`, physical `/scan` camera QA and M3 Stage 5 scientific validation remain incomplete, and production hosting/Supabase remain unprovisioned.
+
+### Files modified in M4 Stage B doc closure (`0` staged; `0` code/test edits)
+- `docs/PROJECT_STATUS.md`
+- `docs/ROADMAP.md`
+- `docs/WORK_LOG.md`
+
+### Verification
+- Pre-commit read-only audit on `6899ba6`: Ruff (`check` & `format` `93` files), offline `pytest` (`401 passed, 1 deselected`), `openspec validate --all` (`4/4 passed`), frontend `npm test` (`66/66 passed`), `eslint`, and `tsc --noEmit` all passed (full DB+offline baseline `459 passed` and `next build` passed on identical tree prior to `6899ba6`).
+- Post-renormalization Alembic check: `0004 (head)`, `No new upgrade operations detected.`
+
+### Git & Milestone Boundaries
+- Local `main` is `2` commits ahead of `origin/main` (`43b9aba`, `6899ba6`, unpushed); `3` documentation files (`docs/{PROJECT_STATUS,ROADMAP,WORK_LOG}.md`) are modified and unstaged. No push, deployment, backfill execution, or flag activation performed.
