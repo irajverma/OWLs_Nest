@@ -807,3 +807,269 @@ def test_normalize_product_dual_v3_and_v36_routing_preserves_provenance() -> Non
     assert v36_norm.category_tags_source_summary.has_unknown_sources is True
     assert v36_norm.category_tags_source_summary.unknown_source_keys == ("unknown_source_tagger",)
     _assert_product_orm_invariants(v36_norm)
+
+
+def test_real_world_products_end_to_end_normalization_and_scoring_preservation() -> None:
+    """Verify Pazzta, Maggi Masala Magic, and Aloo Bhujia fixes without altering nutrition/scoring."""
+    from app.services.scoring.dispatcher import evaluate_score_for_source
+
+    # 1. Maggi Pazzta Masala Penne (8901058003017)
+    pazzta_raw_payload: dict[str, Any] = {
+        "code": "8901058003017",
+        "product_type": "food",
+        "product_name": "Pazzta Masala Penne",
+        "brands": "Maggi",
+        "quantity": "69.5 g",
+        "serving_size": "69.5 g",
+        "serving_quantity": Decimal("69.5"),
+        "serving_quantity_unit": "g",
+        "nutrition_data_per": "100g",
+        "schema_version": 1004,
+        "lang": "en",
+        "nutriments": {
+            "energy-kcal_100g": 279,
+            "energy-kj_100g": 1168,
+            "fat_100g": 3.5,
+            "saturated-fat_100g": 1.7,
+            "carbohydrates_100g": 52.8,
+            "sugars_100g": 3.4,
+            "fiber_100g": 2.1,
+            "proteins_100g": 7.6,
+            "salt_100g": 2.0075,
+            "sodium_100g": 0.803,
+            "energy-kcal_serving": 194,
+            "energy-kj_serving": 812,
+            "salt_serving": "1.4",
+            "sodium_serving": "0.558",
+            "cholesterol_serving": "0.00139",
+            "trans-fat_serving": "0.00695",
+        },
+        "allergens_tags": ["en:gluten", "en:milk"],
+        "traces_tags": [],
+        "allergens_from_user": "(en) ",
+        "ingredients_text": (
+            "Semolina (Wheat) (100%). MASALA #TASTEMAKER® ● Creative visualization. "
+            "Refer pack for more details Mixed spices (21.7%) (Coriander powder, "
+            "Roasted garlic flake Aniseed powder, Clove powde Green cardamom powder), "
+            "Sugar lodized salt, Dehydrated Green peas (67%), Flavour enhancer (635), "
+            "Thickener (508), Colour (150d) and Acidity regulator (330). "
+            "Contains Wheat & Milk. May contains Mustard & Soy."
+        ),
+        "ingredients": [
+            {
+                "id": "en:semolina",
+                "text": "Semolina",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 54.51,
+                "ingredients": [
+                    {
+                        "id": "en:wheat-semolina",
+                        "text": "Wheat",
+                        "is_in_taxonomy": 1,
+                        "percent_estimate": 54.51,
+                    }
+                ],
+            },
+            {
+                "id": "en:Creative visualization",
+                "text": "Creative visualization",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 8.42,
+            },
+            {
+                "id": "en:Refer pack for more details Mixed spices",
+                "text": "Refer pack for more details Mixed spices",
+                "is_in_taxonomy": 0,
+                "percent": 21.7,
+                "percent_estimate": 5.16,
+            },
+            {
+                "id": "en:green-peas",
+                "text": "Green peas",
+                "is_in_taxonomy": 1,
+                "percent": 67,
+                "percent_estimate": 1.59,
+            },
+            {
+                "id": "en:flavour-enhancer",
+                "text": "Flavour enhancer",
+                "is_in_taxonomy": 1,
+                "quantity": "635",
+                "percent_estimate": 1.3,
+            },
+        ],
+    }
+    pazzta = normalize_product(OFFProductRaw(**pazzta_raw_payload))
+    _assert_product_orm_invariants(pazzta)
+    nutr_map = {(f.basis, f.nutrient_key): f for f in pazzta.nutrition_facts}
+    assert nutr_map[("100g", "salt")].data_state == "known"
+    assert nutr_map[("100g", "salt")].value_numeric == Decimal("2.0075")
+    assert nutr_map[("100g", "sodium")].value_numeric == Decimal("0.8030")
+    assert nutr_map[("serving", "salt")].data_state == "known"
+    assert nutr_map[("serving", "salt")].value_numeric == Decimal("1.4000")
+    assert nutr_map[("serving", "sodium")].value_numeric == Decimal("0.5580")
+
+    allergen_keys = {(a.allergen_tag, a.status): a for a in pazzta.allergens}
+    assert allergen_keys[("en:gluten", "contains")].source == "off_tag"
+    assert allergen_keys[("en:milk", "contains")].source == "off_tag"
+    assert allergen_keys[("en:mustard", "may_contain")].source == "inferred"
+    assert allergen_keys[("en:soybeans", "may_contain")].source == "inferred"
+    assert "precautionary_allergen_inferred_from_ingredients_text" in pazzta.data_quality_warnings
+    assert "unrecognized_ingredient_taxonomy_nodes" in pazzta.data_quality_warnings
+    assert "conflicting_ingredient_percentages" in pazzta.data_quality_warnings
+    assert pazzta.ingredients[0].parsed_items is not None
+    assert pazzta.ingredients[0].parsed_items[4].quantity == "635"
+
+    # 2. Maggi Masala Magic (89080795) — salt/sodium conflict + zero percent_estimate + unrecognized
+    maggi_raw_payload: dict[str, Any] = {
+        "code": "89080795",
+        "product_type": "food",
+        "product_name": "Maggi masala magic",
+        "schema_version": 1004,
+        "categories_tags": ["en:condiments", "en:seasonings"],
+        "tags_sources": {"categories": {"user": {"tags": ["en:condiments", "en:seasonings"]}}},
+        "nutrition_data_per": "100g",
+        "nutriments": {
+            "energy-kcal_100g": 240,
+            "energy-kj_100g": 1004,
+            "fat_100g": 5.0,
+            "saturated-fat_100g": 2.0,
+            "carbohydrates_100g": 45.0,
+            "sugars_100g": 12.0,
+            "proteins_100g": 4.0,
+            "salt_100g": 0.6,
+            "sodium_100g": 10.916,
+        },
+        "allergens_tags": [],
+        "traces_tags": ["en:milk", "en:mustard", "en:soybeans"],
+        "ingredients_text": "Spices, B Thickener (508), G) Natural flavouring substance",
+        "ingredients": [
+            {
+                "id": "en:b-thickener",
+                "text": "B Thickener",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 5.0,
+                "ingredients": [{"id": "en:e508", "text": "508"}],
+            },
+            {
+                "id": "en:turmeric",
+                "text": "Turmeric",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 0,
+            },
+        ],
+    }
+    maggi = normalize_product(OFFProductRaw(**maggi_raw_payload))
+    _assert_product_orm_invariants(maggi)
+    maggi_nutr = {(f.basis, f.nutrient_key): f for f in maggi.nutrition_facts}
+    assert maggi_nutr[("100g", "salt")].data_state == "conflicting"
+    assert maggi_nutr[("100g", "sodium")].data_state == "conflicting"
+    assert maggi.ingredients[0].parsed_items[1].percent_estimate is None  # type: ignore[index]
+    assert "unallocated_ingredient_percent_estimate" in maggi.data_quality_warnings
+    assert "unrecognized_ingredient_taxonomy_nodes" in maggi.data_quality_warnings
+    maggi_score = evaluate_score_for_source(
+        maggi,
+        raw_payload={"code": "89080795", "status": "success", "product": maggi_raw_payload},
+    )
+    assert maggi_score.result.scoreable is False
+    assert maggi_score.result.withholding_reason == "invalid_or_conflicting_required_nutrient"
+
+    # 3. Aloo Bhujia (8901414000056) — energy kcal/kJ conflict + __all__ unknown + unrecognized
+    bhujia_raw_payload: dict[str, Any] = {
+        "code": "8901414000056",
+        "product_type": "food",
+        "product_name": "Aloo bhujia",
+        "schema_version": 1004,
+        "categories_tags": ["en:savory-snacks"],
+        "tags_sources": {"categories": {"user": {"tags": ["en:savory-snacks"]}}},
+        "nutrition_data_per": "100g",
+        "nutriments": {
+            "energy-kcal_100g": 130,
+            "energy-kj_100g": 2594.4,
+            "fat_100g": 45.0,
+            "saturated-fat_100g": 12.0,
+            "carbohydrates_100g": 35.0,
+            "sugars_100g": 2.0,
+            "proteins_100g": 10.0,
+            "salt_100g": 2.0,
+            "sodium_100g": 0.8,
+        },
+        "allergens_tags": [],
+        "traces_tags": [],
+        "ingredients_text": "Refined Ricebran Oil, Husked Dew Moth Bean Flour",
+        "ingredients": [
+            {
+                "id": "en:Refined Ricebran Oil",
+                "text": "Refined Ricebran Oil",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 53.97,
+            },
+            {
+                "id": "en:Husked Dew Moth Bean Flour",
+                "text": "Husked Dew Moth Bean Flour",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 46.03,
+            },
+        ],
+    }
+    bhujia = normalize_product(OFFProductRaw(**bhujia_raw_payload))
+    _assert_product_orm_invariants(bhujia)
+    bhujia_nutr = {(f.basis, f.nutrient_key): f for f in bhujia.nutrition_facts}
+    assert bhujia_nutr[("100g", "energy_kcal")].data_state == "conflicting"
+    assert bhujia_nutr[("100g", "salt")].data_state == "known"
+    assert bhujia.allergens[0].allergen_tag == "__all__"
+    assert bhujia.allergens[0].status == "unknown"
+    assert "unrecognized_ingredient_taxonomy_nodes" in bhujia.data_quality_warnings
+    assert bhujia.ingredients[0].parsed_items[0].percent_estimate == Decimal("53.97")  # type: ignore[index]
+    bhujia_score = evaluate_score_for_source(
+        bhujia,
+        raw_payload={"code": "8901414000056", "status": "success", "product": bhujia_raw_payload},
+    )
+    assert bhujia_score.result.scoreable is False
+    assert bhujia_score.result.withholding_reason == "invalid_or_conflicting_required_nutrient"
+
+
+def test_frozen_phase3a_fixtures_eliminate_zero_percent_estimate_leaks() -> None:
+    """All 20 frozen Phase 3A fixtures drop upstream percent_estimate=0 while staying valid."""
+    import pathlib
+
+    from app.integrations.open_food_facts.mapper import map_off_v36_product_response
+    from app.services.barcode import to_gtin14
+
+    fixtures_dir = pathlib.Path(__file__).resolve().parent / "fixtures" / "off_v3_6" / "fixtures"
+    fixture_files = sorted(fixtures_dir.glob("*.json"))
+    assert len(fixture_files) == 20
+
+    def _walk_nodes(nodes: tuple[Any, ...]) -> list[Any]:
+        collected: list[Any] = []
+        for n in nodes:
+            collected.append(n)
+            if n.sub_ingredients:
+                collected.extend(_walk_nodes(n.sub_ingredients))
+        return collected
+
+    saw_unallocated_zero = 0
+    saw_unrecognized = 0
+    for path in fixture_files:
+        raw_bytes = path.read_bytes()
+        payload = json.loads(raw_bytes)
+        code = str(payload["code"])
+        fetched = map_off_v36_product_response(
+            raw_body=raw_bytes,
+            http_status=200,
+            expected_gtin14=to_gtin14(code),
+        )
+        normalized = normalize_product(fetched)
+        _assert_product_orm_invariants(normalized)
+        for ing in normalized.ingredients:
+            if ing.parsed_items is None:
+                continue
+            for node in _walk_nodes(ing.parsed_items):
+                assert node.percent_estimate != Decimal("0")
+                if dict(node.raw_percentages).get("percent_estimate") == "0":
+                    saw_unallocated_zero += 1
+                if node.is_in_taxonomy is False:
+                    saw_unrecognized += 1
+
+    assert saw_unallocated_zero > 0
+    assert saw_unrecognized > 0

@@ -736,6 +736,14 @@ def _deserialize_ingredient_nodes(
         raw_percentages: tuple[tuple[str, str], ...] = ()
         if isinstance(raw_pct, dict):
             raw_percentages = tuple(sorted((str(k), str(v)) for k, v in raw_pct.items()))
+        raw_qty = raw_node.get("quantity")
+        quantity = raw_qty if isinstance(raw_qty, str) and raw_qty else None
+        raw_tax = raw_node.get("is_in_taxonomy")
+        is_in_taxonomy: bool | None = None
+        if isinstance(raw_tax, bool):
+            is_in_taxonomy = raw_tax
+        elif isinstance(raw_tax, int) and raw_tax in (0, 1):
+            is_in_taxonomy = raw_tax == 1
         sub_raw = raw_node.get("sub_ingredients")
         sub_nodes = _deserialize_ingredient_nodes(sub_raw) if isinstance(sub_raw, list) else ()
         nodes.append(
@@ -752,6 +760,8 @@ def _deserialize_ingredient_nodes(
                 vegetarian=raw_node.get("vegetarian"),
                 from_palm_oil=raw_node.get("from_palm_oil"),
                 sub_ingredients=() if sub_nodes is None else sub_nodes,
+                quantity=quantity,
+                is_in_taxonomy=is_in_taxonomy,
             )
         )
     return tuple(nodes)

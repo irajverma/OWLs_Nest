@@ -300,3 +300,82 @@ def test_case_insensitive_duplicate_raw_tag_and_conflict_determinism() -> None:
     )
     assert "off_state:en:nutrition-completed" not in r1.warnings
     _assert_db_invariants(r1)
+
+
+def test_precautionary_traces_detected_from_ingredients_text_and_trace_fields() -> None:
+    """Precautionary statements, traces, and traces_from_ingredients populate may_contain."""
+    pazzta = OFFProductRaw(
+        code="8901058003017",
+        product_type="food",
+        product_name="Pazzta Masala Penne",
+        allergens_tags=["en:gluten", "en:milk"],
+        traces_tags=[],
+        ingredients_text=(
+            "Semolina (Wheat) (100%). Contains Wheat & Milk. May contains Mustard & Soy."
+        ),
+    )
+    res = normalize_allergens(pazzta)
+    assert "precautionary_allergen_inferred_from_ingredients_text" in res.warnings
+    assert "missing_trace_allergen_information" not in res.warnings
+    by_key = {(item.allergen_tag, item.status): item for item in res.items}
+    assert by_key[("en:gluten", "contains")].source == "off_tag"
+    assert by_key[("en:milk", "contains")].source == "off_tag"
+    assert by_key[("en:mustard", "may_contain")].source == "inferred"
+    assert by_key[("en:soybeans", "may_contain")].source == "inferred"
+    _assert_db_invariants(res)
+
+    from_trace_fields = OFFProductRaw(
+        code="3017620422003",
+        product_type="food",
+        traces_tags=["en:peanuts"],
+        traces="en:peanuts, sesame",
+        traces_from_ingredients="mustard, milk, gluten-free",
+    )
+    res_fields = normalize_allergens(from_trace_fields)
+    by_key_fields = {(item.allergen_tag, item.status): item for item in res_fields.items}
+    assert by_key_fields[("en:peanuts", "may_contain")].source == "off_tag"
+    assert by_key_fields[("en:sesame-seeds", "may_contain")].source == "inferred"
+    assert by_key_fields[("en:mustard", "may_contain")].source == "inferred"
+    assert by_key_fields[("en:milk", "may_contain")].source == "inferred"
+    assert ("gluten-free", "may_contain") not in by_key_fields
+    _assert_db_invariants(res_fields)
+
+
+def test_precautionary_negation_unparsed_and_missing_trace_warnings() -> None:
+    """Negated clauses do not become traces; missing trace tags warn alongside contains."""
+    missing_traces = _make_raw_product(allergens_tags=["en:milk"], traces_tags=[])
+    res_missing = normalize_allergens(missing_traces)
+    assert "missing_trace_allergen_information" in res_missing.warnings
+    assert [(i.allergen_tag, i.status) for i in res_missing.items] == [("en:milk", "contains")]
+    _assert_db_invariants(res_missing)
+
+    negated_and_unparsed = OFFProductRaw(
+        code="3017620422003",
+        product_type="food",
+        allergens_tags=["en:wheat"],
+        ingredients_text=(
+            "Wheat flour. Does not contain peanuts. May not contain sesame. May contain buckwheat."
+        ),
+    )
+    res_neg = normalize_allergens(negated_and_unparsed)
+    assert "unparsed_precautionary_allergen_text" in res_neg.warnings
+    assert "missing_trace_allergen_information" in res_neg.warnings
+    assert not any(i.status == "may_contain" for i in res_neg.items)
+    _assert_db_invariants(res_neg)
+
+
+def test_off_tag_traces_outrank_precautionary_text_for_maggi_masala_magic() -> None:
+    """Confirmed off_tag traces win over identical precautionary text tokens cleanly."""
+    maggi = OFFProductRaw(
+        code="89080795",
+        product_type="food",
+        allergens_tags=[],
+        traces_tags=["en:milk", "en:mustard", "en:soybeans"],
+        ingredients_text="Spices. May contain Milk, Mustard & Soy.",
+    )
+    res = normalize_allergens(maggi)
+    by_key = {(item.allergen_tag, item.status): item for item in res.items}
+    assert by_key[("en:milk", "may_contain")].source == "off_tag"
+    assert by_key[("en:mustard", "may_contain")].source == "off_tag"
+    assert by_key[("en:soybeans", "may_contain")].source == "off_tag"
+    _assert_db_invariants(res)

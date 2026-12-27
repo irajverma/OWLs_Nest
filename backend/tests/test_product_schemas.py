@@ -931,3 +931,36 @@ def test_scoring_response_point_interval_withheld_and_validation() -> None:
             grade_max="A",
             computed_at=computed_at,
         )
+
+
+def test_ingredient_node_preserves_quantity_and_taxonomy_flag_in_json() -> None:
+    """IngredientNodeResponse exposes optional additive quantity and is_in_taxonomy metadata."""
+    node = NormalizedIngredientNode(
+        position=1,
+        id="en:flavour-enhancer",
+        text="Flavour enhancer",
+        quantity="635",
+        is_in_taxonomy=True,
+    )
+    unrecognized = NormalizedIngredientNode(
+        position=2,
+        id="en:Creative visualization",
+        text="Creative visualization",
+        is_in_taxonomy=False,
+    )
+    res = ProductResponse.from_lookup_result(
+        _build_lookup_result(
+            ingredients=(
+                NormalizedIngredientItem(
+                    language="en",
+                    raw_text="Flavour enhancer (635), Creative visualization",
+                    parsed_items=(node, unrecognized),
+                    parse_status="parsed",
+                ),
+            )
+        )
+    ).model_dump(mode="json")
+    assert res["ingredients"][0]["parsed_items"][0]["quantity"] == "635"
+    assert res["ingredients"][0]["parsed_items"][0]["is_in_taxonomy"] is True
+    assert res["ingredients"][0]["parsed_items"][1]["quantity"] is None
+    assert res["ingredients"][0]["parsed_items"][1]["is_in_taxonomy"] is False

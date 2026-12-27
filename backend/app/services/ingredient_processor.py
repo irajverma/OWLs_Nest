@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -22,6 +23,10 @@ _MAX_INGREDIENT_DEPTH = 16
 _MAX_FLAG_LEN = 32
 _PERCENT_MIN = Decimal("0")
 _PERCENT_MAX = Decimal("100")
+_EXPLICIT_PERCENT_SUM_LIMIT = Decimal("100.5")
+_TOTAL_PERCENT_SUM_LIMIT = Decimal("105")
+_PERCENT_CONFLICT_DELTA = Decimal("5")
+_MAX_QUANTITY_LEN = 64
 
 _LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,6})?\Z")
 _PERCENT_FIELDS: tuple[str, ...] = ("percent", "percent_estimate", "percent_min", "percent_max")
@@ -94,6 +99,32 @@ def _clean_optional_flag(raw_val: Any) -> str | None:
     return cleaned.lower() if cleaned is not None else None
 
 
+def _clean_quantity(raw_val: Any) -> str | None:
+    if isinstance(raw_val, str):
+        return _clean_optional_text(raw_val, max_len=_MAX_QUANTITY_LEN)
+    if (
+        isinstance(raw_val, (int, float))
+        and not isinstance(raw_val, bool)
+        and math.isfinite(raw_val)
+    ):
+        return str(raw_val)[:_MAX_QUANTITY_LEN]
+    return None
+
+
+def _parse_is_in_taxonomy(raw_val: Any) -> bool | None:
+    if isinstance(raw_val, bool):
+        return raw_val
+    if isinstance(raw_val, int):
+        if raw_val in (0, 1):
+            return raw_val == 1
+        return None
+    if isinstance(raw_val, str):
+        stripped = raw_val.strip()
+        if stripped in ("0", "1"):
+            return stripped == "1"
+    return None
+
+
 def _parse_ingredient_list(
     raw_list: list[Any],
     *,
@@ -142,6 +173,11 @@ def _parse_ingredient_list(
                 continue
             raw_percents.append((field_name, str(raw_pval)))
             parsed_p = _parse_percent(raw_pval)
+            if field_name == "percent_estimate" and parsed_p == Decimal("0"):
+                # Upstream percent_estimate=0 marks an unallocated tail estimate, not 0.0000%.
+                parsed_percents[field_name] = None
+                _add_unique(warnings, "unallocated_ingredient_percent_estimate")
+                continue
             parsed_percents[field_name] = parsed_p
             if parsed_p is None:
                 _add_unique(warnings, f"invalid_ingredient_percentage:{field_name}")
@@ -150,6 +186,10 @@ def _parse_ingredient_list(
         p_max = parsed_percents["percent_max"]
         if p_min is not None and p_max is not None and p_min > p_max:
             _add_unique(warnings, "invalid_ingredient_percent_range")
+
+        is_in_taxonomy = _parse_is_in_taxonomy(entry.get("is_in_taxonomy"))
+        if is_in_taxonomy is False:
+            _add_unique(warnings, "unrecognized_ingredient_taxonomy_nodes")
 
         nodes.append(
             NormalizedIngredientNode(
@@ -165,8 +205,40 @@ def _parse_ingredient_list(
                 vegetarian=_clean_optional_flag(entry.get("vegetarian")),
                 from_palm_oil=_clean_optional_flag(entry.get("from_palm_oil")),
                 sub_ingredients=sub_nodes,
+                quantity=_clean_quantity(entry.get("quantity")),
+                is_in_taxonomy=is_in_taxonomy,
             )
         )
+
+    if nodes:
+        explicit_sum = sum((n.percent for n in nodes if n.percent is not None), Decimal("0"))
+        if explicit_sum > _EXPLICIT_PERCENT_SUM_LIMIT:
+            _add_unique(warnings, "ingredient_percent_sum_exceeds_100")
+
+        estimate_sum = sum(
+            (n.percent_estimate for n in nodes if n.percent_estimate is not None),
+            Decimal("0"),
+        )
+        combined_sum = sum(
+            (
+                n.percent
+                if n.percent is not None
+                else (n.percent_estimate if n.percent_estimate is not None else Decimal("0"))
+                for n in nodes
+            ),
+            Decimal("0"),
+        )
+        if estimate_sum > _TOTAL_PERCENT_SUM_LIMIT or combined_sum > _TOTAL_PERCENT_SUM_LIMIT:
+            _add_unique(warnings, "conflicting_ingredient_percentages")
+
+        for n in nodes:
+            if (
+                n.percent is not None
+                and n.percent_estimate is not None
+                and abs(n.percent - n.percent_estimate) > _PERCENT_CONFLICT_DELTA
+            ):
+                _add_unique(warnings, "conflicting_ingredient_percentages")
+                break
 
     return tuple(nodes), saw_malformed
 

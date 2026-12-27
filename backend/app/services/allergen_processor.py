@@ -76,6 +76,95 @@ _NEGATION_OR_ABSENCE_PATTERN = re.compile(
 )
 _LANG_PREFIX_PATTERN = re.compile(r"^[a-z]{2,3}:")
 _TOKEN_SPLIT_PATTERN = re.compile(r"[,;]+")
+_PRECAUTIONARY_CLAUSE_PATTERN = re.compile(
+    r"(?:^|[.;:(\n])\s*(?:may\s+(?:also\s+)?contains?|traces?\s+of|contains?\s+traces?\s+of)\b[:\-\s]*([^.;\n]+)",
+    re.IGNORECASE,
+)
+_PRECAUTIONARY_ITEM_SPLIT_PATTERN = re.compile(
+    r"(?:[,&/()]|\b(?:and|or|including|such\s+as)\b)+",
+    re.IGNORECASE,
+)
+_PRECAUTIONARY_FILLER_PREFIX_RE = re.compile(
+    r"^(?:traces?\s+of|trace\s+amounts?\s+of|small\s+amounts?\s+of|residual\s+amounts?\s+of)\s+",
+    re.IGNORECASE,
+)
+_PRECAUTIONARY_IGNORED_TOKENS = frozenset(
+    {"other", "others", "traces", "trace", "allergen", "allergens"}
+)
+
+_PRECAUTIONARY_ALLERGEN_ALIASES: dict[str, str] = {
+    "almond": "en:almonds",
+    "almonds": "en:almonds",
+    "barley": "en:barley",
+    "brazil nut": "en:brazil-nuts",
+    "brazil nuts": "en:brazil-nuts",
+    "cashew": "en:cashews",
+    "cashew nut": "en:cashews",
+    "cashew nuts": "en:cashews",
+    "cashews": "en:cashews",
+    "celery": "en:celery",
+    "coconut": "en:coconut",
+    "corn": "en:corn",
+    "crustacean": "en:crustaceans",
+    "crustaceans": "en:crustaceans",
+    "dairy": "en:milk",
+    "egg": "en:eggs",
+    "eggs": "en:eggs",
+    "fish": "en:fish",
+    "gelatin": "en:gelatin",
+    "gluten": "en:gluten",
+    "hazelnut": "en:hazelnuts",
+    "hazelnuts": "en:hazelnuts",
+    "kamut": "en:kamut",
+    "lupin": "en:lupin",
+    "lupine": "en:lupin",
+    "macadamia": "en:macadamia-nuts",
+    "macadamia nut": "en:macadamia-nuts",
+    "macadamia nuts": "en:macadamia-nuts",
+    "milk": "en:milk",
+    "milk solids": "en:milk",
+    "mollusc": "en:molluscs",
+    "molluscs": "en:molluscs",
+    "mollusk": "en:molluscs",
+    "mollusks": "en:molluscs",
+    "mustard": "en:mustard",
+    "mustard seed": "en:mustard",
+    "mustard seeds": "en:mustard",
+    "nut": "en:nuts",
+    "nuts": "en:nuts",
+    "oat": "en:oats",
+    "oats": "en:oats",
+    "peanut": "en:peanuts",
+    "peanuts": "en:peanuts",
+    "pecan": "en:pecans",
+    "pecans": "en:pecans",
+    "pistachio": "en:pistachios",
+    "pistachios": "en:pistachios",
+    "rye": "en:rye",
+    "sesame": "en:sesame-seeds",
+    "sesame seed": "en:sesame-seeds",
+    "sesame seeds": "en:sesame-seeds",
+    "shellfish": "en:crustaceans",
+    "soy": "en:soybeans",
+    "soya": "en:soybeans",
+    "soya bean": "en:soybeans",
+    "soya beans": "en:soybeans",
+    "soybean": "en:soybeans",
+    "soybeans": "en:soybeans",
+    "spelt": "en:spelt",
+    "sulfite": "en:sulphur-dioxide-and-sulphites",
+    "sulfites": "en:sulphur-dioxide-and-sulphites",
+    "sulphite": "en:sulphur-dioxide-and-sulphites",
+    "sulphites": "en:sulphur-dioxide-and-sulphites",
+    "sulphur dioxide": "en:sulphur-dioxide-and-sulphites",
+    "sulfur dioxide": "en:sulphur-dioxide-and-sulphites",
+    "sulphur dioxide and sulphites": "en:sulphur-dioxide-and-sulphites",
+    "tree nut": "en:tree-nuts",
+    "tree nuts": "en:tree-nuts",
+    "walnut": "en:walnuts",
+    "walnuts": "en:walnuts",
+    "wheat": "en:wheat",
+}
 
 
 def _add_unique(items: list[str], value: str) -> None:
@@ -143,6 +232,7 @@ def _collect_claims_from_tags(
 def _collect_claims_from_ingredients_text(
     raw_from_ingredients: str | None,
     *,
+    status: AllergenStatus = "contains",
     claims: list[NormalizedAllergenItem],
     token_warnings: list[str],
 ) -> None:
@@ -159,6 +249,8 @@ def _collect_claims_from_ingredients_text(
                 f"ignored_ambiguous_allergen_token:{normalized_tag[:64]}",
             )
             continue
+        if status == "may_contain":
+            normalized_tag = _PRECAUTIONARY_ALLERGEN_ALIASES.get(normalized_tag, normalized_tag)
         if len(normalized_tag) > _MAX_TAG_LEN:
             _add_unique(token_warnings, _format_overlength_warning(normalized_tag))
             continue
@@ -166,11 +258,103 @@ def _collect_claims_from_ingredients_text(
             NormalizedAllergenItem(
                 allergen_tag=normalized_tag,
                 allergen_name=_derive_allergen_name(normalized_tag),
-                status="contains",
+                status=status,
                 source="inferred",
                 raw_tag=cleaned,
             )
         )
+
+
+def _collect_claims_from_traces_string(
+    raw_traces: str | None,
+    *,
+    claims: list[NormalizedAllergenItem],
+    token_warnings: list[str],
+) -> None:
+    if not isinstance(raw_traces, str) or not raw_traces.strip():
+        return
+    for raw_token in _TOKEN_SPLIT_PATTERN.split(raw_traces):
+        cleaned = raw_token.strip()
+        if not cleaned:
+            continue
+        lowered = " ".join(cleaned.lower().split())
+        if _should_skip_token(cleaned, lowered):
+            _add_unique(token_warnings, f"ignored_non_allergen_tag:{lowered[:64]}")
+            continue
+        if _LANG_PREFIX_PATTERN.match(lowered):
+            normalized_tag = lowered
+            claim_source: AllergenSource = "off_tag"
+        else:
+            normalized_tag = _PRECAUTIONARY_ALLERGEN_ALIASES.get(lowered, lowered)
+            claim_source = "inferred"
+        if len(normalized_tag) > _MAX_TAG_LEN:
+            _add_unique(token_warnings, _format_overlength_warning(normalized_tag))
+            continue
+        claims.append(
+            NormalizedAllergenItem(
+                allergen_tag=normalized_tag,
+                allergen_name=_derive_allergen_name(normalized_tag),
+                status="may_contain",
+                source=claim_source,
+                raw_tag=cleaned,
+            )
+        )
+
+
+def _collect_precautionary_traces_from_ingredients_text(
+    raw_ingredients_text: str | None,
+    *,
+    claims: list[NormalizedAllergenItem],
+    warnings: list[str],
+) -> None:
+    if not isinstance(raw_ingredients_text, str) or not raw_ingredients_text.strip():
+        return
+
+    matched_any_known = False
+    saw_unparsed = False
+
+    for match in _PRECAUTIONARY_CLAUSE_PATTERN.finditer(raw_ingredients_text):
+        clause = match.group(1).strip()
+        if not clause:
+            continue
+        clause = _PRECAUTIONARY_FILLER_PREFIX_RE.sub("", clause).strip()
+        if not clause:
+            continue
+        for raw_token in _PRECAUTIONARY_ITEM_SPLIT_PATTERN.split(clause):
+            cleaned = raw_token.strip(" .,:;\"'()[]\u00ae\u2122*")
+            if not cleaned:
+                continue
+            cleaned = _PRECAUTIONARY_FILLER_PREFIX_RE.sub("", cleaned).strip()
+            if not cleaned:
+                continue
+            lowered = " ".join(cleaned.lower().split())
+            if lowered in _PRECAUTIONARY_IGNORED_TOKENS:
+                continue
+            if _should_skip_token(cleaned, lowered):
+                _add_unique(
+                    warnings,
+                    f"ignored_ambiguous_allergen_token:{lowered[:64]}",
+                )
+                continue
+            canonical_tag = _PRECAUTIONARY_ALLERGEN_ALIASES.get(lowered)
+            if canonical_tag is None:
+                saw_unparsed = True
+                continue
+            matched_any_known = True
+            claims.append(
+                NormalizedAllergenItem(
+                    allergen_tag=canonical_tag,
+                    allergen_name=_derive_allergen_name(canonical_tag),
+                    status="may_contain",
+                    source="inferred",
+                    raw_tag=cleaned[:100],
+                )
+            )
+
+    if matched_any_known:
+        _add_unique(warnings, "precautionary_allergen_inferred_from_ingredients_text")
+    if saw_unparsed:
+        _add_unique(warnings, "unparsed_precautionary_allergen_text")
 
 
 def _collect_allergen_state_warnings(product: OFFProductRaw, warnings: list[str]) -> None:
@@ -214,13 +398,33 @@ def normalize_allergens(
         claims=claims,
         token_warnings=token_warnings,
     )
-    _collect_claims_from_ingredients_text(
-        product.allergens_from_ingredients,
+    _collect_claims_from_traces_string(
+        product.traces,
         claims=claims,
         token_warnings=token_warnings,
     )
+    _collect_claims_from_ingredients_text(
+        product.allergens_from_ingredients,
+        status="contains",
+        claims=claims,
+        token_warnings=token_warnings,
+    )
+    _collect_claims_from_ingredients_text(
+        product.traces_from_ingredients,
+        status="may_contain",
+        claims=claims,
+        token_warnings=token_warnings,
+    )
+    precautionary_warnings: list[str] = []
+    _collect_precautionary_traces_from_ingredients_text(
+        product.ingredients_text,
+        claims=claims,
+        warnings=precautionary_warnings,
+    )
 
     for w in sorted(token_warnings):
+        _add_unique(warnings, w)
+    for w in sorted(precautionary_warnings):
         _add_unique(warnings, w)
 
     # Deduplicate by (allergen_tag, status) using confirmed precedence: off_tag > inferred.
@@ -264,6 +468,12 @@ def normalize_allergens(
             warnings=tuple(warnings),
             errors=tuple(errors),
         )
+
+    has_may_contain = any(item.status == "may_contain" for item in deduped_items)
+    has_contains = any(item.status == "contains" for item in deduped_items)
+    has_free_from = any(item.status == "free_from" for item in deduped_items)
+    if has_contains and not has_may_contain and not has_free_from:
+        _add_unique(warnings, "missing_trace_allergen_information")
 
     # Detect and explicitly disclose any allergen_tag carrying distinct statuses.
     by_tag: dict[str, list[NormalizedAllergenItem]] = {}

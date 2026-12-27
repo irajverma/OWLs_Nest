@@ -388,3 +388,154 @@ def test_nesting_depth_guard_states_tags_and_determinism() -> None:
     assert "off_state:en:Ingredients-to-be-completed" in r1.warnings
     assert "off_state:en:nutrition-facts-completed" not in r1.warnings
     _assert_db_invariants(r1)
+
+
+def test_pazzta_additive_quantity_unrecognized_nodes_and_percentage_contradictions() -> None:
+    """Preserve additive quantity codes, flag is_in_taxonomy=0, and detect contradictions."""
+    raw_text = (
+        "Semolina (Wheat) (100%). MASALA #TASTEMAKER® ● Creative visualization. "
+        "Refer pack for more details Mixed spices (21.7%), Sugar lodized salt, "
+        "Dehydrated Green peas (67%), Flavour enhancer (635), Thickener (508), "
+        "Colour (150d) and Acidity regulator (330)."
+    )
+    pazzta = _make_raw_product(
+        lang="en",
+        ingredients_text=raw_text,
+        ingredients=[
+            {
+                "id": "en:semolina",
+                "text": "Semolina",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 54.51,
+                "ingredients": [
+                    {
+                        "id": "en:wheat-semolina",
+                        "text": "Wheat",
+                        "is_in_taxonomy": 1,
+                        "percent_estimate": 54.51,
+                    }
+                ],
+            },
+            {
+                "id": "en:Creative visualization",
+                "text": "Creative visualization",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 8.42,
+            },
+            {
+                "id": "en:Refer pack for more details Mixed spices",
+                "text": "Refer pack for more details Mixed spices",
+                "is_in_taxonomy": 0,
+                "percent": 21.7,
+                "percent_estimate": 5.16,
+                "ingredients": [
+                    {
+                        "id": "en:Roasted garlic flake Aniseed powder",
+                        "text": "Roasted garlic flake Aniseed powder",
+                        "is_in_taxonomy": 0,
+                        "percent_estimate": 0.26,
+                    }
+                ],
+            },
+            {
+                "id": "en:green-peas",
+                "text": "Green peas",
+                "is_in_taxonomy": 1,
+                "percent": 67,
+                "percent_estimate": 1.59,
+            },
+            {
+                "id": "en:flavour-enhancer",
+                "text": "Flavour enhancer",
+                "is_in_taxonomy": 1,
+                "quantity": "635",
+                "percent_estimate": 1.3,
+            },
+            {
+                "id": "en:colour",
+                "text": "Colour",
+                "is_in_taxonomy": 1,
+                "quantity": "150 d",
+                "percent_estimate": 0.7,
+            },
+        ],
+    )
+    res = normalize_ingredients(pazzta)
+    assert "unrecognized_ingredient_taxonomy_nodes" in res.warnings
+    assert "conflicting_ingredient_percentages" in res.warnings
+    item = res.items[0]
+    # Original text and OCR noise remain preserved verbatim
+    assert item.raw_text == raw_text
+    assert item.parsed_items is not None
+    assert item.parsed_items[1].text == "Creative visualization"
+    assert item.parsed_items[1].is_in_taxonomy is False
+    assert item.parsed_items[4].quantity == "635"
+    assert item.parsed_items[5].quantity == "150 d"
+    assert item.parsed_items[0].is_in_taxonomy is True
+    _assert_db_invariants(res)
+
+
+def test_zero_percent_estimate_unallocated_and_explicit_sum_exceeding_100() -> None:
+    """Upstream percent_estimate=0 stays None while explicit sum > 100% triggers warning."""
+    maggi = _make_raw_product(
+        ingredients_text="Spices, B Thickener, G) Natural flavouring substance",
+        ingredients=[
+            {
+                "id": "en:b-thickener",
+                "text": "B Thickener",
+                "is_in_taxonomy": 0,
+                "percent_estimate": 12.5,
+                "ingredients": [{"id": "en:e508", "text": "508", "percent_estimate": 0}],
+            },
+            {
+                "id": "en:spice",
+                "text": "Spice",
+                "is_in_taxonomy": 1,
+                "percent_estimate": 0,
+            },
+        ],
+    )
+    maggi_res = normalize_ingredients(maggi)
+    assert "unrecognized_ingredient_taxonomy_nodes" in maggi_res.warnings
+    assert "unallocated_ingredient_percent_estimate" in maggi_res.warnings
+    spice_node = maggi_res.items[0].parsed_items[1]  # type: ignore[index]
+    assert spice_node.percent_estimate is None
+    assert dict(spice_node.raw_percentages) == {"percent_estimate": "0"}
+    _assert_db_invariants(maggi_res)
+
+    over_100 = _make_raw_product(
+        ingredients=[
+            {"id": "en:a", "text": "Item A", "percent": 60},
+            {"id": "en:b", "text": "Item B", "percent": 50},
+        ]
+    )
+    over_res = normalize_ingredients(over_100)
+    assert "ingredient_percent_sum_exceeds_100" in over_res.warnings
+    _assert_db_invariants(over_res)
+
+
+def test_aloo_bhujia_unrecognized_nodes_with_positive_estimates_remain_valid() -> None:
+    """Unrecognized taxonomy nodes with coherent positive estimates warn only on taxonomy."""
+    bhujia = _make_raw_product(
+        ingredients_text="Refined Ricebran Oil, Husked Dew Moth Bean Flour",
+        ingredients=[
+            {
+                "id": "en:Refined Ricebran Oil",
+                "text": "Refined Ricebran Oil",
+                "is_in_taxonomy": 0,
+                "percent_estimate": "53.97",
+            },
+            {
+                "id": "en:Husked Dew Moth Bean Flour",
+                "text": "Husked Dew Moth Bean Flour",
+                "is_in_taxonomy": 0,
+                "percent_estimate": "46.03",
+            },
+        ],
+    )
+    res = normalize_ingredients(bhujia)
+    assert "unrecognized_ingredient_taxonomy_nodes" in res.warnings
+    assert "conflicting_ingredient_percentages" not in res.warnings
+    assert "unallocated_ingredient_percent_estimate" not in res.warnings
+    assert res.items[0].parsed_items[0].percent_estimate == Decimal("53.97")  # type: ignore[index]
+    _assert_db_invariants(res)

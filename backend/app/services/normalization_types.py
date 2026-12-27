@@ -159,6 +159,8 @@ class NormalizedIngredientNode:
     vegetarian: str | None = None
     from_palm_oil: str | None = None
     sub_ingredients: tuple[NormalizedIngredientNode, ...] = ()
+    quantity: str | None = None
+    is_in_taxonomy: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize this node into a JSONB-safe dictionary preserving Decimal text."""
@@ -179,6 +181,10 @@ class NormalizedIngredientNode:
         }
         if self.raw_percentages:
             payload["raw_percentages"] = dict(self.raw_percentages)
+        if self.quantity is not None:
+            payload["quantity"] = self.quantity
+        if self.is_in_taxonomy is not None:
+            payload["is_in_taxonomy"] = self.is_in_taxonomy
         return payload
 
 

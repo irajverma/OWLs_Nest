@@ -880,3 +880,75 @@ test("stage4: parseProductResponse accepts null, point, interval, and withheld s
     })
   );
 });
+
+test("parseProductResponse accepts additive quantity and is_in_taxonomy on ingredient nodes", () => {
+  const base = makeSampleProduct();
+  const parsed = parseProductResponse({
+    ...base,
+    ingredients: [
+      {
+        language: "en",
+        raw_text: "Flavour enhancer (635), Creative visualization",
+        parse_status: "parsed",
+        source_name: "open_food_facts",
+        parsed_items: [
+          {
+            position: 1,
+            id: "en:flavour-enhancer",
+            text: "Flavour enhancer",
+            percent: null,
+            percent_estimate: null,
+            percent_min: null,
+            percent_max: null,
+            raw_percentages: {},
+            vegan: null,
+            vegetarian: null,
+            from_palm_oil: null,
+            quantity: "635",
+            is_in_taxonomy: true,
+            sub_ingredients: [],
+          },
+          {
+            position: 2,
+            id: "en:Creative visualization",
+            text: "Creative visualization",
+            percent: null,
+            percent_estimate: "8.42",
+            percent_min: null,
+            percent_max: null,
+            raw_percentages: { percent_estimate: "8.42" },
+            vegan: null,
+            vegetarian: null,
+            from_palm_oil: null,
+            quantity: null,
+            is_in_taxonomy: false,
+            sub_ingredients: [],
+          },
+        ],
+      },
+    ],
+  });
+
+  const nodes = parsed.ingredients[0].parsed_items!;
+  assert.equal(nodes[0].quantity, "635");
+  assert.equal(nodes[0].is_in_taxonomy, true);
+  assert.equal(nodes[1].quantity, null);
+  assert.equal(nodes[1].is_in_taxonomy, false);
+
+  assert.throws(() =>
+    parseProductResponse({
+      ...base,
+      ingredients: [
+        {
+          ...base.ingredients[0],
+          parsed_items: [
+            {
+              ...base.ingredients[0].parsed_items![0],
+              is_in_taxonomy: "yes",
+            },
+          ],
+        },
+      ],
+    })
+  );
+});

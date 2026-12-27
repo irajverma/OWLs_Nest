@@ -49,6 +49,16 @@ function AllergenGroupList({
                 <span className="font-medium text-foreground">
                   {item.allergenName}
                 </span>
+                {item.source === "inferred" && (
+                  <Badge variant="outline" className="text-[11px]">
+                    Inferred
+                  </Badge>
+                )}
+                {item.source === "declared" && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    Declared
+                  </Badge>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{item.sourceLabel}</span>
@@ -66,12 +76,15 @@ function AllergenGroupList({
 
 export function AllergensSection({ allergens }: AllergensSectionProps) {
   const summary = formatAllergensSummary(allergens);
-  const showUnknownCaution =
+  const hasMissingTraceInfo = summary.hasMissingTraceCoverage;
+  const showAllergenUnknownBanner =
     summary.hasUnknownFallback ||
     summary.hasAnyUnknown ||
     (!summary.hasDeclaredFreeFromItems &&
       summary.contains.length === 0 &&
       summary.mayContain.length === 0);
+  const showMissingTraceBanner =
+    !showAllergenUnknownBanner && hasMissingTraceInfo;
 
   return (
     <Card>
@@ -126,7 +139,7 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
           </div>
         )}
 
-        {showUnknownCaution && (
+        {showAllergenUnknownBanner && (
           <div
             role="status"
             className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-foreground"
@@ -148,6 +161,29 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
           </div>
         )}
 
+        {showMissingTraceBanner && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-600/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-950"
+          >
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0 text-amber-700"
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5 text-xs leading-relaxed">
+              <p className="font-semibold">
+                Trace &amp; cross-contamination information not reported — do not assume allergen-free
+              </p>
+              <p className="text-amber-900">
+                Confirmed allergen entries exist below, but no trace or
+                &ldquo;May contain&rdquo; declarations were populated in the
+                structured allergen fields. Always inspect the raw ingredient
+                statement and physical package label.
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="space-y-3">
           <AllergenGroupList
             title="Contains"
@@ -159,6 +195,11 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
             title="May contain traces"
             items={summary.mayContain}
             badgeVariant="warning"
+            emptyNote={
+              hasMissingTraceInfo
+                ? "Trace / cross-contamination status is unknown or not reported in Open Food Facts tags. Do not assume this product is trace-free."
+                : undefined
+            }
           />
 
           {summary.hasDeclaredFreeFromItems && (

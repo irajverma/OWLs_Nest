@@ -265,6 +265,8 @@ class IngredientNodeResponse(_StrictResponseSchema):
     vegan: str | None = None
     vegetarian: str | None = None
     from_palm_oil: str | None = None
+    quantity: str | None = None
+    is_in_taxonomy: bool | None = None
     sub_ingredients: list["IngredientNodeResponse"] = Field(default_factory=list)
 
     @classmethod
@@ -286,6 +288,8 @@ class IngredientNodeResponse(_StrictResponseSchema):
             vegan=node.vegan,
             vegetarian=node.vegetarian,
             from_palm_oil=node.from_palm_oil,
+            quantity=node.quantity,
+            is_in_taxonomy=node.is_in_taxonomy,
             sub_ingredients=[cls.from_domain(child) for child in node.sub_ingredients],
         )
 

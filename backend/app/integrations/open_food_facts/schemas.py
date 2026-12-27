@@ -28,6 +28,8 @@ OFF_PRODUCT_FIELDS: tuple[str, ...] = (
     "countries_tags",
     "allergens_tags",
     "traces_tags",
+    "traces",
+    "traces_from_ingredients",
     "allergens_from_ingredients",
     "allergens_from_user",
     "tags_sources",
@@ -111,6 +113,8 @@ class OFFProductRaw(BaseModel):
     countries_tags: list[str] | None = None
     allergens_tags: list[str] | None = None
     traces_tags: list[str] | None = None
+    traces: str | None = None
+    traces_from_ingredients: str | None = None
     allergens_from_ingredients: str | None = None
     allergens_from_user: str | None = None
     tags_sources: list[dict[str, Any]] | dict[str, Any] | None = None

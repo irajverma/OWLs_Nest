@@ -153,6 +153,10 @@ export interface FormattedAllergensSummary {
   hasAnyUnknown: boolean;
   /** True when at least one declared allergen-specific `free_from` claim exists. */
   hasDeclaredFreeFromItems: boolean;
+  /** True when trace/may-contain coverage is absent and product is not verified free-from. */
+  hasMissingTraceCoverage: boolean;
+  /** True when any displayed allergen claim has source === "inferred". */
+  hasInferredClaims: boolean;
   /**
    * True ONLY when declared `free_from` claims exist AND zero `contains`,
    * `may_contain`, `unknown`, or conflict claims are present.
@@ -172,6 +176,11 @@ export interface FormattedIngredientNode {
   vegan: string | null;
   vegetarian: string | null;
   fromPalmOil: string | null;
+  quantity: string | null;
+  isInTaxonomy: boolean | null;
+  isUnallocatedZeroEstimate: boolean;
+  hasPercentConflict: boolean;
+  hasContradictorySiblingGroup: boolean;
   subIngredients: FormattedIngredientNode[];
 }
 
@@ -184,6 +193,10 @@ export interface FormattedIngredientStatement {
   isRawOnly: boolean;
   isUnparseable: boolean;
   isUnknown: boolean;
+  hasUnrecognizedNodes: boolean;
+  hasPercentContradiction: boolean;
+  hasUnallocatedZeroEstimates: boolean;
+  hasQualityWarnings: boolean;
   nodes: FormattedIngredientNode[];
 }
 
@@ -411,6 +424,12 @@ export function formatAllergensSummary(
 
   const hasAnyUnknown = hasUnknownFallback || unknown.length > 0;
   const conflicts = allergens.conflicts.map(formatAllergenConflict);
+  const isSafeToTreatAsFreeFrom =
+    !hasAnyUnknown &&
+    contains.length === 0 &&
+    mayContain.length === 0 &&
+    conflicts.length === 0 &&
+    freeFrom.length > 0;
 
   return {
     contains,
@@ -421,32 +440,127 @@ export function formatAllergensSummary(
     hasUnknownFallback,
     hasAnyUnknown,
     hasDeclaredFreeFromItems: freeFrom.length > 0,
+    hasMissingTraceCoverage: mayContain.length === 0 && !isSafeToTreatAsFreeFrom,
+    hasInferredClaims: allergens.items.some((item) => item.source === "inferred"),
     // Unknown, empty, conflicting, contains, or may_contain sets must NEVER be represented as free-from.
-    isSafeToTreatAsFreeFrom:
-      !hasAnyUnknown &&
-      contains.length === 0 &&
-      mayContain.length === 0 &&
-      conflicts.length === 0 &&
-      freeFrom.length > 0,
+    isSafeToTreatAsFreeFrom,
   };
 }
 
-function formatIngredientNode(
-  node: IngredientNodeResponse
-): FormattedIngredientNode {
+function parseFinitePercentNumber(val: DecimalString | null): number | null {
+  if (val === null) {
+    return null;
+  }
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+interface IngredientTreeDiagnostics {
+  hasUnrecognizedNodes: boolean;
+  hasPercentContradiction: boolean;
+  hasUnallocatedZeroEstimates: boolean;
+  nodes: FormattedIngredientNode[];
+}
+
+function analyzeIngredientList(
+  rawNodes: readonly IngredientNodeResponse[]
+): IngredientTreeDiagnostics {
+  let hasUnrecognizedNodes = false;
+  let hasPercentContradiction = false;
+  let hasUnallocatedZeroEstimates = false;
+
+  const stage1 = rawNodes.map((node) => {
+    const childAnalysis = analyzeIngredientList(node.sub_ingredients);
+    if (childAnalysis.hasUnrecognizedNodes) {
+      hasUnrecognizedNodes = true;
+    }
+    if (childAnalysis.hasPercentContradiction) {
+      hasPercentContradiction = true;
+    }
+    if (childAnalysis.hasUnallocatedZeroEstimates) {
+      hasUnallocatedZeroEstimates = true;
+    }
+
+    const isInTaxonomy =
+      typeof node.is_in_taxonomy === "boolean" ? node.is_in_taxonomy : null;
+    if (isInTaxonomy === false) {
+      hasUnrecognizedNodes = true;
+    }
+
+    const isUnallocatedZeroEstimate = isDecimalZeroString(node.percent_estimate);
+    if (isUnallocatedZeroEstimate) {
+      hasUnallocatedZeroEstimates = true;
+    }
+    // Never propagate upstream unallocated percent_estimate=0 as a numeric estimate.
+    const percentEstimate = isUnallocatedZeroEstimate
+      ? null
+      : node.percent_estimate;
+
+    const pctNum = parseFinitePercentNumber(node.percent);
+    const estNum = parseFinitePercentNumber(percentEstimate);
+    const nodeConflict =
+      pctNum !== null && estNum !== null && Math.abs(pctNum - estNum) > 5;
+
+    return {
+      position: node.position,
+      id: node.id,
+      text: node.text,
+      percent: node.percent,
+      percentEstimate,
+      percentMin: node.percent_min,
+      percentMax: node.percent_max,
+      rawPercentages: { ...node.raw_percentages },
+      vegan: node.vegan,
+      vegetarian: node.vegetarian,
+      fromPalmOil: node.from_palm_oil,
+      quantity: node.quantity ?? null,
+      isInTaxonomy,
+      isUnallocatedZeroEstimate,
+      hasPercentConflict: nodeConflict,
+      hasContradictorySiblingGroup: false,
+      subIngredients: childAnalysis.nodes,
+    } satisfies FormattedIngredientNode;
+  });
+
+  let explicitSum = 0;
+  let estimateSum = 0;
+  let combinedSum = 0;
+  let siblingHasConflict = false;
+
+  for (const n of stage1) {
+    const p = parseFinitePercentNumber(n.percent);
+    const e = parseFinitePercentNumber(n.percentEstimate);
+    if (p !== null) {
+      explicitSum += p;
+    }
+    if (e !== null) {
+      estimateSum += e;
+    }
+    combinedSum += p ?? e ?? 0;
+    if (n.hasPercentConflict) {
+      siblingHasConflict = true;
+    }
+  }
+
+  const levelContradiction =
+    siblingHasConflict || explicitSum > 100.5 || estimateSum > 105 || combinedSum > 105;
+
+  if (levelContradiction) {
+    hasPercentContradiction = true;
+  }
+
+  const nodes = levelContradiction
+    ? stage1.map((n) => ({
+        ...n,
+        hasContradictorySiblingGroup: true,
+      }))
+    : stage1;
+
   return {
-    position: node.position,
-    id: node.id,
-    text: node.text,
-    percent: node.percent,
-    percentEstimate: node.percent_estimate,
-    percentMin: node.percent_min,
-    percentMax: node.percent_max,
-    rawPercentages: { ...node.raw_percentages },
-    vegan: node.vegan,
-    vegetarian: node.vegetarian,
-    fromPalmOil: node.from_palm_oil,
-    subIngredients: node.sub_ingredients.map(formatIngredientNode),
+    hasUnrecognizedNodes,
+    hasPercentContradiction,
+    hasUnallocatedZeroEstimates,
+    nodes,
   };
 }
 
@@ -454,10 +568,17 @@ export function formatIngredients(
   ingredients: readonly ProductIngredientResponse[]
 ): FormattedIngredientStatement[] {
   return ingredients.map((statement) => {
-    const nodes =
+    const analysis =
       statement.parsed_items === null
-        ? []
-        : statement.parsed_items.map(formatIngredientNode);
+        ? {
+            hasUnrecognizedNodes: false,
+            hasPercentContradiction: false,
+            hasUnallocatedZeroEstimates: false,
+            nodes: [],
+          }
+        : analyzeIngredientList(statement.parsed_items);
+    const hasQualityWarnings =
+      analysis.hasUnrecognizedNodes || analysis.hasPercentContradiction;
     return {
       language: statement.language,
       rawText: statement.raw_text,
@@ -468,7 +589,11 @@ export function formatIngredients(
       isRawOnly: statement.parse_status === "raw_only",
       isUnparseable: statement.parse_status === "unparseable",
       isUnknown: statement.parse_status === "unknown",
-      nodes,
+      hasUnrecognizedNodes: analysis.hasUnrecognizedNodes,
+      hasPercentContradiction: analysis.hasPercentContradiction,
+      hasUnallocatedZeroEstimates: analysis.hasUnallocatedZeroEstimates,
+      hasQualityWarnings,
+      nodes: analysis.nodes,
     };
   });
 }

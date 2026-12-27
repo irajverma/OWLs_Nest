@@ -641,3 +641,174 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
     "Unrecognized category provenance source"
   );
 });
+
+test("allergen summary detects missing trace coverage and inferred claims alongside contains", () => {
+  const confirmedOnlyMissingTraces: ProductAllergensResponse = {
+    items: [
+      {
+        allergen_tag: "en:gluten",
+        allergen_name: "Gluten",
+        status: "contains",
+        source: "off_tag",
+        raw_tag: "en:gluten",
+      },
+      {
+        allergen_tag: "en:milk",
+        allergen_name: "Milk",
+        status: "contains",
+        source: "off_tag",
+        raw_tag: "en:milk",
+      },
+    ],
+    conflicts: [],
+  };
+  const missingSummary = formatAllergensSummary(confirmedOnlyMissingTraces);
+  assert.equal(missingSummary.hasMissingTraceCoverage, true);
+  assert.equal(missingSummary.hasInferredClaims, false);
+  assert.equal(missingSummary.isSafeToTreatAsFreeFrom, false);
+
+  const pazztaWithInferredTraces: ProductAllergensResponse = {
+    items: [
+      ...confirmedOnlyMissingTraces.items,
+      {
+        allergen_tag: "en:mustard",
+        allergen_name: "Mustard",
+        status: "may_contain",
+        source: "inferred",
+        raw_tag: "Mustard",
+      },
+      {
+        allergen_tag: "en:soybeans",
+        allergen_name: "Soybeans",
+        status: "may_contain",
+        source: "inferred",
+        raw_tag: "Soy",
+      },
+    ],
+    conflicts: [],
+  };
+  const pazztaSummary = formatAllergensSummary(pazztaWithInferredTraces);
+  assert.equal(pazztaSummary.hasMissingTraceCoverage, false);
+  assert.equal(pazztaSummary.hasInferredClaims, true);
+  assert.equal(pazztaSummary.mayContain.length, 2);
+  assert.equal(pazztaSummary.isSafeToTreatAsFreeFrom, false);
+
+  const declaredFreeOnly: ProductAllergensResponse = {
+    items: [
+      {
+        allergen_tag: "en:gluten",
+        allergen_name: "Gluten",
+        status: "free_from",
+        source: "declared",
+        raw_tag: "declared:gluten-free",
+      },
+    ],
+    conflicts: [],
+  };
+  const freeSummary = formatAllergensSummary(declaredFreeOnly);
+  assert.equal(freeSummary.isSafeToTreatAsFreeFrom, true);
+  assert.equal(freeSummary.hasMissingTraceCoverage, false);
+});
+
+test("ingredient formatter neutralizes zero percent_estimate and flags taxonomy and percentage contradictions", () => {
+  const statements: ProductIngredientResponse[] = [
+    {
+      language: "en",
+      raw_text:
+        "Semolina (Wheat) (100%). Creative visualization. Mixed spices (21.7%), Green peas (67%), Flavour enhancer (635)",
+      parse_status: "parsed",
+      source_name: "open_food_facts",
+      parsed_items: [
+        {
+          position: 1,
+          id: "en:semolina",
+          text: "Semolina",
+          percent: null,
+          percent_estimate: "54.51",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "54.51" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          is_in_taxonomy: true,
+          sub_ingredients: [],
+        },
+        {
+          position: 2,
+          id: "en:Creative visualization",
+          text: "Creative visualization",
+          percent: null,
+          percent_estimate: "8.42",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "8.42" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          is_in_taxonomy: false,
+          sub_ingredients: [],
+        },
+        {
+          position: 3,
+          id: "en:Refer pack for more details Mixed spices",
+          text: "Refer pack for more details Mixed spices",
+          percent: "21.7",
+          percent_estimate: "5.16",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent: "21.7", percent_estimate: "5.16" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          is_in_taxonomy: false,
+          sub_ingredients: [],
+        },
+        {
+          position: 4,
+          id: "en:green-peas",
+          text: "Green peas",
+          percent: "67",
+          percent_estimate: "1.59",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent: "67", percent_estimate: "1.59" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          is_in_taxonomy: true,
+          sub_ingredients: [],
+        },
+        {
+          position: 5,
+          id: "en:flavour-enhancer",
+          text: "Flavour enhancer",
+          percent: null,
+          percent_estimate: "0.0000",
+          percent_min: null,
+          percent_max: null,
+          raw_percentages: { percent_estimate: "0" },
+          vegan: null,
+          vegetarian: null,
+          from_palm_oil: null,
+          quantity: "635",
+          is_in_taxonomy: true,
+          sub_ingredients: [],
+        },
+      ],
+    },
+  ];
+
+  const [formatted] = formatIngredients(statements);
+  assert.equal(formatted.hasUnrecognizedNodes, true);
+  assert.equal(formatted.hasPercentContradiction, true);
+  assert.equal(formatted.hasUnallocatedZeroEstimates, true);
+  assert.equal(formatted.hasQualityWarnings, true);
+  assert.equal(formatted.nodes[1].isInTaxonomy, false);
+  assert.equal(formatted.nodes[2].hasPercentConflict, true);
+  assert.equal(formatted.nodes[3].hasPercentConflict, true);
+  assert.equal(formatted.nodes[0].hasContradictorySiblingGroup, true);
+  assert.equal(formatted.nodes[4].percentEstimate, null);
+  assert.equal(formatted.nodes[4].isUnallocatedZeroEstimate, true);
+  assert.equal(formatted.nodes[4].quantity, "635");
+});

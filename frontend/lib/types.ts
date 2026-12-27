@@ -134,6 +134,8 @@ export interface IngredientNodeResponse {
   vegan: string | null;
   vegetarian: string | null;
   from_palm_oil: string | null;
+  quantity?: string | null;
+  is_in_taxonomy?: boolean | null;
   sub_ingredients: IngredientNodeResponse[];
 }
 

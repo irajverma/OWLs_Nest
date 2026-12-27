@@ -152,7 +152,9 @@ function AllergenSnapshotCard({
           <strong className="text-foreground">May contain:</strong>{" "}
           {side.allergens.mayContain.length > 0
             ? side.allergens.mayContain.map((a) => a.allergenName).join(", ")
-            : "None listed"}
+            : side.allergens.isSafeToTreatAsFreeFrom
+              ? "None declared"
+              : "Not reported / unconfirmed"}
         </p>
         <p>
           <strong className="text-foreground">Status notice:</strong>{" "}
@@ -160,7 +162,9 @@ function AllergenSnapshotCard({
             ? "Contains unknown allergen fields — not verified allergen-free."
             : side.allergens.isSafeToTreatAsFreeFrom
               ? "Manufacturer declared free-from entries only."
-              : "Review full product report before dietary reliance."}
+              : side.allergens.mayContain.length === 0
+                ? "Trace disclosures missing — do not assume free from cross-contact traces."
+                : "Review full product report before dietary reliance."}
         </p>
         {side.allergens.conflicts.length > 0 && (
           <p className="font-medium text-destructive">

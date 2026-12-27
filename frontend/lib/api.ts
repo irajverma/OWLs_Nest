@@ -550,6 +550,17 @@ function parseIngredientNode(
   if (!Array.isArray(raw.sub_ingredients)) {
     throw new Error(`Expected array for ${path}.sub_ingredients`);
   }
+  let isInTaxonomy: boolean | null = null;
+  if (raw.is_in_taxonomy !== undefined && raw.is_in_taxonomy !== null) {
+    if (typeof raw.is_in_taxonomy !== "boolean") {
+      throw new Error(`Expected boolean or null for ${path}.is_in_taxonomy`);
+    }
+    isInTaxonomy = raw.is_in_taxonomy;
+  }
+  const quantity =
+    raw.quantity === undefined
+      ? null
+      : asNullableString(raw.quantity, `${path}.quantity`);
   return {
     position: raw.position,
     id: asNullableString(raw.id, `${path}.id`),
@@ -574,6 +585,8 @@ function parseIngredientNode(
     vegan: asNullableString(raw.vegan, `${path}.vegan`),
     vegetarian: asNullableString(raw.vegetarian, `${path}.vegetarian`),
     from_palm_oil: asNullableString(raw.from_palm_oil, `${path}.from_palm_oil`),
+    quantity,
+    is_in_taxonomy: isInTaxonomy,
     sub_ingredients: raw.sub_ingredients.map((child, idx) =>
       parseIngredientNode(child, `${path}.sub_ingredients[${idx}]`)
     ),

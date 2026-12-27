@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 import {
   formatIngredients,
+  isDecimalZeroString,
   type FormattedIngredientNode,
   type FormattedIngredientStatement,
 } from "@/lib/formatters";
@@ -31,20 +32,51 @@ const PARSE_STATUS_BADGES: Readonly<
   unknown: { label: "Unknown", variant: "outline" },
 };
 
-function formatPercentageLabel(node: FormattedIngredientNode): string | null {
+interface PercentageBadgeInfo {
+  label: string;
+  variant: "secondary" | "outline" | "warning";
+}
+
+function formatPercentageBadge(
+  node: FormattedIngredientNode
+): PercentageBadgeInfo | null {
+  const contradictory =
+    node.hasPercentConflict || node.hasContradictorySiblingGroup;
+
   if (node.percent !== null) {
-    return `${node.percent}%`;
+    return {
+      label: contradictory
+        ? `Declared: ${node.percent}% (conflicting)`
+        : `Declared: ${node.percent}%`,
+      variant: contradictory ? "warning" : "secondary",
+    };
   }
-  if (node.percentEstimate !== null) {
-    return `est. ${node.percentEstimate}%`;
-  }
-  if (node.percentMin !== null || node.percentMax !== null) {
-    if (node.percentMin !== null && node.percentMax !== null) {
-      return `${node.percentMin}%–${node.percentMax}%`;
+  if (
+    node.percentEstimate !== null &&
+    !isDecimalZeroString(node.percentEstimate)
+  ) {
+    if (contradictory) {
+      return null;
     }
-    return node.percentMin !== null
-      ? `>= ${node.percentMin}%`
-      : `<= ${node.percentMax}%`;
+    return {
+      label: `Est. ~${node.percentEstimate}%`,
+      variant: "outline",
+    };
+  }
+  if (!contradictory && (node.percentMin !== null || node.percentMax !== null)) {
+    if (node.percentMin !== null && node.percentMax !== null) {
+      return {
+        label: `Est. ${node.percentMin}%–${node.percentMax}%`,
+        variant: "outline",
+      };
+    }
+    return {
+      label:
+        node.percentMin !== null
+          ? `Est. >= ${node.percentMin}%`
+          : `Est. <= ${node.percentMax}%`,
+      variant: "outline",
+    };
   }
   return null;
 }
@@ -66,7 +98,7 @@ function IngredientTree({
     >
       {nodes.map((node, index) => {
         const label = node.text?.trim() || node.id || "Unnamed ingredient";
-        const pctLabel = formatPercentageLabel(node);
+        const pctBadge = formatPercentageBadge(node);
 
         return (
           <li
@@ -83,12 +115,25 @@ function IngredientTree({
                   {node.position}.
                 </span>
                 <span className="font-medium text-foreground">{label}</span>
+                {node.isInTaxonomy === false && (
+                  <Badge variant="warning" className="text-[11px]">
+                    Unrecognized
+                  </Badge>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {pctLabel && (
+                {node.quantity && (
                   <Badge variant="outline" className="font-mono tabular-nums">
-                    {pctLabel}
+                    Code / Qty: {node.quantity}
+                  </Badge>
+                )}
+                {pctBadge && (
+                  <Badge
+                    variant={pctBadge.variant}
+                    className="font-mono tabular-nums"
+                  >
+                    {pctBadge.label}
                   </Badge>
                 )}
                 {node.vegan && (
@@ -146,6 +191,32 @@ function StatementNotice({
       </p>
     );
   }
+
+  const qualityNotes: string[] = [];
+  if (statement.hasUnrecognizedNodes) {
+    qualityNotes.push(
+      "Some items are unrecognized by Open Food Facts (such as pack text, OCR noise, or merged ingredients) and are preserved verbatim."
+    );
+  }
+  if (statement.hasPercentContradiction) {
+    qualityNotes.push(
+      "Upstream ingredient percentages or estimates conflict or exceed 100%; synthetic estimates at conflicting levels are withheld."
+    );
+  }
+
+  if (qualityNotes.length > 0 && statement.hasStructuredTree) {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-950">
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+        <div className="space-y-1">
+          <p className="font-semibold">Unverified structured ingredient tree</p>
+          {qualityNotes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return null;
 }
 
@@ -172,7 +243,13 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
           </div>
         ) : (
           statements.map((statement, idx) => {
-            const badge = PARSE_STATUS_BADGES[statement.parseStatus];
+            const badge =
+              statement.parseStatus === "parsed" && statement.hasQualityWarnings
+                ? {
+                    label: "Structured tree (unverified quality)",
+                    variant: "warning" as const,
+                  }
+                : PARSE_STATUS_BADGES[statement.parseStatus];
             return (
               <div
                 key={`${statement.language}-${statement.parseStatus}-${idx}`}

@@ -87,6 +87,8 @@ async def test_off_client_sends_unpadded_barcode_fields_and_user_agent() -> None
     req = seen[0]
     assert req.url.path == "/api/v3/product/012345678905"
     assert req.url.params["fields"] == ",".join(OFF_PRODUCT_FIELDS)
+    assert "traces" in OFF_PRODUCT_FIELDS
+    assert "traces_from_ingredients" in OFF_PRODUCT_FIELDS
     assert "OWLsNest/" in req.headers["user-agent"]
     assert result.gtin14 == "00012345678905"
     assert result.source_product_id == "012345678905"
@@ -119,6 +121,8 @@ async def test_off_client_v36_enabled_routes_to_v36_endpoint_and_exact_decimal()
     req = seen[0]
     assert req.url.path == "/api/v3.6/product/012345678905"
     assert len(OFF_V36_PRODUCT_FIELDS) == 32
+    assert "traces" not in OFF_V36_PRODUCT_FIELDS
+    assert "traces_from_ingredients" not in OFF_V36_PRODUCT_FIELDS
     assert req.url.params["fields"] == ",".join(OFF_V36_PRODUCT_FIELDS)
     assert result.source_api_version == "v3.6"
     assert result.source_snapshot_hash is not None
