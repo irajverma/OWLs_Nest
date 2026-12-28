@@ -503,3 +503,218 @@ class ScoringResult:
     positive_points_min: int | None
     positive_points_max: int | None
     protein_capped: bool
+
+
+# ---------------------------------------------------------------------------
+# Phase 1 + Phase 2A additive v2.0.0 domain contracts (unwired from M1/v1.x)
+# ---------------------------------------------------------------------------
+
+ENGINE_VERSION_V2 = "v2.0.0"
+INPUT_SCHEMA_VERSION_V2 = "scoring-input-v2.0.0"
+CLASSIFIER_RULE_VERSION_V2 = "v2.0.0"
+CATEGORY_REGISTRY_VERSION_V2 = "v2.0.0"
+PROFILE_REGISTRY_VERSION_V2 = "v2.0.0"
+CATEGORY_ROUTING_RULE_VERSION_V2 = "v2.0.0"
+TAG_SOURCE_CLASSIFICATION_RULE_VERSION_V2 = "v2.0.0"
+
+ProductDomain = Literal[
+    "human_edible",
+    "animal_pet_food",
+    "non_food",
+    "uncertain_unclassified",
+]
+RegistryEntryStatus = Literal[
+    "draft",
+    "scientific_review",
+    "policy_excluded",
+    "approved",
+    "deprecated",
+]
+SugarBasisV2 = Literal[
+    "added_sugars",
+    "bounded_total_sugars_interval",
+    "water_zero_declared",
+]
+ServingScalingStatusV2 = Literal[
+    "not_needed",
+    "scaled_from_input_set",
+    "blocked_unit_mismatch",
+    "blocked_conflict",
+    "blocked_no_eligible_input_set",
+]
+InputCompletenessStageV2 = Literal[
+    "withheld_gate0",
+    "withheld_gate1",
+    "withheld_gate2",
+    "withheld_gate3",
+    "evaluated_gate4_or_5",
+]
+WithholdingReasonV2 = Literal[
+    "animal_pet_food",
+    "non_food_product",
+    "conflicting_product_classification",
+    "insufficient_classification_evidence",
+    "unsupported_product_type",
+    "unsupported_source_schema_version",
+    "malformed_categories_tags",
+    "missing_categories_tags",
+    "missing_or_invalid_v36_nutrition",
+    "unsupported_nutrition_preparation",
+    "excluded_human_category",
+    "out_of_profile_coverage",
+    "category_pending_scientific_review",
+    "unsupported_category",
+    "ambiguous_category",
+    "unknown_category_provenance_source",
+    "missing_required_basis_nutrition",
+    "invalid_or_conflicting_required_nutrient",
+    "not_applicable_required_nutrient",
+    "conflicting_or_invalid_total_sugars",
+    "invalid_or_conflicting_positive_nutrient",
+    "not_applicable_positive_nutrient",
+    "ineligible_value_origin",
+    "mismatched_nutrient_basis",
+    "unsupported_nutrient_unit",
+    "ineligible_numeric_value",
+    "ineligible_derived_nutrient",
+    "missing_required_negative_nutrient",
+    "missing_or_ineligible_added_sugars",
+    "added_sugars_exceeds_total_sugars",
+    "withheld_insufficient_positive_data",
+    "withheld_uncertainty_interval_too_wide",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class ClassificationSignal:
+    """Single deterministic evidence signal captured during Gate 0 domain classification."""
+
+    source_layer: str
+    field: str
+    raw_value: str
+    mapped_domain: ProductDomain
+    weight: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProductClassificationSnapshot:
+    """Immutable Gate 0 classification snapshot hashed into ScoringInputV2."""
+
+    domain: ProductDomain
+    eligibility: Literal["eligible_for_profile_routing", "withheld"]
+    reason_code: str
+    conflict_detected: bool
+    specific_food_tags: tuple[str, ...]
+    broad_only_tags: tuple[str, ...]
+    veto_tags: tuple[str, ...]
+    evidence_signals: tuple[ClassificationSignal, ...]
+    classifier_version: str
+    classifier_rule_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringInputV2:
+    """Canonical v2.0.0 scoring input snapshot for Gate 0-5 evaluation & input_hash."""
+
+    input_schema_version: str
+    engine_version: str
+    source_api_version: str
+    derivation_rule_version: str
+    category_routing_rule_version: str
+    classifier_rule_version: str
+    classifier_rule_hash: str
+    registry_version: str
+    registry_hash: str
+    profile_registry_hash: str
+    tag_source_classification_rule_version: str
+    input_completeness_stage: InputCompletenessStageV2
+    gate1_substage_stopped: Gate1SubstageStopped
+    classification: ProductClassificationSnapshot
+    raw_product_type: Mapping[str, Any]
+    raw_schema_version: Mapping[str, Any]
+    source_schema_version: int | None
+    categories_tags_state: CategoryTagsState
+    raw_categories_tags_snapshot: Any
+    normalized_categories_tags: tuple[str, ...]
+    raw_v36_nutrition_state: str
+    raw_aggregated_preparation: Mapping[str, Any] | str
+    observation_hash_version: Literal["obs-v2"] | None
+    observation_set_hash: str | None
+    tags_sources_state: TagsSourcesStateV1_1
+    tags_sources_canonical: Mapping[str, tuple[str, ...]]
+    tags_sources_error_detail: str | None
+    category_provenance: CategoryProvenanceV1_1
+    category_id: str | None
+    category_status: RegistryEntryStatus | None
+    profile: str | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasisV2 | None
+    serving_scaling_status: ServingScalingStatusV2
+    nutrients: tuple[ScoringNutrientSnapshot, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "raw_product_type",
+            _freeze_canonical_mapping(self.raw_product_type, field_name="raw_product_type"),
+        )
+        object.__setattr__(
+            self,
+            "raw_schema_version",
+            _freeze_canonical_mapping(self.raw_schema_version, field_name="raw_schema_version"),
+        )
+        object.__setattr__(
+            self,
+            "raw_categories_tags_snapshot",
+            _freeze_canonical_value(self.raw_categories_tags_snapshot),
+        )
+        if isinstance(self.raw_aggregated_preparation, Mapping):
+            object.__setattr__(
+                self,
+                "raw_aggregated_preparation",
+                _freeze_canonical_mapping(
+                    self.raw_aggregated_preparation,
+                    field_name="raw_aggregated_preparation",
+                ),
+            )
+        elif self.raw_aggregated_preparation != "not_evaluated":
+            raise ScoringSerializationError(
+                "raw_aggregated_preparation must be a Mapping or 'not_evaluated'."
+            )
+        object.__setattr__(
+            self,
+            "tags_sources_canonical",
+            _freeze_canonical_mapping(
+                self.tags_sources_canonical, field_name="tags_sources_canonical"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringResultV2:
+    """Deterministic v2.0.0 output carrying Gate 0 classification & registry metadata."""
+
+    engine_version: str
+    input_hash: str
+    classification_domain: ProductDomain
+    category_id: str | None
+    registry_hash: str
+    classifier_rule_hash: str
+    scoreable: bool
+    profile: str | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasisV2 | None
+    is_interval: bool
+    score: Decimal | None
+    score_min: Decimal | None
+    score_max: Decimal | None
+    grade: GradeBand | None
+    grade_min: GradeBand | None
+    grade_max: GradeBand | None
+    withholding_reason: WithholdingReasonV2 | None
+    missing_inputs: tuple[str, ...]
+    warnings: tuple[str, ...]
+    negative_points: int | None
+    positive_points_min: int | None
+    positive_points_max: int | None
+    protein_capped: bool

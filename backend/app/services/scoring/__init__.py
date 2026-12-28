@@ -9,10 +9,13 @@ from app.services.scoring.registry import (
 )
 from app.services.scoring.types import (
     ENGINE_VERSION_V1,
+    ENGINE_VERSION_V2,
+    ProductDomain,
     ScoringDuplicateRowSnapshot,
     ScoringInput,
     ScoringNutrientSnapshot,
     ScoringResult,
+    ScoringResultV2,
     ScoringSerializationError,
     TagSourceClass,
     UpstreamDerivationSnapshot,
@@ -20,10 +23,13 @@ from app.services.scoring.types import (
 
 __all__ = [
     "ENGINE_VERSION_V1",
+    "ENGINE_VERSION_V2",
+    "ProductDomain",
     "ScoringDuplicateRowSnapshot",
     "ScoringInput",
     "ScoringNutrientSnapshot",
     "ScoringResult",
+    "ScoringResultV2",
     "ScoringSerializationError",
     "TagSourceClass",
     "UpstreamDerivationSnapshot",

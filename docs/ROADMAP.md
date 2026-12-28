@@ -1,6 +1,6 @@
 # ROADMAP.md — OWL's Nest
 
-> **Status:** Milestones 0–2, M3 Stages 1–4 (`a4919a7`), M4 Stage A (`43b9aba`), Post-QA Data-Quality Fixes (`6899ba6`), M4 Stage B Doc Closure (`baa7286`), and M4 Stage B Production Hardening & Initial Cloud Provisioning (`deae259` on Render `owls-nest-api`, Vercel `owls-nest-web`, and Supabase `kbgkhfmgyibfgrsbofdc`) are pushed and CI-verified. Consolidated **M4 Stage B MVP Stabilization** fixes (`375px` overflow, dynamic route non-caching, Alembic `%`-password escaping, `/health/ready`, nutrition badge/sample barcode fixes, and regression suites) are verified locally on top of `deae259` (uncommitted); stabilized redeploy, physical hardware `/scan` camera QA, cold-start/proxy-CIDR tuning, and M3 Stage 5 scientific validation remain outstanding; `M5` is deferred.
+> **Status:** Milestones 0–2, M3 Stages 1–4 (`a4919a7`), M4 Stage A (`43b9aba`), MVP Stabilization, and Frontend V2 Jade & Apricot UI (`e780b26`) are pushed to `origin/main` (DB at Alembic `0004 (head)`). **`v2.0.0` Phase 1 + Phase 2A (`Gate 0` Classifier, Empty-Approved Controlled Registry & Generic `ScoreEngineV2` Mechanics)** are implemented locally on top of `e780b26` (uncommitted, unwired, zero approved `v2` profiles); Phase 2B independent nutrition-expert approvals, Phase 3 (`0005` + lookup wiring), physical `/scan` camera QA, and production flag activation (`False`) remain pending; `M5` is deferred.
 > Update task checkboxes and status as work is completed. Never mark tasks complete prematurely.
 
 Estimated pace: solo developer, ~10–15 hours/week.
@@ -184,8 +184,10 @@ Estimated pace: solo developer, ~10–15 hours/week.
   - Verification: Backend **`439 passed, 0 failed, 0 skipped`** (`PG 16` at `0004`), Ruff & `alembic check` clean; Frontend `eslint`, `tsc --noEmit`, `npm test` (**59 passed, 0 failed**), `next build`, client `INTERNAL_API_URL` scan (`0` matches), live SSR HTTP E2E (`6/6` routes `200 OK`), `openspec validate --all` (**3/3 passed**). *(Chrome interactive desktop/mobile visual QA and physical hardware camera QA remain pending due to local `DevToolsActivePort` unavailability.)*
 - [x] Public `ProductResponse` scoring contract, fail-closed `scoring_public_exposure_enabled = False` config/verification, `NutritionScoreSection`, `/about/scoring`, `/compare` UI, OpenAPI/OpenSpec, and backend/frontend verification (`a4919a7`).
 
-### Stage 5 (M4 Prerequisites) — Post-M3 Scientific Gate & Hardware QA (Not Started)
-- [ ] Independent nutrition-expert review & stratified validation (required before any clinical/scientific reliability claims).
+### Stage 5 / `v2.0.0` Phases — Safety Infrastructure, Scientific Gate & Staged Rollout
+- [x] **Phase 1 + Phase 2A (`v2.0.0` Unwired Infrastructure, uncommitted on `e780b26`):** `Gate 0` Product Safety Classifier (`classifier.py`, `taxonomy_v2.py`), Controlled Category Registry with `0` approved default profiles (`registry_v2.py`), unit-safe `input_sets` scaling & `obs-v2` guards (`adapter_v2.py`), generic `ScoreEngineV2` (`v2.py`, `dispatcher.py` `get_engine("v2.0.0")`), `test_scoring_{classifier,registry_v2,v2}.py`, `docs/SCORING_METHODOLOGY_V2.md`, and `D-024` (`v1.0.0`/`v1.1.0`, `0004 (head)`, `ProductLookupService`, flags `False`, and `frontend/` untouched).
+- [ ] **Phase 2B (Scientific Approval Gate):** Independent nutrition-expert review & ratification of provenance (`packaging`/`manufacturer`), bounded sugar uncertainty intervals, plain/mineral water anchors, calibration vectors, seasoning exclusions, and new category profile thresholds.
+- [ ] **Phase 3 & 4 (`0005`, Lookup Wiring & 4-Stage Rollout):** Implement Alembic `0005` + runtime wiring + rate-limited backfill CLI (`<= 10 req/min`), verify PG16/frontend, then activate `OFF_V36_ENABLED`, `SCORING_COMPUTE_ENABLED`, audited backfill, and `SCORING_PUBLIC_EXPOSURE_ENABLED` only after separate acceptance sign-off.
 
 ### Dependencies to learn
 - Algorithm design for scoring (domain knowledge, not new technology)

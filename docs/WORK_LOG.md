@@ -836,3 +836,27 @@ None in this step (uncommitted documentation alignment only, awaiting review).
 
 ### Git & Milestone Boundaries
 - Local `HEAD` remains `deae259` (`git diff --check` clean); no commit, push, redeploy, production DB write, backfill execution, or feature-flag change performed during stabilization. Physical hardware `/scan` camera QA and M3 Stage 5 scientific validation remain pending.
+
+
+---
+
+## 2026-12-28 — `v2.0.0` Phase 1 + Phase 2A Unwired Safety Classifier, Controlled Registry & Generic Engine Infrastructure
+
+### Work done
+- Implemented **Phase 1 (`Gate 0` Domain Safety Classifier)** + **Phase 2A (Controlled Registry & Generic `ScoreEngineV2` Mechanics)** strictly offline inside `backend/app/services/scoring/`, leaving `v1.0.0` (`ScoreEngineV1`), `v1.1.0` (`ScoreEngineV1_1`), `evaluate_score_for_source()`, `ProductLookupService`, ORM models, Alembic `0004 (head)`, `config.py` flags (`False`), and `frontend/` completely unchanged:
+  - Added additive `v2.0.0` types/contracts in `backend/app/services/scoring/types.py` and re-exports in `__init__.py` (all original `__all__` exports preserved).
+  - Created `taxonomy_v2.py` and `classifier.py`: NFKC + `.casefold()` tag normalization, multilingual pet-food & non-food veto tags, bounded multi-word phrase vetoes (protecting culinary homonyms like `"Hot Dog"`, `"Coconut Milk"`, `"Cat's Tongue"`), mandatory corroborated non-broad food tag checks (missing/empty/`["en:Food"]` resolve strictly to `uncertain_unclassified`), and domain preservation keeping policy-excluded human foods (`spices`, `herbs`, `baby-foods`, `medical-foods`, `alcoholic-beverages`, `meal-kits`) as `human_edible`.
+  - Created `registry_v2.py`: `ScoreScaleSpec`, `ProfileThresholdSpec`, `DerivedTargetSpec`, `CategoryDefinition`, and `CategoryRegistrySnapshot` with **zero approved profiles/categories in `DEFAULT_PROFILE_REGISTRY_V2` and `DEFAULT_CATEGORY_REGISTRY_V2`** (candidate foods locked in `scientific_review` / `policy_excluded`).
+  - Created `adapter_v2.py` and `v2.py`: `obs-v2` 3-way hash verification, unit-safe `input_sets` scaling helper (`per_unit == required_basis_unit`), generic `ScoreEngineV2` parameterized strictly by `ProfileThresholdSpec`, and `get_engine("v2.0.0")` / explicit `evaluate_v2_score(...)` registration in `dispatcher.py`.
+  - Created adversarial, registry governance, and `v2.0.0` unit/integration tests (`test_scoring_classifier.py`, `test_scoring_registry_v2.py`, `test_scoring_v2.py` using isolated test-only synthetic profiles) and updated `docs/{SCORING_METHODOLOGY_V2,DECISIONS,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+
+### Files created / modified (uncommitted on `e780b26`)
+- **Modified (`7`):** `backend/app/services/scoring/{__init__,dispatcher,types}.py`, `docs/{DECISIONS,PROJECT_STATUS,ROADMAP,WORK_LOG}.md`.
+- **Created (`9`):** `backend/app/services/scoring/{adapter_v2,classifier,registry_v2,taxonomy_v2,v2}.py`, `backend/tests/{test_scoring_classifier,test_scoring_registry_v2,test_scoring_v2}.py`, `docs/SCORING_METHODOLOGY_V2.md`.
+
+### Verification
+- **Ruff & Alembic:** `ruff check .` passed (`0` errors); `ruff format --check .` (`101` files formatted) passed; `alembic current` verified `0004 (head)` and `alembic check` reported `No new upgrade operations detected.`
+- **Feature flags & OpenSpec:** `off_v36_enabled=False`, `scoring_compute_enabled=False`, `scoring_public_exposure_enabled=False`, `STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False`; `openspec validate --all` passed (`4/4`).
+- **Tests:**
+  - Verified clean isolated PostgreSQL 16 test database (`0004 (head)`) pre-hardening result: **`511 passed, 0 failed, 0 skipped`** (`93%` total coverage); root-cause analysis confirmed the earlier `12` failures (`499 passed, 12 failed`) occurred strictly in untouched `tests/test_models.py` due to pre-existing `gtin14 = '03017620422003'` development database records colliding on `uq_products_gtin14` prior to `test_product_lookup_db.py` teardown cleanup.
+  - Post-hardening (`adapter_v2.py` JSONB float handling, negative/invalid nutrient rejection, multi-nutrient `aggregated_set` cross-checks, Gate 4d `sugars.basis`/`unit` checks in `v2.py`, and 2 regression tests in `test_scoring_v2.py`): scoring unit suites (`65 passed`) and complete fresh isolated PostgreSQL 16 test database suite (**`513 passed, 0 failed, 0 skipped`**, `93%` total coverage) passed cleanly.
