@@ -409,6 +409,14 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
   assert.match(scanner, /border-\[#F0CF72\]/);
   assert.match(entryForm, /bg-\[#D98260\]/);
 
+  // Ensure warning tokens stay crisp red (no muddy brown dark-amber hues 62/70/72/78).
+  assert.doesNotMatch(
+    globalsCss,
+    /--status-warning-[a-z]+:\s*oklch\([^)]*\s+(62|70|72|78|84)\)/
+  );
+  assert.match(globalsCss, /--status-warning-bg:\s*oklch\(0\.248 0\.058 28\);/);
+  assert.doesNotMatch(globalsCss, /#7a6525/i);
+
   const nutritionGuide = readFrontendSource("components/home/NutritionScoringGuide.tsx");
   assert.match(nutritionGuide, /#15803D/);
   assert.match(nutritionGuide, /#65A30D/);

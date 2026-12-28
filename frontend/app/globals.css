@@ -85,12 +85,12 @@
   --status-success-bg: oklch(0.955 0.032 148);
   --status-success-border: oklch(0.81 0.075 148);
   --status-success-fg: oklch(0.35 0.105 148);
-  --status-warning-bg: oklch(0.968 0.038 84);
-  --status-warning-border: oklch(0.83 0.105 78);
-  --status-warning-fg: oklch(0.42 0.12 62);
-  --status-danger-bg: oklch(0.962 0.026 24);
-  --status-danger-border: oklch(0.82 0.088 24);
-  --status-danger-fg: oklch(0.45 0.175 24);
+  --status-warning-bg: oklch(0.964 0.024 28);
+  --status-warning-border: oklch(0.81 0.095 28);
+  --status-warning-fg: oklch(0.45 0.175 26);
+  --status-danger-bg: oklch(0.962 0.026 20);
+  --status-danger-border: oklch(0.82 0.095 20);
+  --status-danger-fg: oklch(0.44 0.185 20);
 
   --chart-1: oklch(0.48 0.13 148);  /* Grade A */
   --chart-2: oklch(0.64 0.155 128); /* Grade B */
@@ -116,7 +116,7 @@
   --card: #17241f;                            /* Elevated Deep Jade Card */
   --card-foreground: #f5f7ef;
   --surface-subtle: #20312a;                  /* Deep Charcoal-Jade Well */
-  --highlight-warm: #7a6525;                  /* Muted Honey Highlight */
+  --highlight-warm: #f0cf72;                  /* Honey Yellow Highlight */
   --popover: #17241f;
   --popover-foreground: #f5f7ef;
   --primary: #9ac5ad;                         /* Soft Mint (9.28:1 with #101A16) */
@@ -135,12 +135,12 @@
   --status-success-bg: oklch(0.245 0.05 148);
   --status-success-border: oklch(0.42 0.095 148);
   --status-success-fg: oklch(0.84 0.125 148);
-  --status-warning-bg: oklch(0.258 0.048 72);
-  --status-warning-border: oklch(0.46 0.105 70);
-  --status-warning-fg: oklch(0.87 0.115 78);
-  --status-danger-bg: oklch(0.248 0.055 24);
-  --status-danger-border: oklch(0.46 0.125 24);
-  --status-danger-fg: oklch(0.85 0.125 24);
+  --status-warning-bg: oklch(0.248 0.058 28);
+  --status-warning-border: oklch(0.47 0.135 28);
+  --status-warning-fg: oklch(0.84 0.125 28);
+  --status-danger-bg: oklch(0.248 0.055 20);
+  --status-danger-border: oklch(0.46 0.13 20);
+  --status-danger-fg: oklch(0.85 0.125 20);
 
   --chart-1: oklch(0.72 0.145 148);
   --chart-2: oklch(0.75 0.15 126);
