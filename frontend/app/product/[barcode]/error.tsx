@@ -9,7 +9,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 export default function ProductRouteError({
@@ -23,13 +22,13 @@ export default function ProductRouteError({
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex size-9 items-center justify-center rounded-lg border border-destructive/30 bg-destructive/10">
-                <AlertTriangle className="size-5 text-destructive" aria-hidden="true" />
+            <div className="flex items-center gap-3">
+              <div className="inline-flex size-10 items-center justify-center rounded-xl border border-danger-border bg-danger-bg">
+                <AlertTriangle className="size-5 text-danger-fg" aria-hidden="true" />
               </div>
-              <CardTitle className="text-xl">
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
                 Unable to display this product page
-              </CardTitle>
+              </h1>
             </div>
             <Badge variant="destructive">Render error</Badge>
           </div>
@@ -51,7 +50,7 @@ export default function ProductRouteError({
               type="button"
               variant="default"
               size="lg"
-              className="h-9 gap-2 px-4"
+              className="gap-2"
               onClick={() => reset()}
             >
               <RotateCw className="size-4" aria-hidden="true" />

@@ -1258,3 +1258,70 @@ export function formatNutritionStatusBadge(
     variant: "secondary",
   };
 }
+
+/**
+ * Trims mathematically insignificant trailing fractional zeros for cleaner
+ * visual display while preserving exact numeric precision and null !== 0.
+ */
+export function formatDisplayDecimal(value: DecimalString | null): string | null {
+  if (value === null) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!NUMERIC_DECIMAL_TEXT_RE.test(trimmed)) {
+    return value;
+  }
+  if (!trimmed.includes(".")) {
+    return trimmed;
+  }
+  const stripped = trimmed.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+  return stripped === "-0" ? "0" : stripped;
+}
+
+const ACTIONABLE_WARNING_LABELS: Readonly<Record<string, string>> = {
+  unrecognized_ingredient_taxonomy_nodes:
+    "Ingredient list contains unrecognized pack text, OCR noise, or unmapped terms.",
+  conflicting_ingredient_percentages:
+    "Upstream ingredient percentages conflict or exceed 100%; synthetic estimates withheld.",
+  off_allergens_from_user_unverified:
+    "Allergen tags were community-entered on Open Food Facts and are not manufacturer-verified.",
+  precautionary_allergen_inferred_from_ingredients_text:
+    "Trace / may-contain allergen notice was inferred from the ingredient statement text.",
+};
+
+export interface CategorizedDataQualityWarnings {
+  actionable: string[];
+  offChecklist: string[];
+}
+
+export function splitDataQualityWarnings(
+  warnings: readonly string[]
+): CategorizedDataQualityWarnings {
+  const actionable: string[] = [];
+  const offChecklist: string[] = [];
+  for (const warning of warnings) {
+    if (
+      warning.startsWith("off_state:") ||
+      warning.startsWith("off_dq_warning:")
+    ) {
+      offChecklist.push(warning);
+    } else {
+      actionable.push(warning);
+    }
+  }
+  return { actionable, offChecklist };
+}
+
+export function formatDataQualityWarningLabel(warning: string): string {
+  const known = ACTIONABLE_WARNING_LABELS[warning];
+  if (known) {
+    return known;
+  }
+  if (warning.startsWith("off_state:")) {
+    return warning.slice("off_state:".length).replace(/^en:/, "").replace(/[-_]+/g, " ");
+  }
+  if (warning.startsWith("off_dq_warning:")) {
+    return warning.slice("off_dq_warning:".length).replace(/^en:/, "").replace(/[-_]+/g, " ");
+  }
+  return warning.replace(/_/g, " ");
+}

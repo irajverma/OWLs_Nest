@@ -1,13 +1,18 @@
 import Link from "next/link";
+import { HealthStatusIndicator } from "@/components/lookup/HealthStatusIndicator";
 
 export function Footer() {
   return (
-    <footer className="mt-auto border-t border-border bg-muted/35">
-      <div className="mx-auto flex max-w-4xl flex-col gap-2 px-4 py-5 text-xs text-muted-foreground sm:px-6">
-        <p className="leading-relaxed">
-          Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; product
-          images CC-BY-SA).
-        </p>
+    <footer className="mt-auto border-t border-border bg-surface-subtle/80">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted-foreground sm:px-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-medium text-foreground/90">
+            Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0; product
+            images CC-BY-SA).
+          </p>
+          <HealthStatusIndicator compact />
+        </div>
+
         <p className="leading-relaxed">
           Crowdsourced records are not automatically manufacturer-verified. Missing
           or unknown nutrient and allergen information must never be treated as zero
@@ -15,7 +20,7 @@ export function Footer() {
           deployment and provisional where enabled; read the{" "}
           <Link
             href="/about/scoring"
-            className="font-medium text-foreground underline underline-offset-4"
+            className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
           >
             scoring methodology &amp; limitations
           </Link>

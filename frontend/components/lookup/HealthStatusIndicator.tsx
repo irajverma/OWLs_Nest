@@ -21,12 +21,18 @@ const BADGE_VARIANTS: Record<
 };
 
 const DOT_CLASSES: Record<HealthBadgeKind, string> = {
-  loading: "bg-amber-600 animate-pulse",
-  connected: "bg-emerald-600",
+  loading: "bg-amber-500 animate-pulse",
+  connected: "bg-emerald-500",
   disconnected: "bg-destructive",
 };
 
-export function HealthStatusIndicator() {
+interface HealthStatusIndicatorProps {
+  compact?: boolean;
+}
+
+export function HealthStatusIndicator({
+  compact = false,
+}: HealthStatusIndicatorProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,10 +81,54 @@ export function HealthStatusIndicator() {
 
   const connection = getHealthConnectionState(health, error, loading);
 
+  if (compact) {
+    return (
+      <div
+        role="status"
+        aria-label="Backend API service status"
+        className="flex flex-wrap items-center gap-2 text-xs"
+      >
+        <span className="text-muted-foreground">System status:</span>
+        <Badge variant={BADGE_VARIANTS[connection.badge]} className="h-6 px-2 text-[11px]">
+          <span
+            aria-hidden="true"
+            className={`size-1.5 rounded-full ${DOT_CLASSES[connection.badge]}`}
+          />
+          {connection.label}
+        </Badge>
+        {health && (
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {health.service} v{health.version}
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={recheckHealth}
+          disabled={loading}
+          aria-label="Recheck backend API health"
+          className="h-6 px-2 text-[11px] text-muted-foreground"
+        >
+          <RefreshCw
+            className={loading ? "size-3 animate-spin" : "size-3"}
+            aria-hidden="true"
+          />
+          <span>{loading ? "Checking" : "Recheck"}</span>
+        </Button>
+        {error && (
+          <span className="font-mono text-[11px] text-danger-fg wrap-anywhere">
+            ({error})
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <section
       aria-label="Backend API service status"
-      className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs"
+      className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -103,7 +153,6 @@ export function HealthStatusIndicator() {
           size="xs"
           onClick={recheckHealth}
           disabled={loading}
-          className="cursor-pointer"
         >
           <RefreshCw
             className={loading ? "animate-spin" : undefined}
@@ -116,7 +165,7 @@ export function HealthStatusIndicator() {
       {error && (
         <p
           role="status"
-          className="mt-2 font-mono text-destructive wrap-break-word"
+          className="mt-2 font-mono text-danger-fg wrap-anywhere"
         >
           {error}
         </p>

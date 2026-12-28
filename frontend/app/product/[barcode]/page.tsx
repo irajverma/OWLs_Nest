@@ -80,7 +80,7 @@ async function ProductLookupContent({
         scoring={product.scoring}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
         <IngredientsSection ingredients={product.ingredients} />
         <AllergensSection allergens={product.allergens} />
       </div>
@@ -97,7 +97,7 @@ async function ProductLookupContent({
 
 export default function ProductPage({ params }: ProductPageProps) {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
       <Suspense fallback={<ProductDetailSkeleton />}>
         <ProductLookupContent params={params} />
       </Suspense>

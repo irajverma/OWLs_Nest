@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, SearchX, WifiOff } from "lucide-react";
+import { AlertCircle, ArrowLeft, Camera, SearchX, WifiOff } from "lucide-react";
 import { BarcodeEntryForm } from "@/components/lookup/BarcodeEntryForm";
 import { ProductRetryButton } from "@/components/product/ProductRetryButton";
 import { Badge } from "@/components/ui/badge";
@@ -27,9 +27,9 @@ function renderStatusIcon(kind: ProductErrorPresentation["kind"]) {
     kind === "upstream_timeout" ||
     kind === "upstream_unavailable"
   ) {
-    return <WifiOff className="size-5 text-amber-700" aria-hidden="true" />;
+    return <WifiOff className="size-5 text-warning-fg" aria-hidden="true" />;
   }
-  return <AlertCircle className="size-5 text-destructive" aria-hidden="true" />;
+  return <AlertCircle className="size-5 text-danger-fg" aria-hidden="true" />;
 }
 
 export function ProductErrorView({
@@ -51,11 +51,11 @@ export function ProductErrorView({
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-muted/40">
+            <div className="flex items-center gap-3">
+              <div className="inline-flex size-10 items-center justify-center rounded-xl border border-border bg-surface-subtle">
                 {renderStatusIcon(presentation.kind)}
               </div>
-              <h1 className="text-xl font-semibold leading-snug tracking-tight">
+              <h1 className="text-xl font-bold leading-snug tracking-tight text-foreground">
                 {presentation.title}
               </h1>
             </div>
@@ -73,7 +73,7 @@ export function ProductErrorView({
           {submittedBarcode && (
             <p className="text-xs text-muted-foreground">
               Requested barcode:{" "}
-              <span className="font-mono font-medium text-foreground">
+              <span className="font-mono font-semibold text-foreground tabular-nums">
                 {submittedBarcode}
               </span>
             </p>
@@ -87,7 +87,7 @@ export function ProductErrorView({
           </div>
 
           {presentation.retryAfterSeconds !== null && (
-            <p className="rounded-lg border border-amber-600/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-950">
+            <p className="rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs font-medium text-warning-fg">
               Suggested wait window: {presentation.retryAfterSeconds} second
               {presentation.retryAfterSeconds === 1 ? "" : "s"}.
             </p>
@@ -99,6 +99,13 @@ export function ProductErrorView({
               className={buttonVariants({ variant: "default", size: "lg" })}
             >
               Return to barcode lookup
+            </Link>
+            <Link
+              href="/scan"
+              className={buttonVariants({ variant: "secondary", size: "lg" })}
+            >
+              <Camera className="size-4" aria-hidden="true" />
+              Scan barcode
             </Link>
             {presentation.canRetry && <ProductRetryButton />}
           </div>

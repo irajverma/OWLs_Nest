@@ -7,6 +7,7 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  Keyboard,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -28,6 +29,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 interface StatusMessageCopy {
   title: string;
@@ -42,21 +44,21 @@ const ERROR_COPY: Readonly<
   insecure_context: {
     title: "HTTPS connection required for camera access",
     description:
-      "Browsers block camera access on insecure HTTP origins (except localhost). Open OWL's Nest over HTTPS, or enter the barcode manually below.",
+      "Browsers block camera access on insecure HTTP origins (except localhost). Open OWL's Nest over HTTPS, or enter the barcode manually.",
     canRetry: false,
     tone: "warning",
   },
   camera_api_unavailable: {
     title: "Camera scanning is not supported in this browser",
     description:
-      "This browser or environment does not expose the media-capture API needed for live camera scanning. Enter the barcode manually below instead.",
+      "This browser or environment does not expose the media-capture API needed for live camera scanning. Enter the barcode manually instead.",
     canRetry: false,
     tone: "secondary",
   },
   permission_denied: {
     title: "Camera permission was denied",
     description:
-      "Allow camera access in your browser site settings and click Try camera again, select an available camera if listed below, or enter the barcode manually below.",
+      "Allow camera access in your browser site settings and click Try camera again, select an available camera if listed below, or switch to manual entry.",
     canRetry: true,
     tone: "warning",
   },
@@ -70,28 +72,28 @@ const ERROR_COPY: Readonly<
   no_camera: {
     title: "No camera device found",
     description:
-      "No active camera was detected on this device. Connect a camera or enter the barcode manually below.",
+      "No active camera was detected on this device. Connect a camera or switch to manual barcode entry.",
     canRetry: true,
     tone: "secondary",
   },
   camera_in_use: {
     title: "Camera is currently unavailable",
     description:
-      "Another application or browser tab may be using the camera. Close it and click Try camera again, or use manual entry below.",
+      "Another application or browser tab may be using the camera. Close it and click Try camera again, or use manual entry.",
     canRetry: true,
     tone: "warning",
   },
   stream_error: {
     title: "Unable to start camera stream",
     description:
-      "The camera stream could not be initialized cleanly. Try again, or enter the barcode manually below.",
+      "The camera stream could not be initialized cleanly. Try again, or switch to manual barcode entry.",
     canRetry: true,
     tone: "destructive",
   },
   decoder_unavailable: {
     title: "Barcode decoder could not be initialized",
     description:
-      "Neither native barcode detection nor the fallback decoder could run in this browser session. Enter the barcode manually below.",
+      "Neither native barcode detection nor the fallback decoder could run in this browser session. Enter the barcode manually.",
     canRetry: true,
     tone: "destructive",
   },
@@ -131,7 +133,7 @@ function getCameraVerificationBadge(
     const dirLabel =
       camera.actualDirection === "environment"
         ? "Verified rear camera"
-        : "Verified front camera";
+        : "Verified front webcam";
     return { label: dirLabel, variant: "success" };
   }
   return { label: "Direction unverified", variant: "warning" };
@@ -157,6 +159,7 @@ export function BarcodeScanner() {
     scanAgain,
   } = useBarcodeDetector();
 
+  const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [userSelectedDeviceId, setUserSelectedDeviceId] = useState<string>("");
 
   const selectedDeviceId =
@@ -174,324 +177,374 @@ export function BarcodeScanner() {
   const errorInfo = getErrorCopy(status, preferredFacingMode);
   const cameraBadge = isScanning ? getCameraVerificationBadge(activeCamera) : null;
 
+  function handleModeChange(nextMode: "camera" | "manual") {
+    setMode(nextMode);
+    if (nextMode === "manual" && (isScanning || isRequesting)) {
+      stopCamera();
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Camera className="size-4 text-muted-foreground" aria-hidden="true" />
-              <CardTitle>Camera barcode scanner</CardTitle>
-            </div>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          value={mode}
+          onValueChange={handleModeChange}
+          ariaLabel="Scanner input mode"
+          options={[
+            { value: "camera", label: "Camera scanner" },
+            { value: "manual", label: "Manual barcode" },
+          ]}
+        />
 
-            <div className="flex flex-wrap items-center gap-2">
-              {cameraBadge && (
-                <Badge variant={cameraBadge.variant}>{cameraBadge.label}</Badge>
-              )}
-              {isScanning && engine === "native" && (
-                <Badge variant="success">Native BarcodeDetector</Badge>
-              )}
-              {isScanning && engine === "zxing" && (
-                <Badge variant="secondary">ZXing Fallback</Badge>
-              )}
-              <Badge variant="outline">EAN-8 · UPC-A · EAN-13</Badge>
-            </div>
-          </div>
-
-          <CardDescription>
-            Point your device camera at a packaged food barcode. Frames are
-            decoded strictly on-device and are never uploaded.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          {recentScan !== null && !isScanning && !isRequesting && (
-            <div
-              aria-label="Recent scan"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3"
+        {recentScan !== null && !isScanning && !isRequesting && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Last scan:</span>
+            <Link
+              href={`/product/${encodeURIComponent(recentScan.barcode)}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent"
             >
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  Last scanned barcode
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-semibold text-foreground wrap-anywhere">
-                    {recentScan.barcode}
-                  </span>
-                  <Badge variant="outline">{recentScan.barcodeFormat}</Badge>
+              {recentScan.barcode}
+              <span className="text-[11px] font-sans text-muted-foreground">
+                ({recentScan.barcodeFormat})
+              </span>
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {mode === "camera" && (
+        <Card>
+          <CardHeader className="pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex size-8 items-center justify-center rounded-lg bg-accent text-primary">
+                  <Camera className="size-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <CardTitle className="text-base">Live viewfinder</CardTitle>
+                  <CardDescription className="text-xs">
+                    Frames are decoded strictly on-device and are never uploaded.
+                  </CardDescription>
                 </div>
               </div>
+
               <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/product/${encodeURIComponent(recentScan.barcode)}`}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  View product
-                </Link>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={
-                    status === "insecure_context" ||
-                    status === "camera_api_unavailable"
-                  }
-                  onClick={() => void scanAgain()}
-                  className="gap-1.5 cursor-pointer"
-                >
-                  <Camera className="size-3.5" aria-hidden="true" />
-                  Scan another product
-                </Button>
+                {cameraBadge && (
+                  <Badge variant={cameraBadge.variant}>{cameraBadge.label}</Badge>
+                )}
               </div>
             </div>
-          )}
+          </CardHeader>
 
-          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-muted/40">
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              aria-label="Live camera barcode viewfinder"
-              className={
-                isScanning
-                  ? "h-full w-full object-cover"
-                  : "pointer-events-none h-full w-full object-cover opacity-0"
-              }
-            />
-
-            {isScanning && (
+          <CardContent className="space-y-4">
+            {recentScan !== null && !isScanning && !isRequesting && (
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+                aria-label="Recent scan"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle px-4 py-3"
               >
-                <div className="h-28 w-full max-w-sm rounded-xl border-2 border-primary/80 bg-background/5 shadow-sm" />
-              </div>
-            )}
-
-            {status === "idle" && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                <div className="inline-flex size-12 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs">
-                  <Camera className="size-5" aria-hidden="true" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">
-                    Camera is off
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    Last scanned barcode
                   </p>
-                  <p className="max-w-sm text-xs text-muted-foreground">
-                    Click Start camera to grant permission and scan EAN-8,
-                    UPC-A, or EAN-13 food barcodes.
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-semibold text-foreground wrap-anywhere">
+                      {recentScan.barcode}
+                    </span>
+                    <Badge variant="outline">{recentScan.barcodeFormat}</Badge>
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {isRequesting && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/80 p-6 text-center">
-                <Loader2
-                  className="size-6 animate-spin text-foreground"
-                  aria-hidden="true"
-                />
-                <p className="text-sm font-medium text-foreground">
-                  Requesting camera access...
-                </p>
-              </div>
-            )}
-
-            {isDetected && detectedBarcode && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/90 p-6 text-center">
-                <CheckCircle2
-                  className="size-8 text-emerald-700"
-                  aria-hidden="true"
-                />
-                <p className="text-sm font-semibold text-foreground">
-                  Barcode detected
-                </p>
-                <p className="font-mono text-sm text-muted-foreground">
-                  {detectedBarcode.submitted} ({detectedBarcode.barcodeFormat})
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void scanAgain()}
-                  className="mt-1 gap-1.5 cursor-pointer"
-                >
-                  <Camera className="size-3.5" aria-hidden="true" />
-                  Scan another product
-                </Button>
-              </div>
-            )}
-
-            {errorInfo !== null && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
-                <div className="inline-flex size-11 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
-                  {status === "camera_api_unavailable" || status === "no_camera" ? (
-                    <VideoOff className="size-5" aria-hidden="true" />
-                  ) : (
-                    <CameraOff className="size-5" aria-hidden="true" />
-                  )}
-                </div>
-                <p className="text-sm font-medium text-foreground">
-                  {errorInfo.title}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div aria-live="polite" className="space-y-3">
-            {errorInfo !== null && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/35 px-4 py-3 text-sm"
-              >
-                <AlertCircle
-                  className="mt-0.5 size-4 shrink-0 text-amber-700"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1">
-                  <p className="font-medium text-foreground">{errorInfo.title}</p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {errorInfo.description}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {isScanning && hintMessage !== null && (
-              <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                {hintMessage}
-              </p>
-            )}
-
-            {isScanning && activeCamera && (
-              <p className="text-xs text-muted-foreground">
-                Active camera:{" "}
-                <span className="font-medium text-foreground">
-                  {activeCamera.label ?? "Default camera"}
-                </span>{" "}
-                ({activeCamera.status === "verified" ? "verified" : "unverified"}
-                {activeCamera.actualDirection !== "unknown"
-                  ? ` · ${activeCamera.actualDirection}`
-                  : ""}
-                )
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {!isScanning && !isRequesting && !isDetected && (
-              <Button
-                type="button"
-                size="lg"
-                disabled={
-                  isBusy ||
-                  status === "insecure_context" ||
-                  status === "camera_api_unavailable"
-                }
-                onClick={() => void startCamera()}
-                className="h-10 gap-2 px-4 cursor-pointer"
-              >
-                <Camera className="size-4" aria-hidden="true" />
-                {errorInfo?.canRetry ? "Try camera again" : "Start camera"}
-              </Button>
-            )}
-
-            {(isScanning || isRequesting) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                onClick={stopCamera}
-                className="h-10 gap-2 px-4 cursor-pointer"
-              >
-                <CameraOff className="size-4" aria-hidden="true" />
-                Stop camera
-              </Button>
-            )}
-
-            {isScanning && videoDevices.length > 1 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                onClick={() => void switchCamera()}
-                className="h-10 gap-2 px-4 cursor-pointer"
-              >
-                <RefreshCw className="size-4" aria-hidden="true" />
-                Switch camera ({videoDevices.length})
-              </Button>
-            )}
-          </div>
-
-          {!isRequesting &&
-            !isDetected &&
-            videoDevices.length > 0 &&
-            (errorInfo !== null || (isScanning && videoDevices.length > 1)) && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/25 p-3">
-                <label
-                  htmlFor="scanner-camera-select"
-                  className="text-xs font-medium text-foreground"
-                >
-                  Choose camera:
-                </label>
-                <select
-                  id="scanner-camera-select"
-                  aria-label="Choose camera"
-                  value={selectedDeviceId}
-                  onChange={(event) => {
-                    const nextId = event.target.value;
-                    setUserSelectedDeviceId(nextId);
-                    if (isScanning && nextId) {
-                      void selectCamera(nextId);
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/product/${encodeURIComponent(recentScan.barcode)}`}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    View product
+                  </Link>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      status === "insecure_context" ||
+                      status === "camera_api_unavailable"
                     }
-                  }}
-                  disabled={isBusy}
-                  className="h-9 min-w-[180px] flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => void scanAgain()}
+                    className="gap-1.5"
+                  >
+                    <Camera className="size-3.5" aria-hidden="true" />
+                    Scan another product
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface-subtle sm:aspect-video">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                autoPlay
+                aria-label="Live camera barcode viewfinder"
+                className={
+                  isScanning
+                    ? "h-full w-full object-cover"
+                    : "pointer-events-none h-full w-full object-cover opacity-0"
+                }
+              />
+
+              {isScanning && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/15 p-6"
                 >
-                  {videoDevices.map((device) => (
-                    <option key={device.deviceId} value={device.deviceId}>
-                      {device.label}
-                    </option>
-                  ))}
-                </select>
-                {errorInfo !== null && selectedDeviceId && (
+                  <div className="relative h-32 w-full max-w-sm rounded-2xl border border-white/30 bg-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]">
+                    <span className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-xl border-t-3 border-l-3 border-emerald-400" />
+                    <span className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-xl border-t-3 border-r-3 border-emerald-400" />
+                    <span className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-xl border-b-3 border-l-3 border-emerald-400" />
+                    <span className="absolute -right-0.5 -bottom-0.5 size-5 rounded-br-xl border-r-3 border-b-3 border-emerald-400" />
+                  </div>
+                </div>
+              )}
+
+              {status === "idle" && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                  <div className="inline-flex size-12 items-center justify-center rounded-2xl border border-primary/20 bg-accent text-primary shadow-2xs">
+                    <Camera className="size-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      Camera is ready
+                    </p>
+                    <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+                      {preferredFacingMode === "environment"
+                        ? "Defaults to your rear-facing camera for packaged food labels."
+                        : "Defaults to your user-facing webcam and verifies camera direction."}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isRequesting && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/85 p-6 text-center backdrop-blur-xs">
+                  <Loader2
+                    className="size-6 animate-spin text-primary"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-medium text-foreground">
+                    Requesting camera access...
+                  </p>
+                </div>
+              )}
+
+              {isDetected && detectedBarcode && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/92 p-6 text-center backdrop-blur-xs">
+                  <CheckCircle2
+                    className="size-9 text-success-fg"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-semibold text-foreground">
+                    Barcode detected
+                  </p>
+                  <p className="font-mono text-sm text-muted-foreground">
+                    {detectedBarcode.submitted} ({detectedBarcode.barcodeFormat})
+                  </p>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={isBusy}
-                    onClick={() => void selectCamera(selectedDeviceId)}
-                    className="h-9 cursor-pointer"
+                    onClick={() => void scanAgain()}
+                    className="mt-1 gap-1.5"
                   >
-                    Use selected camera
+                    <Camera className="size-3.5" aria-hidden="true" />
+                    Scan another product
                   </Button>
-                )}
-              </div>
-            )}
+                </div>
+              )}
 
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-            On-device processing only — video frames never leave your browser.
-          </p>
-        </CardContent>
-      </Card>
+              {errorInfo !== null && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+                  <div className="inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-muted-foreground shadow-2xs">
+                    {status === "camera_api_unavailable" || status === "no_camera" ? (
+                      <VideoOff className="size-5" aria-hidden="true" />
+                    ) : (
+                      <CameraOff className="size-5" aria-hidden="true" />
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {errorInfo.title}
+                  </p>
+                </div>
+              )}
+            </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {errorInfo !== null
-              ? "Manual barcode lookup (fallback)"
-              : "Or enter barcode manually"}
-          </CardTitle>
-          <CardDescription>
-            Prefer typing or pasting the number? Enter an EAN-8, UPC-A, EAN-13,
-            or GTIN-14 barcode below.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <BarcodeEntryForm />
-        </CardContent>
-      </Card>
+            <div aria-live="polite" className="space-y-3">
+              {errorInfo !== null && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+                >
+                  <AlertCircle
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-foreground">
+                      {errorInfo.title}
+                    </p>
+                    <p className="text-xs leading-relaxed text-foreground/85">
+                      {errorInfo.description}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isScanning && hintMessage !== null && (
+                <p className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2 text-xs text-muted-foreground">
+                  {hintMessage}
+                </p>
+              )}
+
+              {isScanning && activeCamera && (
+                <p className="text-xs text-muted-foreground">
+                  Active camera:{" "}
+                  <span className="font-medium text-foreground">
+                    {activeCamera.label ?? "Default camera"}
+                  </span>{" "}
+                  ({activeCamera.status === "verified" ? "verified" : "unverified"}
+                  {activeCamera.actualDirection !== "unknown"
+                    ? ` · ${activeCamera.actualDirection}`
+                    : ""}
+                  {engine ? ` · ${engine === "native" ? "native" : "fallback"} decoder` : ""}
+                  )
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!isScanning && !isRequesting && !isDetected && (
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={
+                    isBusy ||
+                    status === "insecure_context" ||
+                    status === "camera_api_unavailable"
+                  }
+                  onClick={() => void startCamera()}
+                  className="w-full sm:w-auto"
+                >
+                  <Camera className="size-4" aria-hidden="true" />
+                  {errorInfo?.canRetry ? "Try camera again" : "Start camera"}
+                </Button>
+              )}
+
+              {(isScanning || isRequesting) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={stopCamera}
+                >
+                  <CameraOff className="size-4" aria-hidden="true" />
+                  Stop camera
+                </Button>
+              )}
+
+              {isScanning && videoDevices.length > 1 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => void switchCamera()}
+                >
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  Switch camera ({videoDevices.length})
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                onClick={() => handleModeChange("manual")}
+                className="text-muted-foreground"
+              >
+                <Keyboard className="size-4" aria-hidden="true" />
+                Enter barcode instead
+              </Button>
+            </div>
+
+            {!isRequesting &&
+              !isDetected &&
+              videoDevices.length > 0 &&
+              (errorInfo !== null || (isScanning && videoDevices.length > 1)) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-subtle p-3">
+                  <label
+                    htmlFor="scanner-camera-select"
+                    className="text-xs font-medium text-foreground"
+                  >
+                    Choose camera:
+                  </label>
+                  <select
+                    id="scanner-camera-select"
+                    aria-label="Choose camera"
+                    value={selectedDeviceId}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      setUserSelectedDeviceId(nextId);
+                      if (isScanning && nextId) {
+                        void selectCamera(nextId);
+                      }
+                    }}
+                    disabled={isBusy}
+                    className="h-9 min-w-[180px] flex-1 rounded-lg border border-input bg-card px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {videoDevices.map((device) => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errorInfo !== null && selectedDeviceId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => void selectCamera(selectedDeviceId)}
+                      className="h-9"
+                    >
+                      Use selected camera
+                    </Button>
+                  )}
+                </div>
+              )}
+
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <ShieldCheck className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              On-device processing only — video frames never leave your browser.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {(mode === "manual" || errorInfo !== null) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              {errorInfo !== null
+                ? "Manual barcode lookup (fallback)"
+                : "Enter barcode manually"}
+            </CardTitle>
+            <CardDescription>
+              Type or paste an EAN-8, UPC-A, EAN-13, or GTIN-14 barcode number.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BarcodeEntryForm />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

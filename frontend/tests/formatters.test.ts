@@ -5,6 +5,8 @@ import {
   WITHHOLDING_REASON_EXPLANATIONS,
   formatAllergensSummary,
   formatDataQualitySummary,
+  formatDataQualityWarningLabel,
+  formatDisplayDecimal,
   formatIngredients,
   formatNutritionIssueLabel,
   formatNutritionRawSourceLabel,
@@ -14,6 +16,7 @@ import {
   getWithholdingReasonExplanation,
   groupMissingFieldsByBasis,
   groupNutritionByBasis,
+  splitDataQualityWarnings,
 } from "../lib/formatters";
 import type {
   DataQualityResponse,
@@ -1111,4 +1114,44 @@ test("ingredient formatter withholds percent_estimate on cached contaminated tre
 
   assert.equal(validUnrecognized[0].hasContaminatedNodes, false);
   assert.equal(validUnrecognized[0].nodes[0].percentEstimate, "53.97");
+});
+
+test("formatDisplayDecimal trims insignificant trailing zeros while preserving null and significant digits", () => {
+  assert.equal(formatDisplayDecimal(null), null);
+  assert.equal(formatDisplayDecimal("0.0000"), "0");
+  assert.equal(formatDisplayDecimal("-0.0000"), "0");
+  assert.equal(formatDisplayDecimal("279.0000"), "279");
+  assert.equal(formatDisplayDecimal("6.9000"), "6.9");
+  assert.equal(formatDisplayDecimal("2.0075"), "2.0075");
+  assert.equal(formatDisplayDecimal("0.0009"), "0.0009");
+  assert.equal(formatDisplayDecimal("100"), "100");
+  assert.equal(formatDisplayDecimal("N/A"), "N/A");
+});
+
+test("splitDataQualityWarnings separates actionable alerts from OFF editorial checklist tags", () => {
+  const result = splitDataQualityWarnings([
+    "off_state:en:nutrition-facts-completed",
+    "unrecognized_ingredient_taxonomy_nodes",
+    "off_dq_warning:en:environmental-score-packaging-unspecified-material",
+    "conflicting_ingredient_percentages",
+    "off_allergens_from_user_unverified",
+  ]);
+
+  assert.deepEqual(result.actionable, [
+    "unrecognized_ingredient_taxonomy_nodes",
+    "conflicting_ingredient_percentages",
+    "off_allergens_from_user_unverified",
+  ]);
+  assert.deepEqual(result.offChecklist, [
+    "off_state:en:nutrition-facts-completed",
+    "off_dq_warning:en:environmental-score-packaging-unspecified-material",
+  ]);
+  assert.match(
+    formatDataQualityWarningLabel("off_allergens_from_user_unverified"),
+    /not manufacturer-verified/i
+  );
+  assert.equal(
+    formatDataQualityWarningLabel("off_state:en:nutrition-facts-completed"),
+    "nutrition facts completed"
+  );
 });

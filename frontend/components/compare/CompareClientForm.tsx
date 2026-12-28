@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeftRight, GitCompare, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, GitCompare, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { safeValidateBarcode } from "@/lib/barcode";
@@ -82,25 +82,37 @@ export function CompareClientForm({
           >
             Product A barcode
           </label>
-          <Input
-            id="compare-barcode-a"
-            name="barcodeA"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="e.g. 8901058003017"
-            value={barcodeA}
-            onChange={(e) => {
-              setBarcodeA(e.target.value);
-              if (errorMsg) setErrorMsg(null);
-            }}
-            disabled={isPending}
-            className="font-mono"
-          />
+          <div className="relative">
+            <Input
+              id="compare-barcode-a"
+              name="barcodeA"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="e.g. 8901058003017"
+              value={barcodeA}
+              onChange={(e) => {
+                setBarcodeA(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              disabled={isPending}
+              className="pr-9 font-mono tabular-nums"
+            />
+            {barcodeA.length > 0 && !isPending && (
+              <button
+                type="button"
+                onClick={() => setBarcodeA("")}
+                aria-label="Clear Product A barcode"
+                className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex justify-center sm:pb-0.5">
+        <div className="flex justify-center sm:pb-1">
           <Button
             type="button"
             variant="outline"
@@ -108,7 +120,7 @@ export function CompareClientForm({
             onClick={handleSwap}
             disabled={isPending}
             aria-label="Swap Product A and Product B barcodes"
-            className="gap-1.5"
+            className="h-9 gap-1.5"
           >
             <ArrowLeftRight className="size-3.5" aria-hidden="true" />
             <span className="sm:hidden">Swap barcodes</span>
@@ -122,36 +134,48 @@ export function CompareClientForm({
           >
             Product B barcode
           </label>
-          <Input
-            id="compare-barcode-b"
-            name="barcodeB"
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="e.g. 3017620422003"
-            value={barcodeB}
-            onChange={(e) => {
-              setBarcodeB(e.target.value);
-              if (errorMsg) setErrorMsg(null);
-            }}
-            disabled={isPending}
-            className="font-mono"
-          />
+          <div className="relative">
+            <Input
+              id="compare-barcode-b"
+              name="barcodeB"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="e.g. 3017620422003"
+              value={barcodeB}
+              onChange={(e) => {
+                setBarcodeB(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              disabled={isPending}
+              className="pr-9 font-mono tabular-nums"
+            />
+            {barcodeB.length > 0 && !isPending && (
+              <button
+                type="button"
+                onClick={() => setBarcodeB("")}
+                aria-label="Clear Product B barcode"
+                className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-fg"
         >
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>Supports EAN-8, UPC-A, EAN-13, and GTIN-14.</span>
           <button
@@ -165,13 +189,18 @@ export function CompareClientForm({
               setBarcodeB("3017620422003");
               setErrorMsg(null);
             }}
-            className="font-medium text-foreground underline underline-offset-4 hover:text-primary disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex items-center rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
           >
-            Fill sample barcodes
+            Try Pazzta vs. Nutella
           </button>
         </div>
 
-        <Button type="submit" disabled={isPending} className="gap-2">
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isPending}
+          className="w-full gap-2 sm:w-auto"
+        >
           {isPending ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />

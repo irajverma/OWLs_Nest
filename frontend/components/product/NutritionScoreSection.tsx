@@ -17,11 +17,11 @@ interface NutritionScoreSectionProps {
 }
 
 const GRADE_BADGE_CLASSES: Readonly<Record<GradeBand, string>> = {
-  A: "border-emerald-600/35 bg-emerald-600/15 text-emerald-900 dark:text-emerald-200",
-  B: "border-lime-600/35 bg-lime-600/15 text-lime-900 dark:text-lime-200",
-  C: "border-amber-600/35 bg-amber-500/15 text-amber-900 dark:text-amber-200",
-  D: "border-orange-600/35 bg-orange-500/15 text-orange-900 dark:text-orange-200",
-  E: "border-red-600/35 bg-red-600/15 text-red-900 dark:text-red-200",
+  A: "border-success-border bg-success-bg text-success-fg",
+  B: "border-lime-600/35 bg-lime-600/15 text-lime-800 dark:text-lime-300",
+  C: "border-warning-border bg-warning-bg text-warning-fg",
+  D: "border-orange-500/35 bg-orange-500/15 text-orange-800 dark:text-orange-300",
+  E: "border-danger-border bg-danger-bg text-danger-fg",
 };
 
 const WARNING_LABELS: Readonly<Record<string, string>> = {
@@ -65,16 +65,16 @@ function ScorePointsSummary({ summary }: { summary: FormattedScoringSummary }) {
       : "N/A";
 
   return (
-    <dl className="grid gap-3 rounded-xl border border-border bg-muted/25 p-3.5 sm:grid-cols-3">
+    <dl className="grid gap-3 rounded-xl border border-border bg-surface-subtle/80 p-3.5 sm:grid-cols-3">
       <div>
         <dt className="text-xs text-muted-foreground">Negative points (N)</dt>
-        <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+        <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
           {summary.negativePoints ?? "N/A"}
         </dd>
       </div>
       <div>
         <dt className="text-xs text-muted-foreground">Positive points (P)</dt>
-        <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground">
+        <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
           {positiveText}
         </dd>
       </div>
@@ -94,20 +94,20 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
 
   return (
     <section aria-labelledby="nutrition-score-heading">
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle id="nutrition-score-heading" className="flex items-center gap-2 text-lg">
-              <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
+      <Card className="min-w-0">
+        <CardHeader className="flex flex-col gap-2 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <CardTitle id="nutrition-score-heading" className="flex items-center gap-2 text-base sm:text-lg">
+              <Sparkles className="size-4 text-primary" aria-hidden="true" />
               Nutrition Score
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs sm:text-sm">
               Provisional quality-gated score evaluated from eligible nutrition and category provenance rules.
             </CardDescription>
           </div>
           <Link
             href="/about/scoring"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             <HelpCircle className="size-3.5" aria-hidden="true" />
             Scoring methodology
@@ -118,11 +118,11 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
           {summary.status === "unavailable" && (
             <div
               role="status"
-              className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-4 text-sm"
+              className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-sm"
             >
               <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div className="space-y-1">
-                <p className="font-medium text-foreground">{summary.scoreHeadline}</p>
+                <p className="font-semibold text-foreground">{summary.scoreHeadline}</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {summary.unavailableReasonNotice}
                 </p>
@@ -131,10 +131,10 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
           )}
 
           {summary.status === "withheld" && summary.withholding && (
-            <div className="space-y-3 rounded-xl border border-amber-600/35 bg-amber-500/10 p-4">
+            <div className="space-y-3 rounded-xl border border-warning-border bg-warning-bg p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ShieldAlert className="size-4 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
+                  <ShieldAlert className="size-4 shrink-0 text-warning-fg" aria-hidden="true" />
                   <p className="text-sm font-semibold text-foreground">
                     {summary.withholding.title}
                   </p>
@@ -167,10 +167,10 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
 
           {(summary.status === "point" || summary.status === "interval") && (
             <div className="space-y-4">
-              <div className="flex flex-col gap-4 rounded-xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-4 rounded-xl border border-border bg-surface-subtle/80 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                    <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
                       {summary.scoreHeadline}
                     </span>
                     {summary.status === "point" && summary.grade && (
@@ -190,13 +190,13 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
                   </p>
                 </div>
 
-                <div className="w-full max-w-xs space-y-1.5">
-                  <div className="flex justify-between text-[11px] font-mono text-muted-foreground">
-                    <span>0</span>
-                    <span>Score scale (higher is better)</span>
-                    <span>100</span>
+                <div className="w-full max-w-xs space-y-2">
+                  <div className="flex justify-between text-[11px] font-mono text-muted-foreground tabular-nums">
+                    <span>0 (E)</span>
+                    <span>Quality scale</span>
+                    <span>100 (A)</span>
                   </div>
-                  <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="relative h-3 w-full overflow-hidden rounded-full bg-muted">
                     {summary.status === "point" && (
                       <div
                         className="h-full rounded-full bg-primary transition-all"
@@ -205,7 +205,7 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
                     )}
                     {summary.status === "interval" && (
                       <div
-                        className="absolute top-0 bottom-0 rounded-full bg-primary/70"
+                        className="absolute top-0 bottom-0 rounded-full bg-primary/75"
                         style={{
                           left: `${clampScorePercent(summary.scoreMin)}%`,
                           width: `${Math.max(
@@ -221,13 +221,13 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
               </div>
 
               {summary.status === "interval" && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-amber-600/30 bg-amber-500/10 px-4 py-3 text-xs text-foreground">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-xs text-warning-fg">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                   <div className="space-y-1">
-                    <p className="font-medium">
+                    <p className="font-semibold text-foreground">
                       Interval score reported due to missing optional positive nutrients
                     </p>
-                    <p className="text-muted-foreground">
+                    <p className="text-foreground/85">
                       Because {summary.missingInputLabels.join(" and ") || "positive nutrient values"}{" "}
                       could not be verified cleanly, OWL&apos;s Nest reports the exact possible score window rather than assuming 0 or full points.
                     </p>
@@ -240,7 +240,7 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
           )}
 
           {summary.warnings.length > 0 && (
-            <div className="space-y-1.5 rounded-lg border border-border bg-background px-3.5 py-2.5">
+            <div className="space-y-1.5 rounded-xl border border-border bg-card px-3.5 py-2.5">
               <p className="text-xs font-medium text-muted-foreground">Evaluation notes</p>
               <ul className="list-inside list-disc space-y-1 text-xs text-foreground/90">
                 {summary.warnings.map((w) => (

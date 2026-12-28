@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, HelpCircle, Info, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  HelpCircle,
+  Info,
+  ShieldAlert,
+} from "lucide-react";
+import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -13,7 +21,11 @@ import {
   buildPairwiseComparison,
   type SideComparisonSnapshot,
 } from "@/lib/compare";
-import type { FormattedNutritionRow, FormattedScoringSummary } from "@/lib/formatters";
+import {
+  formatDisplayDecimal,
+  type FormattedNutritionRow,
+  type FormattedScoringSummary,
+} from "@/lib/formatters";
 import type { ProductRouteViewModel } from "@/lib/product-view";
 
 interface ProductComparisonViewProps {
@@ -21,17 +33,70 @@ interface ProductComparisonViewProps {
   right: ProductRouteViewModel | null;
 }
 
-function renderCellValue(row: FormattedNutritionRow | null): string {
+function renderCellDisplay(row: FormattedNutritionRow | null): {
+  text: string;
+  tone: "available" | "conflicting" | "invalid" | "missing";
+} {
   if (!row) {
-    return "Not reported";
+    return { text: "Not reported", tone: "missing" };
   }
   if (row.isAvailable && row.value !== null) {
-    return row.unit ? `${row.value} ${row.unit}` : row.value;
+    const clean = formatDisplayDecimal(row.value) ?? row.value;
+    return {
+      text: row.unit ? `${clean} ${row.unit}` : clean,
+      tone: "available",
+    };
   }
-  if (row.isConflicting && row.reportedValue !== null) {
-    return `Conflicting (${row.reportedValue}${row.unit ? ` ${row.unit}` : ""})`;
+  if (row.isConflicting) {
+    const reported = row.reportedValue
+      ? formatDisplayDecimal(row.reportedValue) ?? row.reportedValue
+      : null;
+    return {
+      text: reported
+        ? `Conflicting (${reported}${row.unit ? ` ${row.unit}` : ""})`
+        : "Conflicting",
+      tone: "conflicting",
+    };
   }
-  return row.unavailableLabel ?? row.stateLabel;
+  if (row.isInvalid) {
+    return { text: "Rejected (invalid)", tone: "invalid" };
+  }
+  return {
+    text: row.unavailableLabel ?? row.stateLabel,
+    tone: "missing",
+  };
+}
+
+function getRelativePairWidths(
+  left: FormattedNutritionRow | null,
+  right: FormattedNutritionRow | null,
+  hasBasisMismatch: boolean
+): { leftPct: number; rightPct: number } | null {
+  if (
+    hasBasisMismatch ||
+    !left?.isAvailable ||
+    !right?.isAvailable ||
+    left.value === null ||
+    right.value === null
+  ) {
+    return null;
+  }
+  if ((left.unit ?? "") !== (right.unit ?? "")) {
+    return null;
+  }
+  const lv = Number(left.value);
+  const rv = Number(right.value);
+  if (!Number.isFinite(lv) || !Number.isFinite(rv) || lv < 0 || rv < 0) {
+    return null;
+  }
+  const max = Math.max(lv, rv);
+  if (max <= 0) {
+    return null;
+  }
+  return {
+    leftPct: Math.round((lv / max) * 100),
+    rightPct: Math.round((rv / max) * 100),
+  };
 }
 
 function ScoringPillSummary({ scoring }: { scoring: FormattedScoringSummary }) {
@@ -46,7 +111,7 @@ function ScoringPillSummary({ scoring }: { scoring: FormattedScoringSummary }) {
     );
   }
   return (
-    <Badge variant="success" className="font-mono">
+    <Badge variant="success" className="font-mono tabular-nums">
       {scoring.scoreHeadline} · {scoring.gradeHeadline}
     </Badge>
   );
@@ -61,11 +126,11 @@ function SideSummarySlot({
 }) {
   if (view === null) {
     return (
-      <Card className="min-w-0 border-dashed bg-muted/15">
+      <Card className="min-w-0 border-dashed bg-surface-subtle/70">
         <CardHeader className="min-w-0">
           <CardTitle className="text-base">{slotLabel}</CardTitle>
           <CardDescription>
-            No barcode entered for {slotLabel.toLowerCase()} yet.
+            Enter a barcode above for {slotLabel.toLowerCase()} to begin comparing.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -74,7 +139,7 @@ function SideSummarySlot({
 
   if (view.kind === "error") {
     return (
-      <Card className="min-w-0 border-destructive/30 bg-destructive/5">
+      <Card className="min-w-0 border-danger-border bg-danger-bg/50">
         <CardHeader className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">{slotLabel}</CardTitle>
@@ -82,7 +147,7 @@ function SideSummarySlot({
               {view.presentation.code}
             </Badge>
           </div>
-          <CardDescription className="wrap-anywhere text-destructive">
+          <CardDescription className="wrap-anywhere text-danger-fg font-medium">
             {view.presentation.title}
           </CardDescription>
         </CardHeader>
@@ -101,29 +166,60 @@ function SideSummarySlot({
 
   return (
     <Card className="min-w-0">
-      <CardHeader className="min-w-0 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">{slotLabel}</span>
-          <Badge variant="outline" className="font-mono wrap-anywhere">
-            {product.barcode}
-          </Badge>
+      <CardHeader className="min-w-0 pb-3">
+        <div className="flex items-start gap-3.5">
+          <ProductImage
+            imageUrl={product.identity.image_url}
+            thumbUrl={product.identity.image_thumb_url}
+            alt={displayName}
+            size="sm"
+            priority
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold tracking-wide text-primary uppercase">
+                {slotLabel}
+              </span>
+              <Badge variant="outline" className="font-mono text-[11px] wrap-anywhere tabular-nums">
+                {product.barcode}
+              </Badge>
+            </div>
+            <CardTitle className="text-base leading-snug wrap-anywhere">
+              {displayName}
+            </CardTitle>
+            <CardDescription className="text-xs wrap-anywhere">
+              {displayBrand}
+              {product.identity.quantity_text ? ` · ${product.identity.quantity_text}` : ""}
+            </CardDescription>
+          </div>
         </div>
-        <CardTitle className="text-base wrap-anywhere">{displayName}</CardTitle>
-        <CardDescription className="wrap-anywhere">{displayBrand}</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-0">
-        {product.provenance.freshness_warning && (
-          <Badge variant="warning">Stale cache</Badge>
-        )}
+      <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {product.provenance.freshness_warning && (
+            <Badge variant="warning">Stale cache</Badge>
+          )}
+          <ScoringPillSummary scoring={buildPairwiseSideScoring(product)} />
+        </div>
         <Link
           href={`/product/${encodeURIComponent(product.barcode)}`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          View full report
+          Full report
+          <ArrowUpRight className="size-3.5" aria-hidden="true" />
         </Link>
       </CardContent>
     </Card>
   );
+}
+
+function buildPairwiseSideScoring(
+  product: Extract<ProductRouteViewModel, { kind: "ok" }>["product"]
+): FormattedScoringSummary {
+  return buildPairwiseComparison(
+    { kind: "ok", submittedBarcode: product.barcode, product },
+    { kind: "ok", submittedBarcode: product.barcode, product }
+  )!.left.scoring;
 }
 
 function AllergenSnapshotCard({
@@ -134,30 +230,52 @@ function AllergenSnapshotCard({
   side: SideComparisonSnapshot;
 }) {
   return (
-    <div className="min-w-0 space-y-2 rounded-xl border border-border bg-muted/20 p-3.5 text-xs">
+    <div className="min-w-0 space-y-3 rounded-xl border border-border bg-surface-subtle/70 p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-foreground">{label}</p>
-        <Badge variant="outline" className="font-mono">
+        <p className="text-sm font-semibold text-foreground">{label}</p>
+        <Badge variant="outline" className="font-mono tabular-nums">
           {side.dataQuality.sourceCompletenessPercentLabel ?? "Completeness N/A"}
         </Badge>
       </div>
-      <div className="min-w-0 space-y-1 text-muted-foreground wrap-anywhere">
+
+      <div className="space-y-2">
+        <div className="space-y-1">
+          <span className="font-medium text-muted-foreground">Contains</span>
+          <div className="flex flex-wrap gap-1.5">
+            {side.allergens.contains.length > 0 ? (
+              side.allergens.contains.map((a) => (
+                <Badge key={a.allergenTag} variant="destructive">
+                  {a.allergenName}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-muted-foreground">None listed</span>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <span className="font-medium text-muted-foreground">May contain traces</span>
+          <div className="flex flex-wrap gap-1.5">
+            {side.allergens.mayContain.length > 0 ? (
+              side.allergens.mayContain.map((a) => (
+                <Badge key={a.allergenTag} variant="warning">
+                  {a.allergenName}
+                </Badge>
+              ))
+            ) : (
+              <span className="text-muted-foreground">
+                {side.allergens.isSafeToTreatAsFreeFrom
+                  ? "None declared"
+                  : "Not reported / unconfirmed"}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1 border-t border-border/80 pt-2.5 text-muted-foreground wrap-anywhere">
         <p>
-          <strong className="text-foreground">Contains:</strong>{" "}
-          {side.allergens.contains.length > 0
-            ? side.allergens.contains.map((a) => a.allergenName).join(", ")
-            : "None listed"}
-        </p>
-        <p>
-          <strong className="text-foreground">May contain:</strong>{" "}
-          {side.allergens.mayContain.length > 0
-            ? side.allergens.mayContain.map((a) => a.allergenName).join(", ")
-            : side.allergens.isSafeToTreatAsFreeFrom
-              ? "None declared"
-              : "Not reported / unconfirmed"}
-        </p>
-        <p>
-          <strong className="text-foreground">Status notice:</strong>{" "}
           {side.allergens.hasAnyUnknown || side.allergens.hasUnknownFallback
             ? "Contains unknown allergen fields — not verified allergen-free."
             : side.allergens.isSafeToTreatAsFreeFrom
@@ -167,7 +285,7 @@ function AllergenSnapshotCard({
                 : "Review full product report before dietary reliance."}
         </p>
         {side.allergens.conflicts.length > 0 && (
-          <p className="font-medium text-destructive">
+          <p className="font-semibold text-danger-fg">
             Allergen conflicts present ({side.allergens.conflicts.length}).
           </p>
         )}
@@ -189,7 +307,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
       {comparison === null && (left !== null || right !== null) && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs text-muted-foreground"
+          className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs text-muted-foreground"
         >
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p>
@@ -204,7 +322,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
           {comparison.sameProduct && (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs text-foreground"
+              className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground"
             >
               <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <p>
@@ -217,12 +335,14 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
           {comparison.hasBasisMismatch && comparison.basisMismatchReason && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-amber-600/35 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
+              className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
             >
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Measurement basis mismatch</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                <p className="font-semibold text-foreground">
+                  Measurement basis mismatch
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-foreground/85">
                   {comparison.basisMismatchReason}
                 </p>
               </div>
@@ -255,7 +375,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                 ).map(([title, side]) => (
                   <div
                     key={title}
-                    className="min-w-0 space-y-2 rounded-xl border border-border bg-muted/20 p-3.5"
+                    className="min-w-0 space-y-2 rounded-xl border border-border bg-surface-subtle/70 p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-muted-foreground">
@@ -275,7 +395,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
               </div>
 
               {!comparison.hasBasisMismatch && comparison.scoresDirectlyComparable ? (
-                <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+                <div className="flex items-center gap-2 text-xs text-success-fg">
                   <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
                   <span>
                     Both items share a compatible measurement basis ({comparison.left.scoring.basisLabel}) and pass scoring quality gates.
@@ -302,7 +422,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
             <CardHeader>
               <CardTitle className="text-base">Side-by-Side Nutrition Matrix</CardTitle>
               <CardDescription>
-                Exact reported Decimal strings preserved; zero values remain distinct from unknown or conflicting entries.
+                Compatible-basis values show proportional bars; conflicting, rejected, or missing values remain explicitly flagged.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0 sm:px-6 sm:pb-6">
@@ -320,49 +440,108 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
-                    {comparison.nutritionRows.map((row) => (
-                      <tr key={row.nutrientKey}>
-                        <td className="py-2.5 pr-4 font-medium text-foreground">
-                          {row.label}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-foreground">
-                          {renderCellValue(row.left)}
-                        </td>
-                        <td className="pl-4 py-2.5 font-mono text-xs text-foreground">
-                          {renderCellValue(row.right)}
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-border/80">
+                    {comparison.nutritionRows.map((row) => {
+                      const leftCell = renderCellDisplay(row.left);
+                      const rightCell = renderCellDisplay(row.right);
+                      const bars = getRelativePairWidths(
+                        row.left,
+                        row.right,
+                        comparison.hasBasisMismatch
+                      );
+                      return (
+                        <tr key={row.nutrientKey} className="hover:bg-surface-subtle/50">
+                          <td className="py-3 pr-4 font-medium text-foreground">
+                            {row.label}
+                          </td>
+                          {(
+                            [
+                              [leftCell, bars?.leftPct ?? null, "px-4"],
+                              [rightCell, bars?.rightPct ?? null, "pl-4"],
+                            ] as const
+                          ).map(([cell, pct, pad], colIdx) => (
+                            <td key={colIdx} className={`${pad} py-3 align-top`}>
+                              <div className="space-y-1.5">
+                                {cell.tone === "conflicting" || cell.tone === "invalid" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 font-mono text-xs font-medium text-warning-fg tabular-nums">
+                                    <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                                    {cell.text}
+                                  </span>
+                                ) : cell.tone === "missing" ? (
+                                  <span className="text-xs italic text-muted-foreground">
+                                    {cell.text}
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                                    {cell.text}
+                                  </span>
+                                )}
+                                {pct !== null && (
+                                  <div
+                                    aria-hidden="true"
+                                    className="h-1.5 w-36 overflow-hidden rounded-full bg-muted"
+                                  >
+                                    <div
+                                      className="h-full rounded-full bg-primary/75"
+                                      style={{ width: `${Math.max(4, pct)}%` }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
               {/* Mobile stacked rows (no horizontal overflow at 375px) */}
               <div className="divide-y divide-border md:hidden">
-                {comparison.nutritionRows.map((row) => (
-                  <div key={row.nutrientKey} className="space-y-1.5 px-4 py-3 text-xs">
-                    <p className="font-semibold text-foreground">{row.label}</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="min-w-0">
-                        <span className="block text-[11px] text-muted-foreground">
-                          A ({comparison.left.primaryBasis ?? "N/A"})
-                        </span>
-                        <span className="font-mono wrap-anywhere text-foreground">
-                          {renderCellValue(row.left)}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block text-[11px] text-muted-foreground">
-                          B ({comparison.right.primaryBasis ?? "N/A"})
-                        </span>
-                        <span className="font-mono wrap-anywhere text-foreground">
-                          {renderCellValue(row.right)}
-                        </span>
+                {comparison.nutritionRows.map((row) => {
+                  const leftCell = renderCellDisplay(row.left);
+                  const rightCell = renderCellDisplay(row.right);
+                  return (
+                    <div key={row.nutrientKey} className="space-y-2 px-4 py-3 text-xs">
+                      <p className="font-semibold text-foreground">{row.label}</p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block text-[11px] text-muted-foreground">
+                            A ({comparison.left.primaryBasis ?? "N/A"})
+                          </span>
+                          <span
+                            className={`font-mono wrap-anywhere tabular-nums ${
+                              leftCell.tone === "conflicting" || leftCell.tone === "invalid"
+                                ? "font-semibold text-warning-fg"
+                                : leftCell.tone === "missing"
+                                  ? "font-sans italic text-muted-foreground"
+                                  : "font-semibold text-foreground"
+                            }`}
+                          >
+                            {leftCell.text}
+                          </span>
+                        </div>
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block text-[11px] text-muted-foreground">
+                            B ({comparison.right.primaryBasis ?? "N/A"})
+                          </span>
+                          <span
+                            className={`font-mono wrap-anywhere tabular-nums ${
+                              rightCell.tone === "conflicting" || rightCell.tone === "invalid"
+                                ? "font-semibold text-warning-fg"
+                                : rightCell.tone === "missing"
+                                  ? "font-sans italic text-muted-foreground"
+                                  : "font-semibold text-foreground"
+                            }`}
+                          >
+                            {rightCell.text}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>

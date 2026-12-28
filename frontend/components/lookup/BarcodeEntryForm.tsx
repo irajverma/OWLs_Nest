@@ -2,15 +2,15 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Loader2, Search } from "lucide-react";
+import { AlertCircle, ArrowRight, Loader2, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { safeValidateBarcode } from "@/lib/barcode";
 
-const SAMPLE_BARCODES: readonly { code: string; label: string }[] = [
-  { code: "8901058003017", label: "EAN-13 (8901058003017)" },
-  { code: "3017620422003", label: "EAN-13 (3017620422003)" },
-  { code: "89080795", label: "EAN-8 (89080795)" },
+const SAMPLE_BARCODES: readonly { code: string; name: string; format: string }[] = [
+  { code: "8901058003017", name: "Maggi Pazzta Masala Penne", format: "EAN-13" },
+  { code: "3017620422003", name: "Nutella Hazelnut Spread", format: "EAN-13" },
+  { code: "89080795", name: "Maggi Masala Magic", format: "EAN-8" },
 ];
 
 export function BarcodeEntryForm() {
@@ -41,6 +41,15 @@ export function BarcodeEntryForm() {
     if (validationError !== null) {
       setValidationError(null);
     }
+  }
+
+  function handleClear() {
+    if (isBusy) {
+      return;
+    }
+    setRawBarcode("");
+    setValidationError(null);
+    inputRef.current?.focus();
   }
 
   function handleSampleSelect(code: string) {
@@ -108,21 +117,31 @@ export function BarcodeEntryForm() {
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="e.g. 3017620422003"
+              placeholder="Enter 8, 12, 13, or 14 digit barcode (e.g. 8901058003017)"
               value={rawBarcode}
               onChange={(event) => handleChange(event.target.value)}
               disabled={isBusy}
               aria-invalid={validationError !== null}
               aria-describedby={describedBy}
-              className="pl-10 font-mono tracking-wide"
+              className="pr-10 pl-10 font-mono tracking-wide tabular-nums"
             />
+            {rawBarcode.length > 0 && !isBusy && (
+              <button
+                type="button"
+                onClick={handleClear}
+                aria-label="Clear barcode input"
+                className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <Button
             type="submit"
             disabled={isBusy}
             size="lg"
-            className="h-11 shrink-0 px-5 cursor-pointer"
+            className="h-11 w-full shrink-0 px-5 sm:w-auto"
           >
             {isBusy ? (
               <>
@@ -131,7 +150,7 @@ export function BarcodeEntryForm() {
               </>
             ) : (
               <>
-                <span>Look up product</span>
+                <span>Inspect product</span>
                 <ArrowRight className="size-4" aria-hidden="true" />
               </>
             )}
@@ -139,8 +158,8 @@ export function BarcodeEntryForm() {
         </div>
 
         <p id={helpId} className="text-xs text-muted-foreground leading-relaxed">
-          Enter an 8, 12, 13, or 14 digit GS1 barcode (EAN-8, UPC-A, EAN-13, or
-          GTIN-14). Spaces around the number are trimmed automatically.
+          Supports GS1 EAN-8, UPC-A, EAN-13, and GTIN-14 barcodes. Verified locally
+          before querying the product cache and Open Food Facts v3.
         </p>
 
         {validationError !== null && (
@@ -148,7 +167,7 @@ export function BarcodeEntryForm() {
             id={errorId}
             role="alert"
             aria-live="polite"
-            className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+            className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-fg"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{validationError}</span>
@@ -156,21 +175,26 @@ export function BarcodeEntryForm() {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-xs text-muted-foreground">Try an example:</span>
-        {SAMPLE_BARCODES.map((sample) => (
-          <Button
-            key={sample.code}
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={isBusy}
-            onClick={() => handleSampleSelect(sample.code)}
-            className="font-mono cursor-pointer"
-          >
-            {sample.label}
-          </Button>
-        ))}
+      <div className="space-y-1.5 pt-1">
+        <p className="text-xs font-medium text-muted-foreground">
+          Try a sample product:
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {SAMPLE_BARCODES.map((sample) => (
+            <button
+              key={sample.code}
+              type="button"
+              disabled={isBusy}
+              onClick={() => handleSampleSelect(sample.code)}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+            >
+              <span className="font-medium text-foreground">{sample.name}</span>
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                {sample.code}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </form>
   );

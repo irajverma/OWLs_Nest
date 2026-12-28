@@ -212,3 +212,30 @@ test("ProductErrorView renders an h1 heading and next.config.ts defines baseline
   assert.match(nextConfig, /Referrer-Policy/);
   assert.match(nextConfig, /camera=\(self\)/);
 });
+
+test("UI redesign preserves safety visibility, mobile nutrition cards, and footer-scoped telemetry", () => {
+  const homePage = readFrontendSource("app/page.tsx");
+  const footer = readFrontendSource("components/layout/Footer.tsx");
+  assert.doesNotMatch(homePage, /HealthStatusIndicator/);
+  assert.match(footer, /<HealthStatusIndicator\b/);
+
+  const nutritionSection = readFrontendSource(
+    "components/product/NutritionSection.tsx"
+  );
+  assert.match(nutritionSection, /\bmd:hidden\b/);
+  assert.match(nutritionSection, /SegmentedControl/);
+
+  const ingredientsSection = readFrontendSource(
+    "components/product/IngredientsSection.tsx"
+  );
+  assert.match(ingredientsSection, /Original ingredient statement/);
+  const origIdx = ingredientsSection.indexOf("Original ingredient statement");
+  const discIdx = ingredientsSection.indexOf("<DisclosureSection");
+  assert.ok(origIdx > 0 && discIdx > origIdx, "Original ingredient statement must remain visible outside collapsible tree disclosure");
+
+  const dataQualitySection = readFrontendSource(
+    "components/product/DataQualityProvenanceSection.tsx"
+  );
+  assert.match(dataQualitySection, /splitDataQualityWarnings/);
+  assert.match(dataQualitySection, /Data quality alerts/);
+});

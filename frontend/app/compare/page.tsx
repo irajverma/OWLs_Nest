@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, HelpCircle } from "lucide-react";
 import { CompareClientForm } from "@/components/compare/CompareClientForm";
 import { ProductComparisonView } from "@/components/compare/ProductComparisonView";
 import { buttonVariants } from "@/components/ui/button";
@@ -38,14 +38,14 @@ function CompareLoadingSkeleton() {
           <div className="h-5 w-48 animate-pulse rounded bg-muted" />
           <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
         </CardHeader>
-        <CardContent className="h-28 animate-pulse rounded bg-muted/50" />
+        <CardContent className="h-28 animate-pulse rounded-xl bg-muted/60" />
       </Card>
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
-          <CardHeader className="h-32 animate-pulse rounded bg-muted/50" />
+          <CardHeader className="h-32 animate-pulse rounded-2xl bg-muted/60" />
         </Card>
         <Card>
-          <CardHeader className="h-32 animate-pulse rounded bg-muted/50" />
+          <CardHeader className="h-32 animate-pulse rounded-2xl bg-muted/60" />
         </Card>
       </div>
     </div>
@@ -65,11 +65,11 @@ async function CompareContent({ searchParams }: ComparePageProps) {
   return (
     <>
       <Card>
-        <CardHeader>
+        <CardHeader className="pb-4">
           <CardTitle className="text-base">Select two products by barcode</CardTitle>
           <CardDescription>
             Both sides reuse the live product lookup API and preserve individual
-            error handling if one item cannot be loaded.
+            error states if one product cannot be loaded.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -87,7 +87,7 @@ async function CompareContent({ searchParams }: ComparePageProps) {
 
 export default function ComparePage({ searchParams }: ComparePageProps) {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/"
@@ -98,23 +98,24 @@ export default function ComparePage({ searchParams }: ComparePageProps) {
         </Link>
         <Link
           href="/about/scoring"
-          className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
+          <HelpCircle className="size-3.5" aria-hidden="true" />
           How scoring comparison works
         </Link>
       </div>
 
       <section className="space-y-2">
-        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+        <p className="text-xs font-semibold tracking-wider text-primary uppercase">
           Side-by-side product check
         </p>
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           Compare Packaged Food Products
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Look up two barcodes concurrently to compare reported nutrition values,
-          provisional nutrition scores, allergen disclosures, and source
-          completeness without leaving unknown fields ambiguous.
+          Compare reported nutrition values, provisional scores, allergen
+          disclosures, and source completeness side by side without masking
+          incompatible measurement bases or unknown fields.
         </p>
       </section>
 

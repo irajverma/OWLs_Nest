@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 
 export default function NotFound() {
@@ -16,11 +15,13 @@ export default function NotFound() {
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-muted/40">
-                <FileQuestion className="size-5 text-muted-foreground" aria-hidden="true" />
+            <div className="flex items-center gap-3">
+              <div className="inline-flex size-10 items-center justify-center rounded-xl border border-border bg-surface-subtle">
+                <FileQuestion className="size-5 text-primary" aria-hidden="true" />
               </div>
-              <CardTitle className="text-xl">Page not found</CardTitle>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
+                Page not found
+              </h1>
             </div>
             <Badge variant="outline">HTTP 404</Badge>
           </div>
@@ -30,7 +31,7 @@ export default function NotFound() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground leading-relaxed">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             Return to the barcode lookup page to inspect a packaged food
             product by EAN-8, UPC-A, EAN-13, or GTIN-14 barcode.
           </p>
