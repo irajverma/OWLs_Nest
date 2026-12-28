@@ -91,9 +91,9 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-lg text-base leading-relaxed text-[#485C52] sm:text-lg dark:text-[#CBD9CF]">
-                Inspect packaged food labels in seconds—get normalized nutrition
-                facts, original ingredient text, allergen safety notices, and
-                fail-closed A–E scoring transparency.
+                Inspect packaged food labels in seconds—get a clear nutrition score
+                out of 10, key label warnings, ingredients, and honest allergen
+                safety notices.
               </p>
             </div>
 
@@ -142,16 +142,16 @@ export default function HomePage() {
               className="flex items-center gap-3 rounded-xl px-2 py-1 transition-colors hover:bg-[#E0EDE1]/70 dark:hover:bg-[#20312A]"
             >
               <span
-                className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full font-heading text-base font-extrabold shadow-2xs ${GRADE_SCALE_BY_BAND.A.badgeClass}`}
+                className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full px-3 font-mono text-sm font-extrabold shadow-2xs ${GRADE_SCALE_BY_BAND.A.badgeClass}`}
               >
-                A
+                8.0
               </span>
               <div>
                 <p className="text-sm font-bold text-[#26342D] dark:text-[#F5F7EF]">
-                  Nutrition Score
+                  Score Out of 10
                 </p>
                 <p className="text-xs text-[#4B5E54] dark:text-[#B6C9BE]">
-                  0–100 provisional quality rating
+                  Simple 0–10 nutrition rating
                 </p>
               </div>
             </a>
@@ -164,18 +164,16 @@ export default function HomePage() {
                 {GRADE_SCALE_BANDS_A_TO_E.map((band) => (
                   <span
                     key={band.grade}
-                    className={`inline-flex size-6 items-center justify-center rounded-full font-heading text-[11px] font-extrabold ${band.badgeClass}`}
-                  >
-                    {band.grade}
-                  </span>
+                    className={`inline-flex size-4 items-center justify-center rounded-full ${band.badgeClass}`}
+                  />
                 ))}
               </div>
               <div>
                 <p className="text-sm font-bold text-[#26342D] dark:text-[#F5F7EF]">
-                  A–E Grading
+                  Clear Label Warnings
                 </p>
                 <p className="text-xs text-[#4B5E54] dark:text-[#B6C9BE]">
-                  Illustrative A–E scale
+                  Sodium, sugar, fat &amp; allergens
                 </p>
               </div>
             </a>

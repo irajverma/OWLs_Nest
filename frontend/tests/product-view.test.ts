@@ -19,8 +19,10 @@ import {
 } from "../lib/product-view";
 import {
   formatScoringSummary,
+  formatScoreOutOf10,
   GRADE_SCALE_BANDS_E_TO_A,
 } from "../lib/formatters";
+import { buildConsumerWarnings } from "../lib/warnings";
 import type {
   ProductNutritionResponse,
   ProductResponse,
@@ -567,11 +569,35 @@ test("buildGaugeDisplayModel and buildScoreInterpretation handle point, interval
   const pointGauge = buildGaugeDisplayModel(point);
   assert.equal(pointGauge.mode, "point");
   assert.equal(pointGauge.scorePercent, 74);
-  assert.equal(pointGauge.centerValueText, "74");
+  assert.equal(pointGauge.centerValueText, "7.4");
+  assert.equal(pointGauge.centerUnitText, "/ 10");
   assert.equal(pointGauge.activeGrade, "B");
   const pointInterp = buildScoreInterpretation(point);
-  assert.match(pointInterp.headline, /Grade B/);
-  assert.match(pointInterp.body, /N = 8 negative points and P = 4 positive points/);
+  assert.match(pointInterp.headline, /7\.4 \/ 10/);
+  assert.match(pointInterp.body, /Rated 7\.4 out of 10/);
+
+  const v2BoundedInterp = buildScoreInterpretation(
+    formatScoringSummary({
+      ...pointScoring,
+      engine_version: "v2.0.0",
+      sugar_basis: "bounded_total_sugars_interval",
+      is_interval: true,
+      score: null,
+      score_min: "86.00",
+      score_max: "88.00",
+      grade: "A",
+      grade_min: "A",
+      grade_max: "A",
+      missing_inputs: ["100g:added_sugars"],
+      policy_status: "provisional_launch",
+    })
+  );
+  assert.match(v2BoundedInterp.body, /total sugars/);
+
+  assert.equal(formatScoreOutOf10("0.00"), "0.0");
+  assert.equal(formatScoreOutOf10("60.00"), "6.0");
+  assert.equal(formatScoreOutOf10("80.00"), "8.0");
+  assert.equal(formatScoreOutOf10("100.00"), "10.0");
 
   const intervalScoring: ProductScoringResponse = {
     ...pointScoring,
@@ -590,6 +616,118 @@ test("buildGaugeDisplayModel and buildScoreInterpretation handle point, interval
   assert.equal(intervalGauge.minPercent, 56);
   assert.equal(intervalGauge.maxPercent, 66);
   assert.deepEqual(intervalGauge.intervalGrades, ["C", "B"]);
+});
+
+test("buildConsumerWarnings produces evidence-based warnings without guessing missing/conflicting nutrients", () => {
+  const rep = makeRepresentativeProduct();
+  const warnings = buildConsumerWarnings(rep);
+  assert.ok(warnings.some((w) => w.id === "dq-conflicting-nutrition"));
+  assert.ok(!warnings.some((w) => w.id === "nutrient-high-sodium"));
+
+  const fullProduct: ProductResponse = {
+    ...rep,
+    nutrition: {
+      facts: [
+        {
+          nutrient_key: "sodium",
+          basis: "100g",
+          value: "0.8500",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.85",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "added_sugars",
+          basis: "100g",
+          value: "18.0000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "18",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "saturated_fat",
+          basis: "100g",
+          value: "8.2000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "inferred",
+          source_name: "open_food_facts",
+          raw_value_text: "8.2",
+          raw_unit: "g",
+          issue: null,
+        },
+      ],
+      missing_fields: [],
+    },
+    allergens: {
+      items: [
+        {
+          allergen_tag: "en:milk",
+          allergen_name: "Milk",
+          status: "contains",
+          source: "declared",
+          raw_tag: "en:milk",
+        },
+        {
+          allergen_tag: "en:soybeans",
+          allergen_name: "Soybeans",
+          status: "contains",
+          source: "inferred",
+          raw_tag: "en:soy",
+        },
+      ],
+      conflicts: [],
+    },
+    ingredients: [
+      {
+        language: "en",
+        raw_text: "Water, Sucralose (E955), Natural caffeine extract, Palm oil.",
+        parse_status: "raw_only",
+        source_name: "open_food_facts",
+        parsed_items: null,
+      },
+    ],
+  };
+
+  const fullWarnings = buildConsumerWarnings(fullProduct);
+  const ids = new Set(fullWarnings.map((w) => w.id));
+  assert.ok(ids.has("nutrient-high-sodium"));
+  assert.ok(ids.has("nutrient-high-added-sugar"));
+  assert.ok(ids.has("nutrient-high-saturated-fat"));
+  assert.ok(ids.has("allergen-contains-declared"));
+  const inferredAllergen = fullWarnings.find((w) => w.id === "allergen-contains-inferred");
+  assert.equal(inferredAllergen?.evidenceType, "inferred");
+  assert.ok(ids.has("ingredient-artificial-sweeteners"));
+  assert.ok(ids.has("ingredient-caffeine-mentioned"));
+  assert.ok(!ids.has("nutrient-high-caffeine"));
+  assert.ok(ids.has("ingredient-palm-oil"));
+
+  const dqErrProduct: ProductResponse = {
+    ...rep,
+    nutrition: { facts: [], missing_fields: [] },
+    data_quality: {
+      source_completeness_score: "0.36",
+      source_completeness_origin: "open_food_facts",
+      field_states: {},
+      warnings: ["v36_modifier_excluded:100g:energy_kj:~"],
+      errors: [
+        "off_dq_error:en:nutrition-packaging-as-sold-100g-energy-value-in-kcal-does-not-match-value-computed-from-other-nutrients",
+      ],
+    },
+  };
+  const dqWarnings = buildConsumerWarnings(dqErrProduct);
+  assert.ok(dqWarnings.some((w) => w.id === "dq-source-quality-errors"));
 });
 
 test("buildNutritionHighlights aligns 6 core nutrients preserving zero, unknown, conflicting, and invalid states", () => {

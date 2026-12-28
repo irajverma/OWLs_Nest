@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { DisclosureSection } from "@/components/ui/disclosure";
 import {
   formatDisplayDecimal,
   formatNutrientLabel,
@@ -217,35 +218,38 @@ export function NutritionSection({
   return (
     <section id="nutrition" aria-labelledby="nutrition-heading">
       <Card className="min-w-0">
-        <CardHeader className="space-y-3">
+        <CardHeader className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Scale className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle id="nutrition-heading">Nutrition information</CardTitle>
+              <CardTitle id="nutrition-heading">Full Nutrition Details</CardTitle>
             </div>
             <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
           </div>
 
           <CardDescription>
-            Normalized Open Food Facts values separated by measurement basis.
-            Missing values remain explicitly unknown rather than zero, and
-            conflicting readings are disclosed rather than silently replaced.
+            Complete nutrient breakdown across per-100 g, per-100 ml, and per-serving
+            bases, including source notes and missing fields.
           </CardDescription>
-
-          {tabOptions.length > 0 && (
-            <div className="pt-1">
-              <SegmentedControl
-                value={selectedTab}
-                onValueChange={setSelectedTab}
-                options={tabOptions}
-                ariaLabel="Nutrition measurement basis"
-              />
-            </div>
-          )}
         </CardHeader>
 
-        <CardContent className="space-y-6">
-          {sections.length === 0 ? (
+        <CardContent className="space-y-4">
+          <DisclosureSection
+            title="View full nutrition details"
+            subtitle="All nutrients, measurement-basis selector, normalization origins, and raw label values"
+            defaultOpen={false}
+          >
+            <div className="space-y-5 pt-1">
+              {tabOptions.length > 0 && (
+                <SegmentedControl
+                  value={selectedTab}
+                  onValueChange={setSelectedTab}
+                  options={tabOptions}
+                  ariaLabel="Nutrition measurement basis"
+                />
+              )}
+
+              {sections.length === 0 ? (
             <div className="rounded-xl border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
               No nutrition facts or nutrient-basis records were reported for this
               product. Missing nutrition values should not be treated as zero.
@@ -377,6 +381,8 @@ export function NutritionSection({
               </section>
             ))
           )}
+            </div>
+          </DisclosureSection>
         </CardContent>
       </Card>
     </section>

@@ -7,6 +7,7 @@ import {
   Info,
   ShieldAlert,
 } from "lucide-react";
+import { ConsumerWarningsList } from "@/components/product/ConsumerWarningsList";
 import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { DisclosureSection } from "@/components/ui/disclosure";
 import {
   buildPairwiseComparison,
   type SideComparisonSnapshot,
@@ -29,6 +31,7 @@ import {
   type FormattedScoringSummary,
 } from "@/lib/formatters";
 import type { ProductRouteViewModel } from "@/lib/product-view";
+import { buildConsumerWarnings } from "@/lib/warnings";
 
 interface ProductComparisonViewProps {
   left: ProductRouteViewModel | null;
@@ -103,13 +106,15 @@ function getRelativePairWidths(
 }
 
 function ScoringPillSummary({ scoring }: { scoring: FormattedScoringSummary }) {
-  if (scoring.status === "unavailable") {
-    return <Badge variant="secondary">Score unavailable</Badge>;
-  }
-  if (scoring.status === "withheld") {
+  if (scoring.status === "unavailable" || scoring.status === "withheld") {
+    const isOutOfScope = scoring.unavailabilityKind === "out_of_scope";
     return (
-      <Badge variant="warning" title={scoring.withholding?.description}>
-        Withheld ({scoring.withholding?.code ?? "unknown"})
+      <Badge
+        variant={isOutOfScope ? "secondary" : "outline"}
+        title={scoring.withholding?.description ?? undefined}
+        className="max-w-full whitespace-normal text-left wrap-anywhere"
+      >
+        {scoring.scoreHeadline}
       </Badge>
     );
   }
@@ -125,12 +130,12 @@ function ScoringMedallionBadge({ scoring }: { scoring: FormattedScoringSummary }
     return (
       <div className="inline-flex items-center gap-2">
         <span
-          className={`inline-flex size-8 items-center justify-center rounded-full font-heading text-sm font-extrabold ${GRADE_SCALE_BY_BAND[scoring.grade].badgeClass}`}
+          className={`inline-flex h-8 items-center justify-center rounded-full px-3 font-mono text-xs font-extrabold ${GRADE_SCALE_BY_BAND[scoring.grade].badgeClass}`}
         >
-          {scoring.grade}
+          {scoring.score10 ?? "?"} / 10
         </span>
-        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-          {scoring.scoreHeadline}
+        <span className="text-xs font-semibold text-foreground wrap-anywhere">
+          {scoring.gradeHeadline}
         </span>
       </div>
     );
@@ -412,12 +417,23 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                       <ScoringPillSummary scoring={side.scoring} />
                     </div>
                     <p className="wrap-anywhere text-xs text-muted-foreground">
-                      {side.scoring.status === "withheld" && side.scoring.withholding
-                        ? side.scoring.withholding.description
+                      {side.scoring.status === "withheld"
+                        ? side.scoring.unavailabilityKind === "out_of_scope"
+                          ? side.scoring.withholding?.description
+                          : "Not enough reliable data to calculate a nutrition rating out of 10."
                         : side.scoring.status === "unavailable"
                           ? side.scoring.unavailableReasonNotice
-                          : side.scoring.profileLabel ?? "Active scoring profile"}
+                          : side.scoring.profileLabel ?? "Active nutrition rating"}
                     </p>
+                    <DisclosureSection
+                      title={`Warnings & cautions (${buildConsumerWarnings(side.product).length})`}
+                      defaultOpen={buildConsumerWarnings(side.product).length > 0 && buildConsumerWarnings(side.product).length <= 3}
+                    >
+                      <ConsumerWarningsList
+                        warnings={buildConsumerWarnings(side.product)}
+                        compact
+                      />
+                    </DisclosureSection>
                   </div>
                 ))}
               </div>

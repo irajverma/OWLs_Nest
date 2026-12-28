@@ -421,17 +421,16 @@ export function buildGaugeDisplayModel(
 ): GaugeDisplayModel {
   if (summary.status === "point") {
     const pct = clampGaugePercent(summary.score);
-    const cleanScore =
-      summary.score !== null
-        ? formatDisplayDecimal(summary.score) ?? summary.score
-        : "?";
+    const clean10 =
+      summary.score10 ??
+      (summary.score !== null ? formatDisplayDecimal(summary.score) ?? summary.score : "?");
     return {
       mode: "point",
       scorePercent: pct,
       minPercent: null,
       maxPercent: null,
-      centerValueText: cleanScore,
-      centerUnitText: "/ 100",
+      centerValueText: clean10,
+      centerUnitText: "/ 10",
       gradeText: summary.gradeHeadline,
       activeGrade: summary.grade,
       intervalGrades: summary.grade ? [summary.grade] : [],
@@ -441,14 +440,8 @@ export function buildGaugeDisplayModel(
   if (summary.status === "interval") {
     const minPct = clampGaugePercent(summary.scoreMin);
     const maxPct = clampGaugePercent(summary.scoreMax);
-    const cleanMin =
-      summary.scoreMin !== null
-        ? formatDisplayDecimal(summary.scoreMin) ?? summary.scoreMin
-        : "?";
-    const cleanMax =
-      summary.scoreMax !== null
-        ? formatDisplayDecimal(summary.scoreMax) ?? summary.scoreMax
-        : "?";
+    const cleanMin = summary.score10Min ?? "?";
+    const cleanMax = summary.score10Max ?? "?";
     const bandOrder: readonly GradeBand[] = ["E", "D", "C", "B", "A"];
     const startIdx = summary.gradeMin ? bandOrder.indexOf(summary.gradeMin) : -1;
     const endIdx = summary.gradeMax ? bandOrder.indexOf(summary.gradeMax) : -1;
@@ -464,7 +457,7 @@ export function buildGaugeDisplayModel(
       minPercent: minPct,
       maxPercent: maxPct,
       centerValueText: `${cleanMin}–${cleanMax}`,
-      centerUnitText: "/ 100",
+      centerUnitText: "/ 10",
       gradeText: summary.gradeHeadline,
       activeGrade: summary.gradeMin === summary.gradeMax ? summary.gradeMin : null,
       intervalGrades,
@@ -472,14 +465,17 @@ export function buildGaugeDisplayModel(
   }
 
   if (summary.status === "withheld") {
+    const isOutOfScope = summary.unavailabilityKind === "out_of_scope";
     return {
       mode: "withheld",
       scorePercent: null,
       minPercent: null,
       maxPercent: null,
-      centerValueText: "Withheld",
+      centerValueText: isOutOfScope ? "Not rated" : "No rating",
       centerUnitText: null,
-      gradeText: "Quality gates stopped",
+      gradeText: isOutOfScope
+        ? "Outside rating scope"
+        : "Not enough reliable data to rate",
       activeGrade: null,
       intervalGrades: [],
     };
@@ -490,9 +486,9 @@ export function buildGaugeDisplayModel(
     scorePercent: null,
     minPercent: null,
     maxPercent: null,
-    centerValueText: "—",
+    centerValueText: "No rating",
     centerUnitText: null,
-    gradeText: "Unavailable",
+    gradeText: "Not enough reliable data to rate",
     activeGrade: null,
     intervalGrades: [],
   };
@@ -508,62 +504,56 @@ export function buildScoreInterpretation(
   summary: FormattedScoringSummary
 ): ScoreInterpretationModel {
   if (summary.status === "point") {
-    const cleanScore =
-      summary.score !== null
-        ? formatDisplayDecimal(summary.score) ?? summary.score
-        : "?";
-    const profileDesc = summary.profileLabel ?? "Eligible nutrition profile";
-    const pointsParts: string[] = [];
-    if (summary.negativePoints !== null) {
-      pointsParts.push(`N = ${summary.negativePoints} negative points`);
-    }
-    if (
-      summary.positivePointsMin !== null &&
-      summary.positivePointsMax !== null
-    ) {
-      const pVal =
-        summary.positivePointsMin === summary.positivePointsMax
-          ? `${summary.positivePointsMin}`
-          : `${summary.positivePointsMin}–${summary.positivePointsMax}`;
-      pointsParts.push(`P = ${pVal} positive points`);
-    }
-    const pointsClause =
-      pointsParts.length > 0 ? ` using ${pointsParts.join(" and ")}` : "";
+    const clean10 = summary.score10 ?? "?";
+    const profileShort =
+      summary.basis === "100ml" ? "per 100 ml beverage" : "per 100 g food";
     const capClause = summary.proteinCapped
-      ? " Protein points are withheld because N ≥ 11."
+      ? " Higher salt, sugar, or saturated-fat load limits protein credit."
       : "";
+    if (summary.sugarBasis === "water_zero_declared") {
+      return {
+        headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
+        body: "Plain drinking water carries OWL's clean-hydration baseline rating of 8.0 out of 10.",
+        withholdingCode: null,
+      };
+    }
     return {
-      headline: `${summary.gradeHeadline} (${cleanScore} / 100)`,
-      body: `Evaluated on the ${profileDesc.toLowerCase()}${pointsClause}.${capClause}`,
+      headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
+      body: `Rated ${clean10} out of 10 based on reported ${profileShort} energy, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
       withholdingCode: null,
     };
   }
 
   if (summary.status === "interval") {
-    const missingText =
-      summary.missingInputLabels.length > 0
-        ? summary.missingInputLabels.join(" and ")
-        : "optional positive nutrients";
+    const boundedSugarsClause =
+      summary.sugarBasis === "bounded_total_sugars_interval"
+        ? " Added sugars were not listed separately, so the score reflects an estimated range using total sugars."
+        : " Some beneficial nutrients (such as fiber or protein) were missing, so an honest rating range is shown instead of guessing.";
     return {
-      headline: `${summary.gradeHeadline} (${summary.scoreHeadline})`,
-      body: `Exact point spread reported because verified ${missingText.toLowerCase()} were unavailable rather than assuming 0 or full points.`,
+      headline: `${summary.scoreHeadline} — ${summary.gradeHeadline}`,
+      body: `Estimated rating range.${boundedSugarsClause}`,
       withholdingCode: null,
     };
   }
 
   if (summary.status === "withheld" && summary.withholding) {
+    const isOutOfScope = summary.unavailabilityKind === "out_of_scope";
     return {
-      headline: summary.withholding.title,
-      body: summary.withholding.description,
+      headline: isOutOfScope
+        ? summary.withholding.title
+        : "Not enough reliable data to rate",
+      body: isOutOfScope
+        ? summary.withholding.description
+        : `${summary.withholding.description} OWL leaves the product unrated rather than inventing a score.`,
       withholdingCode: summary.withholding.code,
     };
   }
 
   return {
-    headline: summary.scoreHeadline,
+    headline: "Not enough reliable data to rate",
     body:
       summary.unavailableReasonNotice ??
-      "No nutrition score is attached to this product response.",
+      "No nutrition rating is available yet because complete nutrition details are missing.",
     withholdingCode: null,
   };
 }

@@ -158,14 +158,17 @@ test("buildProductPageMetadata filters unsafe images and preserves null vs score
     product: makeProduct({
       scoring: makeScoring({
         is_interval: true,
+        score: null,
+        score_min: "55.00",
+        score_max: "68.00",
         grade: null,
-        grade_min: "B",
-        grade_max: "C",
+        grade_min: "C",
+        grade_max: "B",
       }),
     }),
   };
   const metaInterval = buildProductPageMetadata(intervalView);
-  assert.ok(String(metaInterval.description).includes("Provisional nutrition grade B\u2013C."));
+  assert.ok(String(metaInterval.description).includes("Provisional nutrition score 5.5\u20136.8 out of 10."));
 
   const withheldView: ProductRouteViewModel = {
     kind: "ok",
@@ -181,7 +184,7 @@ test("buildProductPageMetadata filters unsafe images and preserves null vs score
     }),
   };
   const metaWithheld = buildProductPageMetadata(withheldView);
-  assert.ok(String(metaWithheld.description).includes("Nutrition grade withheld"));
+  assert.ok(String(metaWithheld.description).includes("Not enough reliable data to rate."));
 });
 
 test("buildProductPageMetadata sets noindex only for terminal missing/invalid barcode errors", () => {

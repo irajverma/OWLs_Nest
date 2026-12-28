@@ -12,7 +12,6 @@ interface NutritionScoreGaugeProps {
 const CX = 160;
 const CY = 152;
 const RADIUS = 108;
-const LABEL_RADIUS = 132;
 const STROKE_WIDTH = 20;
 
 const BAND_STROKE_CLASSES: Readonly<Record<GradeBand, string>> = {
@@ -36,7 +35,11 @@ function pointOnArc(
   };
 }
 
-function describeArc(startPercent: number, endPercent: number, radius: number = RADIUS): string {
+function describeArc(
+  startPercent: number,
+  endPercent: number,
+  radius: number = RADIUS
+): string {
   const start = pointOnArc(startPercent, radius);
   const end = pointOnArc(endPercent, radius);
   return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`;
@@ -60,14 +63,12 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
 
   const ariaLabel =
     model.mode === "point"
-      ? `Nutrition score gauge: ${model.centerValueText} out of 100, ${model.gradeText ?? ""}`
+      ? `Nutrition rating: ${model.centerValueText} out of 10, ${model.gradeText ?? ""}`
       : model.mode === "interval"
-        ? `Nutrition score gauge range: ${model.centerValueText} out of 100, ${model.gradeText ?? ""}`
-        : model.mode === "withheld"
-          ? "Nutrition score gauge: score withheld by quality gates"
-          : "Nutrition score gauge: score not available yet";
+        ? `Nutrition rating range: ${model.centerValueText} out of 10, ${model.gradeText ?? ""}`
+        : "Nutrition rating: Not enough reliable data to rate";
 
-  const activeGradeSpec = model.activeGrade
+  const activeBandSpec = model.activeGrade
     ? GRADE_SCALE_BY_BAND[model.activeGrade]
     : null;
 
@@ -92,7 +93,7 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             strokeDasharray="3 4"
           />
 
-          {/* Five distinct E (Red) -> D (Orange) -> C (Yellow) -> B (Blue) -> A (Green) segments */}
+          {/* Five color tiers along the 0 -> 10 scale */}
           {GRADE_SCALE_BANDS_E_TO_A.map((band) => {
             const isHighlighted =
               model.mode === "point"
@@ -105,7 +106,7 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
                 ? isHighlighted
                   ? "opacity-100"
                   : "opacity-35"
-                : "opacity-28";
+                : "opacity-20";
 
             return (
               <path
@@ -119,7 +120,6 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             );
           })}
 
-          {/* Interval active span highlight */}
           {hasInterval && safeMax > safeMin && (
             <path
               d={describeArc(safeMin, safeMax, RADIUS + 14)}
@@ -130,7 +130,6 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             />
           )}
 
-          {/* Point score radial pointer tick + arc marker puck */}
           {pointMarker && pointInner && pointOuter && (
             <g>
               <line
@@ -152,7 +151,6 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             </g>
           )}
 
-          {/* Interval dual endpoint markers */}
           {intervalMinPt && intervalMaxPt && (
             <g>
               <circle
@@ -172,29 +170,7 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             </g>
           )}
 
-          {/* Outer grade letter ticks: E, D, C, B, A */}
-          {GRADE_SCALE_BANDS_E_TO_A.map((band) => {
-            const mid = pointOnArc((band.min + Math.min(100, band.max)) / 2, LABEL_RADIUS);
-            const isCurrent =
-              model.activeGrade === band.grade ||
-              model.intervalGrades.includes(band.grade);
-            return (
-              <text
-                key={`label-${band.grade}`}
-                x={mid.x}
-                y={mid.y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                className={`font-heading text-[11px] font-bold ${
-                  isCurrent ? "fill-foreground" : "fill-muted-foreground"
-                }`}
-              >
-                {band.grade}
-              </text>
-            );
-          })}
-
-          {/* 0 and 100 scale endpoints */}
+          {/* 0 and 10 scale endpoints */}
           <text
             x={CX - RADIUS}
             y={CY + 24}
@@ -209,20 +185,20 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             textAnchor="middle"
             className="font-mono text-[11px] font-semibold fill-muted-foreground"
           >
-            100
+            10
           </text>
         </svg>
 
-        {/* Centered numeric score, grade pill, or honest withheld/unavailable readout */}
-        <div className="pointer-events-none absolute inset-x-10 bottom-6 flex flex-col items-center justify-end text-center">
+        {/* Centered 0–10 score readout or clear neutral unrated state */}
+        <div className="pointer-events-none absolute inset-x-8 bottom-6 flex flex-col items-center justify-end text-center">
           {(model.mode === "point" || model.mode === "interval") && (
             <>
               <div className="flex items-baseline justify-center gap-1">
-                <span className="font-mono text-2xl font-extrabold tracking-tight text-foreground tabular-nums sm:text-3xl wrap-anywhere">
+                <span className="font-mono text-3xl font-extrabold tracking-tight text-foreground tabular-nums sm:text-4xl wrap-anywhere">
                   {model.centerValueText}
                 </span>
                 {model.centerUnitText && (
-                  <span className="font-mono text-xs font-semibold text-muted-foreground">
+                  <span className="font-mono text-sm font-bold text-muted-foreground">
                     {model.centerUnitText}
                   </span>
                 )}
@@ -230,8 +206,8 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
               {model.gradeText && (
                 <span
                   className={`mt-1.5 inline-flex items-center rounded-full px-3 py-0.5 font-heading text-xs font-extrabold shadow-2xs ring-2 ${
-                    activeGradeSpec
-                      ? `${activeGradeSpec.badgeClass} ${activeGradeSpec.ringClass}`
+                    activeBandSpec
+                      ? `${activeBandSpec.badgeClass} ${activeBandSpec.ringClass}`
                       : "bg-primary text-primary-foreground ring-primary/25"
                   }`}
                 >
@@ -241,24 +217,13 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
             </>
           )}
 
-          {model.mode === "withheld" && (
+          {(model.mode === "withheld" || model.mode === "unavailable") && (
             <>
-              <span className="rounded-full border border-warning-border bg-warning-bg px-3 py-0.5 font-heading text-xs font-bold text-warning-fg">
-                Withheld
+              <span className="rounded-full border border-border bg-card px-3.5 py-1 font-heading text-xs font-bold text-foreground shadow-2xs">
+                {model.centerValueText}
               </span>
-              <span className="mt-1.5 text-[11px] font-medium text-muted-foreground wrap-anywhere">
-                Score not issued
-              </span>
-            </>
-          )}
-
-          {model.mode === "unavailable" && (
-            <>
-              <span className="inline-flex size-10 items-center justify-center rounded-full border border-border bg-card font-heading text-lg font-bold text-muted-foreground">
-                —
-              </span>
-              <span className="mt-1.5 text-xs font-semibold text-muted-foreground wrap-anywhere">
-                Score unavailable
+              <span className="mt-1.5 max-w-[190px] text-[11px] font-medium leading-tight text-muted-foreground wrap-anywhere">
+                {model.gradeText}
               </span>
             </>
           )}

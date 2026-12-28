@@ -461,3 +461,22 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
   assert.match(formattersSrc, /#DC2626/);
   assert.match(formattersSrc, /bg-\[#EAB308\] text-\[#26342D\]/);
 });
+
+test("consumer simplification removes A-E as primary UI rating and gates technical details behind disclosures", () => {
+  const homePage = readFrontendSource("app/page.tsx");
+  const nutritionGuide = readFrontendSource("components/home/NutritionScoringGuide.tsx");
+  const gauge = readFrontendSource("components/product/NutritionScoreGauge.tsx");
+  const summary = readFrontendSource("components/product/LabelVerificationSummary.tsx");
+  const nutrition = readFrontendSource("components/product/NutritionSection.tsx");
+  const provenance = readFrontendSource("components/product/DataQualityProvenanceSection.tsx");
+
+  assert.doesNotMatch(homePage, /A–E Grading/);
+  assert.match(homePage, /Score Out of 10/);
+  assert.doesNotMatch(nutritionGuide, /A–E/);
+  assert.match(nutritionGuide, /Not enough reliable data to rate/);
+  assert.doesNotMatch(gauge, /Grade [A-E]/);
+  assert.match(gauge, />\s*10\s*<\/text>/);
+  assert.match(summary, /ConsumerWarningsList/);
+  assert.match(nutrition, /View full nutrition details/);
+  assert.match(provenance, /View technical provenance & data diagnostics/);
+});

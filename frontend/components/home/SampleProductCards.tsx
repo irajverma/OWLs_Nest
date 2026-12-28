@@ -70,11 +70,11 @@ const REAL_SAMPLE_PRODUCTS: readonly SampleProductPreview[] = [
     thumbUrl:
       "https://images.openfoodfacts.org/images/products/890/141/400/0056/front_en.9.100.jpg",
     highlights: [
-      { label: "Energy / 100 g", value: "Conflict", tone: "warning" },
+      { label: "Energy / 100 g", value: "Review", tone: "warning" },
       { label: "Fat", value: "47.1 g" },
       { label: "Sugars (Declared)", value: "0 g" },
     ],
-    notice: "Allergens: Unknown — never treated as allergen-free",
+    notice: "Flags upstream energy check & incomplete allergens rather than hiding gaps",
   },
 ];
 

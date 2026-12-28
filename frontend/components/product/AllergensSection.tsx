@@ -110,17 +110,16 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
             </CardTitle>
           </div>
           <CardDescription>
-            Categorizes declared, tag-based, and inferred allergen findings while
-            preserving conflicting and unknown statuses.
+            Shows declared allergens, community-reported tags, possible traces,
+            and incomplete-data warnings clearly separated.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
           <div className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-            <span className="font-semibold text-foreground">Important notice:</span>{" "}
-            Open Food Facts records are not manufacturer-verified medical
-            guarantees. Always inspect the physical product label before
-            consumption, especially for severe allergies.
+            <span className="font-semibold text-foreground">Important:</span>{" "}
+            Allergen tags are community-reported and may be incomplete. Always check
+            the original packaging before eating, especially for allergies.
           </div>
 
           {summary.conflicts.length > 0 && (

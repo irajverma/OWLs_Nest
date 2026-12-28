@@ -537,13 +537,17 @@ test("proposal-a: distinguishes declared zero from fine-precision nonzero nutrit
 test("stage4: formatScoringSummary covers null unavailable, point, interval, and all 24 withholding codes", () => {
   const unavailable = formatScoringSummary(null);
   assert.equal(unavailable.status, "unavailable");
-  assert.equal(unavailable.scoreHeadline, "Score not available yet");
+  assert.equal(unavailable.scoreHeadline, "Not enough reliable data to rate");
   // Constraint #6: must not misrepresent scoring=null as proof scoring is disabled globally
   assert.ok(
     !unavailable.unavailableReasonNotice?.toLowerCase().includes("scoring is disabled")
   );
 
-  const all24Codes = [
+  const allCodes = [
+    "animal_pet_food",
+    "non_food_product",
+    "conflicting_product_classification",
+    "insufficient_classification_evidence",
     "unsupported_product_type",
     "unsupported_source_schema_version",
     "malformed_categories_tags",
@@ -551,6 +555,11 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
     "missing_or_invalid_nutriments",
     "missing_or_invalid_v36_nutrition",
     "unsupported_nutrition_preparation",
+    "excluded_human_category",
+    "category_pending_scientific_review",
+    "unsupported_category",
+    "missing_required_basis_nutrition",
+    "non_nutritive_sweeteners_not_scored",
     "out_of_profile_coverage",
     "ambiguous_category",
     "unknown_category_provenance_source",
@@ -568,15 +577,46 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
     "missing_or_ineligible_added_sugars",
     "added_sugars_exceeds_total_sugars",
     "withheld_insufficient_positive_data",
+    "withheld_uncertainty_interval_too_wide",
   ] as const;
 
-  assert.equal(Object.keys(WITHHOLDING_REASON_EXPLANATIONS).length, 24);
-  for (const code of all24Codes) {
+  assert.equal(Object.keys(WITHHOLDING_REASON_EXPLANATIONS).length, 34);
+  for (const code of allCodes) {
     const exp = getWithholdingReasonExplanation(code);
     assert.equal(exp.code, code);
     assert.ok(exp.title.trim().length > 0);
     assert.ok(exp.description.trim().length > 0);
   }
+
+  const v2Water = formatScoringSummary({
+    engine_version: "v2.0.0",
+    scoreable: true,
+    profile: "plain_drinking_water_100ml",
+    basis: "100ml",
+    sugar_basis: "water_zero_declared",
+    is_interval: false,
+    score: "80.00",
+    score_min: null,
+    score_max: null,
+    grade: "A",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: ["plain_water_reference_profile"],
+    negative_points: 0,
+    positive_points_min: 0,
+    positive_points_max: 0,
+    protein_capped: false,
+    classification_domain: "human_edible",
+    category_id: "provisional_plain_drinking_waters_100ml",
+    policy_status: "provisional_launch",
+    computed_at: "2026-12-28T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  });
+  assert.equal(v2Water.isProvisionalLaunch, true);
+  assert.equal(v2Water.sugarBasis, "water_zero_declared");
+  assert.equal(v2Water.profileLabel, "Plain drinking water profile (per 100 ml)");
 
   const fallback = getWithholdingReasonExplanation("future_gate_code");
   assert.equal(fallback.code, "future_gate_code");
@@ -607,9 +647,8 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
   };
   const formattedInterval = formatScoringSummary(intervalScoring);
   assert.equal(formattedInterval.status, "interval");
-  assert.equal(formattedInterval.scoreHeadline, "70.00–80.00 / 100");
-  // Ascending numerical order matching 70.00 -> B and 80.00 -> A
-  assert.equal(formattedInterval.gradeHeadline, "Grade B–A");
+  assert.equal(formattedInterval.scoreHeadline, "7.0–8.0 / 10");
+  assert.equal(formattedInterval.gradeHeadline, "Balanced overall to strong nutrition");
   assert.deepEqual(formattedInterval.missingInputLabels, ["Fiber (per 100 g)"]);
 
   const singleBandInterval = formatScoringSummary({
@@ -621,8 +660,8 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
     grade_max: "B",
   });
   assert.equal(singleBandInterval.status, "interval");
-  assert.equal(singleBandInterval.scoreHeadline, "64.00–74.00 / 100");
-  assert.equal(singleBandInterval.gradeHeadline, "Grade B");
+  assert.equal(singleBandInterval.scoreHeadline, "6.4–7.4 / 10");
+  assert.equal(singleBandInterval.gradeHeadline, "Balanced overall");
 
   const insufficientPosExp = getWithholdingReasonExplanation(
     "withheld_insufficient_positive_data"

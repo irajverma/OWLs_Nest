@@ -46,15 +46,33 @@ export type SourceRefreshStatus =
   | "not_found"
   | "non_food";
 
-export type ScoringEngineVersion = "v1.0.0" | "v1.1.0";
+export type ScoringEngineVersion = "v1.0.0" | "v1.1.0" | "v2.0.0";
 
 export type ScoringProfile =
   | "general_solid_foods_100g"
-  | "non_dairy_beverages_100ml";
+  | "non_dairy_beverages_100ml"
+  | "plain_drinking_water_100ml";
 
 export type ScoringBasis = "100g" | "100ml";
 
-export type SugarBasis = "added_sugars";
+export type SugarBasis =
+  | "added_sugars"
+  | "bounded_total_sugars_interval"
+  | "water_zero_declared";
+
+export type ClassificationDomain =
+  | "human_edible"
+  | "animal_pet_food"
+  | "non_food"
+  | "uncertain_unclassified";
+
+export type PolicyStatus =
+  | "draft"
+  | "scientific_review"
+  | "policy_excluded"
+  | "provisional_launch"
+  | "approved"
+  | "deprecated";
 
 export type GradeBand = "A" | "B" | "C" | "D" | "E";
 
@@ -78,6 +96,9 @@ export interface ProductScoringResponse {
   positive_points_min: number | null;
   positive_points_max: number | null;
   protein_capped: boolean;
+  classification_domain?: ClassificationDomain | null;
+  category_id?: string | null;
+  policy_status?: PolicyStatus | null;
   computed_at: string;
   disclaimer: string;
 }

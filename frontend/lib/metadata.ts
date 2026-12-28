@@ -46,22 +46,24 @@ function collectSafeImages(product: ProductResponse): string[] {
   return images;
 }
 
+import { formatScoreOutOf10 } from "./formatters";
+
 function summarizeScoringForMetadata(product: ProductResponse): string | null {
   const scoring = product.scoring;
   if (scoring === null) {
     return null;
   }
   if (!scoring.scoreable) {
-    return "Nutrition grade withheld pending complete data.";
+    return "Not enough reliable data to rate.";
   }
-  if (scoring.is_interval && scoring.grade_min && scoring.grade_max) {
-    if (scoring.grade_min === scoring.grade_max) {
-      return `Provisional nutrition grade ${scoring.grade_min}.`;
-    }
-    return `Provisional nutrition grade ${scoring.grade_min}\u2013${scoring.grade_max}.`;
+  if (scoring.is_interval && scoring.score_min && scoring.score_max) {
+    const min10 = formatScoreOutOf10(scoring.score_min) ?? "?";
+    const max10 = formatScoreOutOf10(scoring.score_max) ?? "?";
+    return `Provisional nutrition score ${min10}\u2013${max10} out of 10.`;
   }
-  if (scoring.grade) {
-    return `Provisional nutrition grade ${scoring.grade}.`;
+  const s10 = formatScoreOutOf10(scoring.score);
+  if (s10 !== null) {
+    return `Provisional nutrition score ${s10} out of 10.`;
   }
   return null;
 }

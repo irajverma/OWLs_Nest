@@ -799,6 +799,41 @@ test("stage4: parseProductResponse accepts null, point, interval, and withheld s
     "unknown_category_provenance_source"
   );
 
+  // v2.0.0 provisional launch bounded total_sugars & water_zero_declared contracts
+  const v2BoundedSample = {
+    ...base,
+    scoring: {
+      engine_version: "v2.0.0",
+      scoreable: true,
+      profile: "general_solid_foods_100g",
+      basis: "100g",
+      sugar_basis: "bounded_total_sugars_interval",
+      is_interval: true,
+      score: null,
+      score_min: "86.00",
+      score_max: "88.00",
+      grade: "A",
+      grade_min: "A",
+      grade_max: "A",
+      withholding_reason: null,
+      missing_inputs: ["100g:added_sugars"],
+      warnings: ["added_sugars_bounded_by_total_sugars"],
+      negative_points: 2,
+      positive_points_min: 8,
+      positive_points_max: 8,
+      protein_capped: false,
+      classification_domain: "human_edible",
+      category_id: "provisional_staple_solids_100g",
+      policy_status: "provisional_launch",
+      computed_at: "2026-12-28T12:00:00Z",
+      disclaimer: "Provisional OWL launch disclaimer.",
+    },
+  };
+  const parsedV2Bounded = parseProductResponse(v2BoundedSample);
+  assert.equal(parsedV2Bounded.scoring?.engine_version, "v2.0.0");
+  assert.equal(parsedV2Bounded.scoring?.sugar_basis, "bounded_total_sugars_interval");
+  assert.equal(parsedV2Bounded.scoring?.policy_status, "provisional_launch");
+
   // Invalid invariants rejected
   assert.throws(() =>
     parseProductResponse({

@@ -8,6 +8,7 @@ import type {
   AllergenSource,
   AllergenStatus,
   BarcodeFormat,
+  ClassificationDomain,
   ErrorResponse,
   GradeBand,
   IngredientNodeResponse,
@@ -17,6 +18,7 @@ import type {
   NutritionDataState,
   NutritionValueOrigin,
   NutritionValueResponse,
+  PolicyStatus,
   ProductIngredientResponse,
   ProductLookupErrorKind,
   ProductLookupResult,
@@ -27,6 +29,7 @@ import type {
   ScoringProfile,
   SourceRecordStatus,
   SourceRefreshStatus,
+  SugarBasis,
 } from "./types";
 
 export const EXPECTED_SERVICE_NAME = "owls-nest-backend";
@@ -118,12 +121,33 @@ const CACHE_STATUSES = new Set<LookupCacheStatus>([
 const SCORING_ENGINE_VERSIONS = new Set<ScoringEngineVersion>([
   "v1.0.0",
   "v1.1.0",
+  "v2.0.0",
 ]);
 const SCORING_PROFILES = new Set<ScoringProfile>([
   "general_solid_foods_100g",
   "non_dairy_beverages_100ml",
+  "plain_drinking_water_100ml",
 ]);
 const SCORING_BASES = new Set<ScoringBasis>(["100g", "100ml"]);
+const SUGAR_BASES = new Set<SugarBasis>([
+  "added_sugars",
+  "bounded_total_sugars_interval",
+  "water_zero_declared",
+]);
+const CLASSIFICATION_DOMAINS = new Set<ClassificationDomain>([
+  "human_edible",
+  "animal_pet_food",
+  "non_food",
+  "uncertain_unclassified",
+]);
+const POLICY_STATUSES = new Set<PolicyStatus>([
+  "draft",
+  "scientific_review",
+  "policy_excluded",
+  "provisional_launch",
+  "approved",
+  "deprecated",
+]);
 const GRADE_BANDS = new Set<GradeBand>(["A", "B", "C", "D", "E"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -764,13 +788,42 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
     basis = rawBasis as ScoringBasis;
   }
 
-  let sugarBasis: "added_sugars" | null = null;
+  let sugarBasis: SugarBasis | null = null;
   if (raw.sugar_basis !== null) {
     const rawSugarBasis = asString(raw.sugar_basis, "scoring.sugar_basis");
-    if (rawSugarBasis !== "added_sugars") {
+    if (!SUGAR_BASES.has(rawSugarBasis as SugarBasis)) {
       throw new Error(`Invalid scoring.sugar_basis '${rawSugarBasis}'`);
     }
-    sugarBasis = "added_sugars";
+    sugarBasis = rawSugarBasis as SugarBasis;
+  }
+
+  let classificationDomain: ClassificationDomain | null = null;
+  if (
+    raw.classification_domain !== undefined &&
+    raw.classification_domain !== null
+  ) {
+    const rawDomain = asString(
+      raw.classification_domain,
+      "scoring.classification_domain"
+    );
+    if (!CLASSIFICATION_DOMAINS.has(rawDomain as ClassificationDomain)) {
+      throw new Error(`Invalid scoring.classification_domain '${rawDomain}'`);
+    }
+    classificationDomain = rawDomain as ClassificationDomain;
+  }
+
+  const categoryId =
+    raw.category_id === undefined
+      ? null
+      : asNullableString(raw.category_id, "scoring.category_id");
+
+  let policyStatus: PolicyStatus | null = null;
+  if (raw.policy_status !== undefined && raw.policy_status !== null) {
+    const rawPolicy = asString(raw.policy_status, "scoring.policy_status");
+    if (!POLICY_STATUSES.has(rawPolicy as PolicyStatus)) {
+      throw new Error(`Invalid scoring.policy_status '${rawPolicy}'`);
+    }
+    policyStatus = rawPolicy as PolicyStatus;
   }
 
   const score = asNullableScoreDecimalString(raw.score, "scoring.score");
@@ -887,6 +940,9 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
       "scoring.positive_points_max"
     ),
     protein_capped: raw.protein_capped,
+    classification_domain: classificationDomain,
+    category_id: categoryId,
+    policy_status: policyStatus,
     computed_at: asString(raw.computed_at, "scoring.computed_at"),
     disclaimer: asString(raw.disclaimer, "scoring.disclaimer"),
   };

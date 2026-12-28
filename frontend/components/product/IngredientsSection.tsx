@@ -272,14 +272,12 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
               const badge =
                 statement.parseStatus === "parsed" && statement.hasQualityWarnings
                   ? {
-                      label: "Structured tree (unverified quality)",
+                      label: "Source info needs review",
                       variant: "warning" as const,
                     }
                   : PARSE_STATUS_BADGES[statement.parseStatus];
 
               const totalNodes = countTotalNodes(statement.nodes);
-              const collapseTreeByDefault =
-                statement.hasContaminatedNodes || totalNodes > 10;
 
               return (
                 <div
@@ -289,14 +287,9 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={badge.variant}>{badge.label}</Badge>
-                      <Badge variant="outline" className="font-mono uppercase">
-                        {statement.language === "und"
-                          ? "Lang: Undetermined"
-                          : `Lang: ${statement.language}`}
-                      </Badge>
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      Source: {statement.sourceName}
+                      Community-reported list
                     </span>
                   </div>
 
@@ -316,12 +309,12 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
 
                   {statement.hasStructuredTree && statement.nodes.length > 0 && (
                     <DisclosureSection
-                      defaultOpen={!collapseTreeByDefault}
-                      title="Parsed ingredient hierarchy"
+                      defaultOpen={false}
+                      title="View complete structured ingredient breakdown"
                       subtitle={
-                        collapseTreeByDefault
-                          ? "Expanded view hidden by default due to verbose or noisy upstream parsing"
-                          : "Structured breakdown extracted from Open Food Facts"
+                        statement.hasContaminatedNodes
+                          ? "Detailed parsed breakdown hidden by default because upstream text contained formatting noise"
+                          : "Item-by-item structured ingredient breakdown from Open Food Facts"
                       }
                       badge={
                         <Badge variant="outline" className="font-mono tabular-nums">

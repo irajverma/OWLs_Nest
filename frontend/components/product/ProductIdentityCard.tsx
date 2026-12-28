@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Barcode,
   GitCompare,
-  Globe2,
   PackageCheck,
   Scale,
 } from "lucide-react";
@@ -12,6 +11,7 @@ import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { DisclosureSection } from "@/components/ui/disclosure";
 import {
   formatDisplayDecimal,
   type FormattedDataQualitySummary,
@@ -34,7 +34,7 @@ export function ProductIdentityCard({
   const { identity } = product;
   const displayName = identity.name?.trim() || "Unnamed food product";
   const hasReportedName = Boolean(identity.name?.trim());
-  const displayBrand = identity.brand?.trim() || "Brand not reported";
+  const displayBrand = identity.brand?.trim() || "Brand not listed";
 
   const servingDisplay =
     identity.serving_size_text?.trim() ||
@@ -70,13 +70,7 @@ export function ProductIdentityCard({
               href="#verification-summary"
               className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
             >
-              Summary
-            </a>
-            <a
-              href="#nutrition"
-              className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
-            >
-              Nutrition
+              Overview
             </a>
             <a
               href="#ingredients"
@@ -91,53 +85,47 @@ export function ProductIdentityCard({
               Allergens
             </a>
             <a
+              href="#nutrition"
+              className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
+            >
+              Full Nutrition
+            </a>
+            <a
               href="#provenance"
               className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
             >
-              Provenance
+              Source
             </a>
           </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {product.barcode_format && (
-            <Badge variant="outline" className="font-mono">
-              {product.barcode_format}
-            </Badge>
-          )}
-          <Badge variant={provenance.freshnessWarning ? "warning" : "success"}>
-            {provenance.freshnessWarning ? "Stale cache snapshot" : "Cached / Live record"}
-          </Badge>
-        </div>
+        <Badge
+          variant={
+            provenance.freshnessWarning || dataQuality.errors.length > 0
+              ? "warning"
+              : "outline"
+          }
+          className="text-xs"
+        >
+          {provenance.freshnessWarning || dataQuality.errors.length > 0
+            ? "Source info needs review"
+            : "Community-reported info"}
+        </Badge>
       </div>
 
-      {provenance.freshnessWarning && provenance.staleMessage && (
+      {provenance.freshnessWarning && (
         <div
           role="status"
           className="flex items-start gap-2.5 rounded-2xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-semibold text-foreground">Freshness notice</p>
-            <p className="text-xs leading-relaxed text-foreground/85 wrap-anywhere">
-              {provenance.staleMessage}
+            <p className="font-semibold text-foreground">
+              Stored info may be outdated
             </p>
-          </div>
-        </div>
-      )}
-
-      {dataQuality.errors.length > 0 && (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-2xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-fg"
-        >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div>
-            <p className="font-semibold">Source quality alerts reported</p>
-            <p className="text-xs opacity-90">
-              Review the Data Quality &amp; Provenance section below for{" "}
-              {dataQuality.errors.length} upstream quality error
-              {dataQuality.errors.length === 1 ? "" : "s"}.
+            <p className="text-xs leading-relaxed text-foreground/85 wrap-anywhere">
+              This product record has not been refreshed recently. Check the physical
+              package to confirm current nutrition and ingredients.
             </p>
           </div>
         </div>
@@ -157,8 +145,8 @@ export function ProductIdentityCard({
               />
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <div className="space-y-1.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <div className="space-y-1">
                 <p className="text-xs font-bold tracking-wider text-primary uppercase wrap-anywhere">
                   {displayBrand}
                 </p>
@@ -167,110 +155,72 @@ export function ProductIdentityCard({
                 </h1>
                 {!hasReportedName && (
                   <p className="text-xs text-muted-foreground">
-                    Product title was not reported in the Open Food Facts record.
-                  </p>
-                )}
-                {identity.generic_name?.trim() && (
-                  <p className="text-sm text-muted-foreground wrap-anywhere">
-                    {identity.generic_name.trim()}
+                    Product name is missing in Open Food Facts.
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm">
-                <div className="inline-flex items-center gap-1.5">
-                  <Barcode className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span className="text-muted-foreground">Barcode:</span>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:text-sm">
+                <span className="inline-flex items-center gap-1.5">
+                  <Barcode className="size-4" aria-hidden="true" />
                   <span className="font-mono font-semibold text-foreground tabular-nums">
                     {product.barcode}
                   </span>
-                </div>
-                <div className="inline-flex items-center gap-1.5">
-                  <span className="text-muted-foreground">GTIN-14:</span>
-                  <span className="font-mono text-xs text-foreground tabular-nums">
-                    {product.gtin14}
+                </span>
+                {identity.quantity_text?.trim() && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <PackageCheck className="size-4" aria-hidden="true" />
+                    <span className="font-medium text-foreground wrap-anywhere">
+                      {identity.quantity_text.trim()}
+                    </span>
                   </span>
-                </div>
+                )}
+                {servingDisplay && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Scale className="size-4" aria-hidden="true" />
+                    <span className="wrap-anywhere">Serving: {servingDisplay}</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
         </CardHeader>
 
-        <CardContent className="border-t border-border/80 pt-4">
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="min-w-0 space-y-1">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <PackageCheck className="size-3.5" aria-hidden="true" />
-                Net quantity
-              </dt>
-              <dd className="text-sm font-semibold text-foreground wrap-anywhere">
-                {identity.quantity_text?.trim() || (
-                  <span className="font-normal text-muted-foreground">Not reported</span>
-                )}
-              </dd>
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Scale className="size-3.5" aria-hidden="true" />
-                Serving size
-              </dt>
-              <dd className="text-sm font-semibold text-foreground wrap-anywhere">
-                {servingDisplay || (
-                  <span className="font-normal text-muted-foreground">Not reported</span>
-                )}
-              </dd>
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Globe2 className="size-3.5" aria-hidden="true" />
-                Primary language
-              </dt>
-              <dd className="text-sm font-semibold text-foreground">
-                {identity.primary_lang?.trim() ? (
-                  <span className="font-mono uppercase">{identity.primary_lang.trim()}</span>
-                ) : (
-                  <span className="font-normal text-muted-foreground">Not specified</span>
-                )}
-              </dd>
-            </div>
-
-            <div className="min-w-0 space-y-1">
-              <dt className="text-xs font-medium text-muted-foreground">
-                Countries / Regions
-              </dt>
-              <dd className="flex flex-wrap gap-1.5">
-                {identity.countries_tags.length > 0 ? (
-                  identity.countries_tags.slice(0, 4).map((tag) => (
-                    <Badge key={tag} variant="outline" title={tag}>
-                      {formatTagLabel(tag)}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-sm text-muted-foreground">Not specified</span>
-                )}
-                {identity.countries_tags.length > 4 && (
-                  <Badge variant="secondary">
-                    +{identity.countries_tags.length - 4} more
-                  </Badge>
-                )}
-              </dd>
-            </div>
-          </dl>
-
-          {identity.languages_tags.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border/80 pt-3">
-              <span className="text-xs font-medium text-muted-foreground">
-                Label languages:
-              </span>
-              {identity.languages_tags.map((tag) => (
-                <Badge key={tag} variant="secondary" title={tag}>
-                  {formatTagLabel(tag)}
-                </Badge>
-              ))}
-            </div>
-          )}
+        <CardContent className="border-t border-border/80 pt-3">
+          <DisclosureSection
+            title="More product & region metadata"
+            subtitle="Barcode format, label languages, and countries where this record was reported"
+            defaultOpen={false}
+          >
+            <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+              <div className="min-w-0 space-y-0.5">
+                <dt className="text-muted-foreground">GTIN-14</dt>
+                <dd className="font-mono font-medium text-foreground tabular-nums">
+                  {product.gtin14}
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <dt className="text-muted-foreground">Barcode format</dt>
+                <dd className="font-mono font-medium text-foreground">
+                  {product.barcode_format ?? "Not specified"}
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <dt className="text-muted-foreground">Primary language</dt>
+                <dd className="font-mono font-medium text-foreground uppercase">
+                  {identity.primary_lang?.trim() || "Not specified"}
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <dt className="text-muted-foreground">Countries</dt>
+                <dd className="font-medium text-foreground wrap-anywhere">
+                  {identity.countries_tags.length > 0
+                    ? identity.countries_tags.slice(0, 4).map(formatTagLabel).join(", ")
+                    : "Not specified"}
+                </dd>
+              </div>
+            </dl>
+          </DisclosureSection>
         </CardContent>
       </Card>
     </div>

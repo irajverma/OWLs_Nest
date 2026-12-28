@@ -157,7 +157,7 @@ export function BarcodeEntryForm({ compactHero = false }: BarcodeEntryFormProps)
             type="submit"
             disabled={isBusy}
             size="lg"
-            aria-label={isBusy ? "Looking up product" : "Look up barcode"}
+            aria-label={isBusy ? "Checking barcode" : "Inspect barcode"}
             className={`h-10 w-full shrink-0 rounded-xl px-4 font-semibold sm:h-9 sm:w-auto sm:rounded-full ${
               compactHero
                 ? "bg-[#D98260] text-[#26342D] hover:bg-[#CF7552] dark:bg-[#D98260] dark:text-[#101A16] dark:hover:bg-[#E49373]"

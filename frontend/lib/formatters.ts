@@ -9,6 +9,7 @@ import type {
   AllergenItemResponse,
   AllergenSource,
   AllergenStatus,
+  ClassificationDomain,
   DataQualityResponse,
   DecimalString,
   GradeBand,
@@ -18,6 +19,7 @@ import type {
   NutritionDataState,
   NutritionValueOrigin,
   NutritionValueResponse,
+  PolicyStatus,
   ProductAllergensResponse,
   ProductIngredientResponse,
   ProductNutritionResponse,
@@ -25,6 +27,7 @@ import type {
   ProvenanceResponse,
   ScoringEngineVersion,
   ScoringProfile,
+  SugarBasis,
 } from "./types";
 
 const BASIS_ORDER: readonly NutritionBasis[] = ["100g", "100ml", "serving"];
@@ -891,7 +894,9 @@ export function formatProvenanceSummary(
 export interface GradeScaleBandSpec {
   grade: GradeBand;
   label: string;
+  consumerLabel: string;
   rangeLabel: string;
+  range10Label: string;
   min: number;
   max: number;
   arcStart: number;
@@ -903,15 +908,17 @@ export interface GradeScaleBandSpec {
 }
 
 /**
- * Shared A–E grade visual palette used identically by the product semicircular
- * gauge (left-to-right E -> A) and homepage A–E guide cards.
+ * Shared 5-tier score visual palette used identically by the product semicircular
+ * gauge (left-to-right 0 -> 10) and homepage 0–10 guide cards.
  * Kept intentionally independent of Jade & Apricot brand tokens.
  */
 export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
   {
     grade: "E",
-    label: "Grade E",
+    label: "0.0–1.9",
+    consumerLabel: "Low rating",
     rangeLabel: "0–19.99",
+    range10Label: "0.0–1.9",
     min: 0,
     max: 19.99,
     arcStart: 0,
@@ -923,21 +930,25 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
   },
   {
     grade: "D",
-    label: "Grade D",
+    label: "2.0–3.9",
+    consumerLabel: "Below average",
     rangeLabel: "20–39.99",
+    range10Label: "2.0–3.9",
     min: 20,
     max: 39.99,
     arcStart: 20.7,
     arcEnd: 39.3,
     lightStrokeHex: "#EA580C",
     darkStrokeHex: "#F97316",
-    badgeClass: "bg-[#EA580C] text-white",
+    badgeClass: "bg-[#EA580C] text-[#111827]",
     ringClass: "ring-[#EA580C]/25",
   },
   {
     grade: "C",
-    label: "Grade C",
+    label: "4.0–5.9",
+    consumerLabel: "Moderate profile",
     rangeLabel: "40–59.99",
+    range10Label: "4.0–5.9",
     min: 40,
     max: 59.99,
     arcStart: 40.7,
@@ -949,8 +960,10 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
   },
   {
     grade: "B",
-    label: "Grade B",
+    label: "6.0–7.9",
+    consumerLabel: "Balanced overall",
     rangeLabel: "60–79.99",
+    range10Label: "6.0–7.9",
     min: 60,
     max: 79.99,
     arcStart: 60.7,
@@ -962,8 +975,10 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
   },
   {
     grade: "A",
-    label: "Grade A",
+    label: "8.0–10.0",
+    consumerLabel: "Strong nutrition",
     rangeLabel: "80–100",
+    range10Label: "8.0–10.0",
     min: 80,
     max: 100,
     arcStart: 80.7,
@@ -975,9 +990,11 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
   },
 ] as const;
 
+export const SCORE_SCALE_BANDS_LOW_TO_HIGH = GRADE_SCALE_BANDS_E_TO_A;
 export const GRADE_SCALE_BANDS_A_TO_E: readonly GradeScaleBandSpec[] = [
   ...GRADE_SCALE_BANDS_E_TO_A,
 ].reverse();
+export const SCORE_SCALE_BANDS_HIGH_TO_LOW = GRADE_SCALE_BANDS_A_TO_E;
 
 export const GRADE_SCALE_BY_BAND: Readonly<Record<GradeBand, GradeScaleBandSpec>> = {
   A: GRADE_SCALE_BANDS_E_TO_A[4],
@@ -986,6 +1003,22 @@ export const GRADE_SCALE_BY_BAND: Readonly<Record<GradeBand, GradeScaleBandSpec>
   D: GRADE_SCALE_BANDS_E_TO_A[1],
   E: GRADE_SCALE_BANDS_E_TO_A[0],
 };
+
+export function formatScoreOutOf10(rawScore: string | null): string | null {
+  if (rawScore === null) {
+    return null;
+  }
+  const trimmed = rawScore.trim();
+  if (!NUMERIC_DECIMAL_TEXT_RE.test(trimmed)) {
+    return null;
+  }
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) {
+    return null;
+  }
+  const clamped = Math.min(10, Math.max(0, n / 10));
+  return clamped.toFixed(1);
+}
 
 export interface WithholdingReasonExplanation {
   code: string;
@@ -996,6 +1029,30 @@ export interface WithholdingReasonExplanation {
 export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
   Record<string, WithholdingReasonExplanation>
 > = {
+  animal_pet_food: {
+    code: "animal_pet_food",
+    title: "Animal or pet food product",
+    description:
+      "Gate 0 classified this item as animal or pet food, so human nutrition grading is withheld.",
+  },
+  non_food_product: {
+    code: "non_food_product",
+    title: "Non-food product",
+    description:
+      "Gate 0 identified this record as non-food, so no human nutrition score applies.",
+  },
+  conflicting_product_classification: {
+    code: "conflicting_product_classification",
+    title: "Conflicting product classification signals",
+    description:
+      "Category or product-type evidence contained conflicting human-food and non-food/pet-food signals.",
+  },
+  insufficient_classification_evidence: {
+    code: "insufficient_classification_evidence",
+    title: "Insufficient category classification evidence",
+    description:
+      "Only broad root tags (such as Food) or incomplete product metadata were available; specific food category evidence is required.",
+  },
   unsupported_product_type: {
     code: "unsupported_product_type",
     title: "Unsupported product type",
@@ -1037,6 +1094,36 @@ export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
     title: "Unsupported nutrition preparation state",
     description:
       "Only nutrition reported 'as sold' is eligible; prepared or unsupported preparations are withheld.",
+  },
+  excluded_human_category: {
+    code: "excluded_human_category",
+    title: "Excluded nutrition category",
+    description:
+      "Human-edible categories requiring specialized clinical or policy rules (such as infant formula, medical foods, alcohol, single spices/salt, or meal kits) are withheld.",
+  },
+  category_pending_scientific_review: {
+    code: "category_pending_scientific_review",
+    title: "Category awaiting scientific review",
+    description:
+      "This food category is outside OWL's Wave-1 provisional launch profiles (for example, dairy, prepared meals, meats, fats/sweets, or sauces/seasonings).",
+  },
+  unsupported_category: {
+    code: "unsupported_category",
+    title: "Unsupported food category",
+    description:
+      "The item's verified category tags do not map to an active OWL provisional launch nutrition profile.",
+  },
+  missing_required_basis_nutrition: {
+    code: "missing_required_basis_nutrition",
+    title: "Missing active-basis nutrition data",
+    description:
+      "No eligible nutrition rows matched the required per-100g or per-100ml measurement basis.",
+  },
+  non_nutritive_sweeteners_not_scored: {
+    code: "non_nutritive_sweeteners_not_scored",
+    title: "Beverage with non-nutritive sweeteners withheld",
+    description:
+      "Diet or artificially sweetened beverages (including sweeteners E950–E969) are withheld under OWL's provisional beverage policy pending expert guidance.",
   },
   out_of_profile_coverage: {
     code: "out_of_profile_coverage",
@@ -1140,6 +1227,12 @@ export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
     description:
       "Missing or unknown positive nutrients (fiber and/or protein) produced a score uncertainty interval wider than 10.00 points (score_max − score_min > 10.00), so the score is withheld.",
   },
+  withheld_uncertainty_interval_too_wide: {
+    code: "withheld_uncertainty_interval_too_wide",
+    title: "Nutrient uncertainty interval exceeds 10-point limit",
+    description:
+      "Missing added sugars and/or positive nutrients created a bounded score range wider than 10.00 points, so OWL withholds the score rather than guessing.",
+  },
 };
 
 export function getWithholdingReasonExplanation(
@@ -1159,12 +1252,23 @@ export function getWithholdingReasonExplanation(
 const PROFILE_LABELS: Readonly<Record<ScoringProfile, string>> = {
   general_solid_foods_100g: "Solid food profile (per 100 g)",
   non_dairy_beverages_100ml: "Beverage profile (per 100 ml)",
+  plain_drinking_water_100ml: "Plain drinking water profile (per 100 ml)",
 };
 
 const ENGINE_LABELS: Readonly<Record<ScoringEngineVersion, string>> = {
   "v1.0.0": "Methodology v1.0.0 (OFF v3)",
   "v1.1.0": "Methodology v1.1.0 (OFF v3.6)",
+  "v2.0.0": "OWL Provisional v2.0.0 (OFF v3.6)",
 };
+
+const OUT_OF_SCOPE_WITHHOLDING_CODES = new Set<string>([
+  "animal_pet_food",
+  "non_food_product",
+  "excluded_human_category",
+  "category_pending_scientific_review",
+  "non_nutritive_sweeteners_not_scored",
+  "out_of_profile_coverage",
+]);
 
 export interface FormattedScoringSummary {
   status: "unavailable" | "withheld" | "point" | "interval";
@@ -1173,14 +1277,23 @@ export interface FormattedScoringSummary {
   profileLabel: string | null;
   basis: "100g" | "100ml" | null;
   basisLabel: string | null;
+  sugarBasis: SugarBasis | null;
+  classificationDomain: ClassificationDomain | null;
+  categoryId: string | null;
+  policyStatus: PolicyStatus | null;
+  isProvisionalLaunch: boolean;
   score: DecimalString | null;
   scoreMin: DecimalString | null;
   scoreMax: DecimalString | null;
+  score10: string | null;
+  score10Min: string | null;
+  score10Max: string | null;
   scoreHeadline: string;
   grade: GradeBand | null;
   gradeMin: GradeBand | null;
   gradeMax: GradeBand | null;
   gradeHeadline: string;
+  unavailabilityKind: "insufficient_data" | "out_of_scope" | null;
   withholding: WithholdingReasonExplanation | null;
   missingInputs: string[];
   missingInputLabels: string[];
@@ -1205,14 +1318,23 @@ export function formatScoringSummary(
       profileLabel: null,
       basis: null,
       basisLabel: null,
+      sugarBasis: null,
+      classificationDomain: null,
+      categoryId: null,
+      policyStatus: null,
+      isProvisionalLaunch: false,
       score: null,
       scoreMin: null,
       scoreMax: null,
-      scoreHeadline: "Score not available yet",
+      score10: null,
+      score10Min: null,
+      score10Max: null,
+      scoreHeadline: "Not enough reliable data to rate",
       grade: null,
       gradeMin: null,
       gradeMax: null,
-      gradeHeadline: "N/A",
+      gradeHeadline: "No rating",
+      unavailabilityKind: "insufficient_data",
       withholding: null,
       missingInputs: [],
       missingInputLabels: [],
@@ -1224,7 +1346,7 @@ export function formatScoringSummary(
       computedAt: null,
       disclaimer: null,
       unavailableReasonNotice:
-        "No nutrition score is attached to this product response. It may have been cached before scoring ran, or public score display may currently be off in configuration.",
+        "No nutrition rating is available for this item yet because complete label facts are missing.",
     };
   }
 
@@ -1244,9 +1366,10 @@ export function formatScoringSummary(
   });
 
   if (!scoring.scoreable) {
-    const explanation = getWithholdingReasonExplanation(
-      scoring.withholding_reason ?? "withheld_insufficient_positive_data"
-    );
+    const reasonCode =
+      scoring.withholding_reason ?? "withheld_insufficient_positive_data";
+    const explanation = getWithholdingReasonExplanation(reasonCode);
+    const isOutOfScope = OUT_OF_SCOPE_WITHHOLDING_CODES.has(reasonCode);
     return {
       status: "withheld",
       engineVersion: scoring.engine_version,
@@ -1254,14 +1377,29 @@ export function formatScoringSummary(
       profileLabel,
       basis: scoring.basis,
       basisLabel,
+      sugarBasis: scoring.sugar_basis,
+      classificationDomain: scoring.classification_domain ?? null,
+      categoryId: scoring.category_id ?? null,
+      policyStatus: scoring.policy_status ?? null,
+      isProvisionalLaunch:
+        scoring.engine_version === "v2.0.0" ||
+        scoring.policy_status === "provisional_launch",
       score: null,
       scoreMin: null,
       scoreMax: null,
-      scoreHeadline: "Score withheld",
+      score10: null,
+      score10Min: null,
+      score10Max: null,
+      scoreHeadline: isOutOfScope
+        ? "Not rated"
+        : "Not enough reliable data to rate",
       grade: null,
       gradeMin: null,
       gradeMax: null,
-      gradeHeadline: "Withheld",
+      gradeHeadline: isOutOfScope
+        ? "Not rated"
+        : "Not enough reliable data to rate",
+      unavailabilityKind: isOutOfScope ? "out_of_scope" : "insufficient_data",
       withholding: explanation,
       missingInputs: [...scoring.missing_inputs],
       missingInputLabels,
@@ -1277,7 +1415,18 @@ export function formatScoringSummary(
   }
 
   if (scoring.is_interval) {
-    const sameGrade = scoring.grade_min === scoring.grade_max;
+    const score10Min = formatScoreOutOf10(scoring.score_min);
+    const score10Max = formatScoreOutOf10(scoring.score_max);
+    const bandSpec = scoring.grade_min
+      ? GRADE_SCALE_BY_BAND[scoring.grade_min]
+      : null;
+    const endSpec = scoring.grade_max
+      ? GRADE_SCALE_BY_BAND[scoring.grade_max]
+      : null;
+    const rangeLabel =
+      bandSpec && endSpec && bandSpec !== endSpec
+        ? `${bandSpec.consumerLabel} to ${endSpec.consumerLabel.toLowerCase()}`
+        : bandSpec?.consumerLabel ?? "Estimated range";
     return {
       status: "interval",
       engineVersion: scoring.engine_version,
@@ -1285,16 +1434,25 @@ export function formatScoringSummary(
       profileLabel,
       basis: scoring.basis,
       basisLabel,
+      sugarBasis: scoring.sugar_basis,
+      classificationDomain: scoring.classification_domain ?? null,
+      categoryId: scoring.category_id ?? null,
+      policyStatus: scoring.policy_status ?? null,
+      isProvisionalLaunch:
+        scoring.engine_version === "v2.0.0" ||
+        scoring.policy_status === "provisional_launch",
       score: null,
       scoreMin: scoring.score_min,
       scoreMax: scoring.score_max,
-      scoreHeadline: `${scoring.score_min ?? "?"}–${scoring.score_max ?? "?"} / 100`,
+      score10: null,
+      score10Min,
+      score10Max,
+      scoreHeadline: `${score10Min ?? "?"}–${score10Max ?? "?"} / 10`,
       grade: null,
       gradeMin: scoring.grade_min,
       gradeMax: scoring.grade_max,
-      gradeHeadline: sameGrade
-        ? `Grade ${scoring.grade_min}`
-        : `Grade ${scoring.grade_min ?? "?"}–${scoring.grade_max ?? "?"}`,
+      gradeHeadline: rangeLabel,
+      unavailabilityKind: null,
       withholding: null,
       missingInputs: [...scoring.missing_inputs],
       missingInputLabels,
@@ -1309,6 +1467,8 @@ export function formatScoringSummary(
     };
   }
 
+  const score10 = formatScoreOutOf10(scoring.score);
+  const bandSpec = scoring.grade ? GRADE_SCALE_BY_BAND[scoring.grade] : null;
   return {
     status: "point",
     engineVersion: scoring.engine_version,
@@ -1316,14 +1476,25 @@ export function formatScoringSummary(
     profileLabel,
     basis: scoring.basis,
     basisLabel,
+    sugarBasis: scoring.sugar_basis,
+    classificationDomain: scoring.classification_domain ?? null,
+    categoryId: scoring.category_id ?? null,
+    policyStatus: scoring.policy_status ?? null,
+    isProvisionalLaunch:
+      scoring.engine_version === "v2.0.0" ||
+      scoring.policy_status === "provisional_launch",
     score: scoring.score,
     scoreMin: null,
     scoreMax: null,
-    scoreHeadline: `${scoring.score ?? "?"} / 100`,
+    score10,
+    score10Min: null,
+    score10Max: null,
+    scoreHeadline: `${score10 ?? "?"} / 10`,
     grade: scoring.grade,
     gradeMin: null,
     gradeMax: null,
-    gradeHeadline: `Grade ${scoring.grade ?? "?"}`,
+    gradeHeadline: bandSpec?.consumerLabel ?? "Nutrition rating",
+    unavailabilityKind: null,
     withholding: null,
     missingInputs: [...scoring.missing_inputs],
     missingInputLabels,

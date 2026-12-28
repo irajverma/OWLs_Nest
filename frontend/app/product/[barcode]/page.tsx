@@ -78,16 +78,16 @@ async function ProductLookupContent({
         provenance={provenance}
       />
 
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+        <IngredientsSection ingredients={product.ingredients} />
+        <AllergensSection allergens={product.allergens} />
+      </div>
+
       <NutritionSection
         nutrition={product.nutrition}
         identity={product.identity}
         scoring={product.scoring}
       />
-
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-        <IngredientsSection ingredients={product.ingredients} />
-        <AllergensSection allergens={product.allergens} />
-      </div>
 
       <DataQualityProvenanceSection
         dataQuality={dataQuality}
