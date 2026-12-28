@@ -257,6 +257,10 @@ test("V2 design keeps light-first default, /api/health SSRF lock, and honest ung
   const homePage = readFrontendSource("app/page.tsx");
   assert.match(homePage, /href="\/scan"/);
   assert.match(homePage, /Scan with Camera/);
+  assert.match(homePage, /Compare two products/);
+  assert.match(homePage, /hero-food-backdrop\.jpg/);
+  assert.doesNotMatch(homePage, /hero-owl-pantry\.jpg/);
+  assert.doesNotMatch(homePage, /<Leaf\b/);
   assert.match(homePage, /NutritionScoringGuide/);
   assert.match(homePage, /SampleProductCards/);
 
@@ -281,4 +285,86 @@ test("V2 design keeps light-first default, /api/health SSRF lock, and honest ung
   assert.match(compareForm, /Try Pazzta vs\. Nutella/);
   assert.match(compareForm, /setBarcodeA\("8901058003017"\)/);
   assert.match(compareForm, /setBarcodeB\("3017620422003"\)/);
+});
+
+test("UI contains zero pictorial emojis while permitting typography, math, and units", () => {
+  const pictorialEmojiPattern = /\p{Extended_Pictographic}|\uFE0F|\u20E3/u;
+  const escapedEmojiPattern = /\\u\{1[fF][0-9a-fA-F]{3,4}\}/;
+
+  // Verify the guard preserves legitimate typography, math operators, and measurement units.
+  const validTypography =
+    "OWL's Nest — Nutrition ≠ Zero · 0–100 · −5 · ≥ 11 · ≤ 10.00 · ±0.5 · 2 × 50 ÷ 100 · 15 µg · 375 × 812";
+  assert.doesNotMatch(validTypography, pictorialEmojiPattern);
+  assert.match("Sample 🥑 avocado", pictorialEmojiPattern);
+  assert.match("Check ✅ passed", pictorialEmojiPattern);
+
+  const scanDirs = ["app", "components", "lib"];
+  const offenders: string[] = [];
+
+  function walk(dirPath: string) {
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      const fullPath = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+        const content = fs.readFileSync(fullPath, "utf8");
+        const rel = path.relative(FRONTEND_ROOT, fullPath);
+        if (pictorialEmojiPattern.test(content) || escapedEmojiPattern.test(content)) {
+          offenders.push(rel);
+        }
+      }
+    }
+  }
+
+  for (const sub of scanDirs) {
+    walk(path.join(FRONTEND_ROOT, sub));
+  }
+
+  assert.deepEqual(
+    offenders,
+    [],
+    `Found pictorial emoji characters in UI files: ${offenders.join(", ")}`
+  );
+});
+
+test("brand identity integrates Option B SVG, favicon, and app-icon assets across header, footer, and metadata", () => {
+  const requiredFiles = [
+    "app/favicon.ico",
+    "public/manifest.webmanifest",
+    "public/brand/PROVENANCE.md",
+    "public/brand/owls-nest-emblem.svg",
+    "public/brand/owls-nest-emblem-light.svg",
+    "public/brand/owls-nest-emblem-dark.svg",
+    "public/brand/owls-nest-lockup-horizontal-light.svg",
+    "public/brand/owls-nest-lockup-horizontal-dark.svg",
+    "public/brand/owls-nest-lockup-stacked-light.svg",
+    "public/brand/owls-nest-lockup-stacked-dark.svg",
+    "public/brand/owls-nest-icon.svg",
+    "public/brand/favicon-16x16.png",
+    "public/brand/favicon-32x32.png",
+    "public/brand/apple-touch-icon.png",
+    "public/brand/icon-192.png",
+    "public/brand/icon-512.png",
+    "public/brand/icon-dark-512.png",
+  ];
+
+  for (const rel of requiredFiles) {
+    const full = path.join(FRONTEND_ROOT, rel);
+    assert.ok(fs.existsSync(full), `Missing brand asset: ${rel}`);
+    assert.ok(fs.statSync(full).size > 0, `Empty brand asset: ${rel}`);
+  }
+
+  const header = readFrontendSource("components/layout/Header.tsx");
+  const footer = readFrontendSource("components/layout/Footer.tsx");
+  const layout = readFrontendSource("app/layout.tsx");
+
+  assert.match(header, /\bOwlsNestHorizontalLogo\b/);
+  assert.match(footer, /\bOwlsNestStackedLogo\b/);
+  assert.match(layout, /manifest:\s*["']\/manifest\.webmanifest["']/);
+  assert.match(layout, /\/brand\/owls-nest-icon\.svg/);
+  assert.match(layout, /\/brand\/apple-touch-icon\.png/);
+
+  const owlMark = readFrontendSource("components/ui/owl-mark.tsx");
+  assert.match(owlMark, /aria-label="OWL's NEST"/);
+  assert.doesNotMatch(owlMark, /aria-label="OWL'S NEST"/);
 });

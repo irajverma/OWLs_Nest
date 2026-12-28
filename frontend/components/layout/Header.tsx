@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
-import { OwlMark } from "@/components/ui/owl-mark";
+import { OwlsNestHorizontalLogo } from "@/components/ui/owl-mark";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 interface NavItem {
@@ -84,22 +84,10 @@ export function Header() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-1 px-2.5 sm:h-16 sm:gap-4 sm:px-6">
         <Link
           href="/"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2"
+          aria-label="OWL's Nest home"
+          className="inline-flex shrink-0 items-center rounded-lg py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span
-            aria-hidden="true"
-            className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs sm:size-9"
-          >
-            <OwlMark className="size-3.5 sm:size-5" />
-          </span>
-          <div className="flex flex-col leading-none">
-            <span className="font-heading text-[13px] font-extrabold tracking-tight text-foreground sm:text-base">
-              OWL&apos;s Nest
-            </span>
-            <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">
-              Food Label Intelligence
-            </span>
-          </div>
+          <OwlsNestHorizontalLogo className="h-8 w-auto sm:h-10" />
         </Link>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
