@@ -13,14 +13,10 @@ import { SampleProductCards } from "@/components/home/SampleProductCards";
 import { BarcodeEntryForm } from "@/components/lookup/BarcodeEntryForm";
 import { RecentScanStrip } from "@/components/lookup/RecentScanStrip";
 import { buttonVariants } from "@/components/ui/button";
-
-const GRADE_PILLS = [
-  { letter: "A", bg: "bg-[#15803D]" },
-  { letter: "B", bg: "bg-[#65A30D]" },
-  { letter: "C", bg: "bg-[#D97706]" },
-  { letter: "D", bg: "bg-[#EA580C]" },
-  { letter: "E", bg: "bg-[#DC2626]" },
-] as const;
+import {
+  GRADE_SCALE_BANDS_A_TO_E,
+  GRADE_SCALE_BY_BAND,
+} from "@/lib/formatters";
 
 const TRUST_STRIP = [
   {
@@ -145,7 +141,9 @@ export default function HomePage() {
               href="#scoring-guide"
               className="flex items-center gap-3 rounded-xl px-2 py-1 transition-colors hover:bg-[#E0EDE1]/70 dark:hover:bg-[#20312A]"
             >
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#15803D] font-heading text-base font-extrabold text-white shadow-2xs">
+              <span
+                className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full font-heading text-base font-extrabold shadow-2xs ${GRADE_SCALE_BY_BAND.A.badgeClass}`}
+              >
                 A
               </span>
               <div>
@@ -163,12 +161,12 @@ export default function HomePage() {
               className="flex items-center gap-3 rounded-xl px-2 py-1 transition-colors hover:bg-[#E0EDE1]/70 sm:pl-5 dark:hover:bg-[#20312A]"
             >
               <div className="flex items-center gap-1" aria-hidden="true">
-                {GRADE_PILLS.map((g) => (
+                {GRADE_SCALE_BANDS_A_TO_E.map((band) => (
                   <span
-                    key={g.letter}
-                    className={`inline-flex size-6 items-center justify-center rounded-full font-heading text-[11px] font-extrabold text-white ${g.bg}`}
+                    key={band.grade}
+                    className={`inline-flex size-6 items-center justify-center rounded-full font-heading text-[11px] font-extrabold ${band.badgeClass}`}
                   >
-                    {g.letter}
+                    {band.grade}
                   </span>
                 ))}
               </div>

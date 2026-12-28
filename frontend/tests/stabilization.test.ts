@@ -123,6 +123,11 @@ test("dynamic product and compare routes opt out of static prerender caching whi
 
   assert.match(
     productPage,
+    /<LabelVerificationSummary[\s\S]*product=\{product\}/,
+    "product/[barcode]/page.tsx must render LabelVerificationSummary"
+  );
+  assert.match(
+    productPage,
     /<NutritionSection[\s\S]*scoring=\{product\.scoring\}/,
     "product/[barcode]/page.tsx must pass product.scoring to NutritionSection"
   );
@@ -145,6 +150,8 @@ test("product and compare UI cards preserve min-w-0 and wrap-anywhere mobile ove
   const guardedComponents = [
     "components/product/DataQualityProvenanceSection.tsx",
     "components/product/ProductIdentityCard.tsx",
+    "components/product/LabelVerificationSummary.tsx",
+    "components/product/NutritionScoreGauge.tsx",
     "components/product/IngredientsSection.tsx",
     "components/product/AllergensSection.tsx",
     "components/product/NutritionSection.tsx",
@@ -418,6 +425,39 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
   assert.doesNotMatch(globalsCss, /#7a6525/i);
 
   const nutritionGuide = readFrontendSource("components/home/NutritionScoringGuide.tsx");
-  assert.match(nutritionGuide, /#15803D/);
-  assert.match(nutritionGuide, /#65A30D/);
+  assert.match(nutritionGuide, /GRADE_SCALE_BANDS_A_TO_E/);
+  assert.doesNotMatch(nutritionGuide, /#65A30D|#D97706/);
+
+  const homeGradeSrc = readFrontendSource("app/page.tsx");
+  const aboutScoringSrc = readFrontendSource("app/about/scoring/page.tsx");
+  const compareViewSrc = readFrontendSource(
+    "components/compare/ProductComparisonView.tsx"
+  );
+  for (const [label, src] of [
+    ["app/page.tsx", homeGradeSrc],
+    ["app/about/scoring/page.tsx", aboutScoringSrc],
+    ["components/compare/ProductComparisonView.tsx", compareViewSrc],
+  ] as const) {
+    assert.match(
+      src,
+      /GRADE_SCALE_/,
+      `${label} must consume shared GRADE_SCALE_* constants`
+    );
+    assert.doesNotMatch(
+      src,
+      /#65A30D|#D97706/i,
+      `${label} must not retain old Lime B (#65A30D) or Amber C (#D97706) grade colours`
+    );
+  }
+
+  assert.match(globalsCss, /\/\* Grade B \(Blue\) \*\//);
+  assert.match(globalsCss, /\/\* Grade C \(Yellow\) \*\//);
+
+  const formattersSrc = readFrontendSource("lib/formatters.ts");
+  assert.match(formattersSrc, /#15803D/);
+  assert.match(formattersSrc, /#2563EB/);
+  assert.match(formattersSrc, /#EAB308/);
+  assert.match(formattersSrc, /#EA580C/);
+  assert.match(formattersSrc, /#DC2626/);
+  assert.match(formattersSrc, /bg-\[#EAB308\] text-\[#26342D\]/);
 });

@@ -24,24 +24,16 @@ import {
 import {
   formatDisplayDecimal,
   formatScoringSummary,
+  GRADE_SCALE_BY_BAND,
   type FormattedNutritionRow,
   type FormattedScoringSummary,
 } from "@/lib/formatters";
 import type { ProductRouteViewModel } from "@/lib/product-view";
-import type { GradeBand } from "@/lib/types";
 
 interface ProductComparisonViewProps {
   left: ProductRouteViewModel | null;
   right: ProductRouteViewModel | null;
 }
-
-const GRADE_CIRCLE_BG: Readonly<Record<GradeBand, string>> = {
-  A: "bg-[#15803D]",
-  B: "bg-[#65A30D]",
-  C: "bg-[#D97706]",
-  D: "bg-[#EA580C]",
-  E: "bg-[#DC2626]",
-};
 
 function renderCellDisplay(row: FormattedNutritionRow | null): {
   text: string;
@@ -133,7 +125,7 @@ function ScoringMedallionBadge({ scoring }: { scoring: FormattedScoringSummary }
     return (
       <div className="inline-flex items-center gap-2">
         <span
-          className={`inline-flex size-8 items-center justify-center rounded-full font-heading text-sm font-extrabold text-white ${GRADE_CIRCLE_BG[scoring.grade]}`}
+          className={`inline-flex size-8 items-center justify-center rounded-full font-heading text-sm font-extrabold ${GRADE_SCALE_BY_BAND[scoring.grade].badgeClass}`}
         >
           {scoring.grade}
         </span>

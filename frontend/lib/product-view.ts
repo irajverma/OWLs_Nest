@@ -5,18 +5,26 @@
 
 import { type FetchProductOptions, fetchProductByBarcode } from "./api";
 import {
+  formatAllergensSummary,
   formatBasisLabel,
+  formatDisplayDecimal,
+  formatIngredients,
+  formatNutritionRow,
+  type FormattedNutritionRow,
+  type FormattedScoringSummary,
   groupMissingFieldsByBasis,
   groupNutritionByBasis,
   type NutritionBasisGroup,
 } from "./formatters";
 import type {
+  GradeBand,
   LookupCacheStatus,
   NutritionBasis,
   ProductLookupErrorKind,
   ProductLookupResult,
   ProductNutritionResponse,
   ProductResponse,
+  ProductScoringResponse,
   SourceRecordStatus,
   SourceRefreshStatus,
 } from "./types";
@@ -378,5 +386,474 @@ export async function loadProductForRoute(
     submittedBarcode,
     failure: result,
     presentation: getProductErrorPresentation(result),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Label Verification Summary & Semicircular Gauge View Models
+// ---------------------------------------------------------------------------
+
+export interface GaugeDisplayModel {
+  mode: "point" | "interval" | "withheld" | "unavailable";
+  scorePercent: number | null;
+  minPercent: number | null;
+  maxPercent: number | null;
+  centerValueText: string;
+  centerUnitText: string | null;
+  gradeText: string | null;
+  activeGrade: GradeBand | null;
+  intervalGrades: readonly GradeBand[];
+}
+
+function clampGaugePercent(raw: string | null): number | null {
+  if (!raw) {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, parsed));
+}
+
+export function buildGaugeDisplayModel(
+  summary: FormattedScoringSummary
+): GaugeDisplayModel {
+  if (summary.status === "point") {
+    const pct = clampGaugePercent(summary.score);
+    const cleanScore =
+      summary.score !== null
+        ? formatDisplayDecimal(summary.score) ?? summary.score
+        : "?";
+    return {
+      mode: "point",
+      scorePercent: pct,
+      minPercent: null,
+      maxPercent: null,
+      centerValueText: cleanScore,
+      centerUnitText: "/ 100",
+      gradeText: summary.gradeHeadline,
+      activeGrade: summary.grade,
+      intervalGrades: summary.grade ? [summary.grade] : [],
+    };
+  }
+
+  if (summary.status === "interval") {
+    const minPct = clampGaugePercent(summary.scoreMin);
+    const maxPct = clampGaugePercent(summary.scoreMax);
+    const cleanMin =
+      summary.scoreMin !== null
+        ? formatDisplayDecimal(summary.scoreMin) ?? summary.scoreMin
+        : "?";
+    const cleanMax =
+      summary.scoreMax !== null
+        ? formatDisplayDecimal(summary.scoreMax) ?? summary.scoreMax
+        : "?";
+    const bandOrder: readonly GradeBand[] = ["E", "D", "C", "B", "A"];
+    const startIdx = summary.gradeMin ? bandOrder.indexOf(summary.gradeMin) : -1;
+    const endIdx = summary.gradeMax ? bandOrder.indexOf(summary.gradeMax) : -1;
+    const intervalGrades =
+      startIdx >= 0 && endIdx >= startIdx
+        ? bandOrder.slice(startIdx, endIdx + 1)
+        : summary.gradeMin
+          ? [summary.gradeMin]
+          : [];
+    return {
+      mode: "interval",
+      scorePercent: null,
+      minPercent: minPct,
+      maxPercent: maxPct,
+      centerValueText: `${cleanMin}–${cleanMax}`,
+      centerUnitText: "/ 100",
+      gradeText: summary.gradeHeadline,
+      activeGrade: summary.gradeMin === summary.gradeMax ? summary.gradeMin : null,
+      intervalGrades,
+    };
+  }
+
+  if (summary.status === "withheld") {
+    return {
+      mode: "withheld",
+      scorePercent: null,
+      minPercent: null,
+      maxPercent: null,
+      centerValueText: "Withheld",
+      centerUnitText: null,
+      gradeText: "Quality gates stopped",
+      activeGrade: null,
+      intervalGrades: [],
+    };
+  }
+
+  return {
+    mode: "unavailable",
+    scorePercent: null,
+    minPercent: null,
+    maxPercent: null,
+    centerValueText: "—",
+    centerUnitText: null,
+    gradeText: "Unavailable",
+    activeGrade: null,
+    intervalGrades: [],
+  };
+}
+
+export interface ScoreInterpretationModel {
+  headline: string;
+  body: string;
+  withholdingCode: string | null;
+}
+
+export function buildScoreInterpretation(
+  summary: FormattedScoringSummary
+): ScoreInterpretationModel {
+  if (summary.status === "point") {
+    const cleanScore =
+      summary.score !== null
+        ? formatDisplayDecimal(summary.score) ?? summary.score
+        : "?";
+    const profileDesc = summary.profileLabel ?? "Eligible nutrition profile";
+    const pointsParts: string[] = [];
+    if (summary.negativePoints !== null) {
+      pointsParts.push(`N = ${summary.negativePoints} negative points`);
+    }
+    if (
+      summary.positivePointsMin !== null &&
+      summary.positivePointsMax !== null
+    ) {
+      const pVal =
+        summary.positivePointsMin === summary.positivePointsMax
+          ? `${summary.positivePointsMin}`
+          : `${summary.positivePointsMin}–${summary.positivePointsMax}`;
+      pointsParts.push(`P = ${pVal} positive points`);
+    }
+    const pointsClause =
+      pointsParts.length > 0 ? ` using ${pointsParts.join(" and ")}` : "";
+    const capClause = summary.proteinCapped
+      ? " Protein points are withheld because N ≥ 11."
+      : "";
+    return {
+      headline: `${summary.gradeHeadline} (${cleanScore} / 100)`,
+      body: `Evaluated on the ${profileDesc.toLowerCase()}${pointsClause}.${capClause}`,
+      withholdingCode: null,
+    };
+  }
+
+  if (summary.status === "interval") {
+    const missingText =
+      summary.missingInputLabels.length > 0
+        ? summary.missingInputLabels.join(" and ")
+        : "optional positive nutrients";
+    return {
+      headline: `${summary.gradeHeadline} (${summary.scoreHeadline})`,
+      body: `Exact point spread reported because verified ${missingText.toLowerCase()} were unavailable rather than assuming 0 or full points.`,
+      withholdingCode: null,
+    };
+  }
+
+  if (summary.status === "withheld" && summary.withholding) {
+    return {
+      headline: summary.withholding.title,
+      body: summary.withholding.description,
+      withholdingCode: summary.withholding.code,
+    };
+  }
+
+  return {
+    headline: summary.scoreHeadline,
+    body:
+      summary.unavailableReasonNotice ??
+      "No nutrition score is attached to this product response.",
+    withholdingCode: null,
+  };
+}
+
+export interface NutritionHighlightTile {
+  key: string;
+  label: string;
+  valueText: string;
+  secondaryText: string | null;
+  tone: "normal" | "zero" | "warning" | "danger" | "muted";
+  originLabel: string | null;
+}
+
+export interface NutritionHighlightsSummary {
+  basis: NutritionBasis | null;
+  basisLabel: string | null;
+  tiles: NutritionHighlightTile[];
+}
+
+function resolveHighlightsBasis(
+  nutrition: ProductNutritionResponse,
+  scoring: ProductScoringResponse | null
+): NutritionBasis | null {
+  const scoringBasis = scoring?.basis;
+  if (scoringBasis && nutrition.facts.some((f) => f.basis === scoringBasis)) {
+    return scoringBasis;
+  }
+  for (const candidate of BASIS_ORDER) {
+    if (nutrition.facts.some((f) => f.basis === candidate)) {
+      return candidate;
+    }
+  }
+  const missingByBasis = groupMissingFieldsByBasis(nutrition.missing_fields);
+  for (const candidate of BASIS_ORDER) {
+    if (missingByBasis[candidate].length > 0) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function formatHighlightRow(
+  key: string,
+  label: string,
+  row: FormattedNutritionRow | undefined,
+  secondaryRow?: FormattedNutritionRow | undefined,
+  explicitlyMissing?: boolean
+): NutritionHighlightTile {
+  if (!row) {
+    return {
+      key,
+      label,
+      valueText: explicitlyMissing ? "Not reported" : "Unknown",
+      secondaryText: null,
+      tone: "muted",
+      originLabel: null,
+    };
+  }
+
+  let secondaryText: string | null = null;
+  if (
+    secondaryRow?.isAvailable &&
+    secondaryRow.value !== null &&
+    row.isAvailable
+  ) {
+    const cleanSec =
+      formatDisplayDecimal(secondaryRow.value) ?? secondaryRow.value;
+    secondaryText = `${cleanSec}${secondaryRow.unit ? `\u00A0${secondaryRow.unit}` : ""}`;
+  }
+
+  if (row.isAvailable && row.value !== null) {
+    const clean = formatDisplayDecimal(row.value) ?? row.value;
+    const unit = row.unit ? `\u00A0${row.unit}` : "";
+    return {
+      key,
+      label,
+      valueText: `${clean}${unit}`,
+      secondaryText,
+      tone: row.isZero ? "zero" : "normal",
+      originLabel: row.isZero ? "Declared 0" : row.originLabel,
+    };
+  }
+
+  if (row.isConflicting) {
+    const reported = row.reportedValue
+      ? formatDisplayDecimal(row.reportedValue) ?? row.reportedValue
+      : null;
+    const unit = row.unit ? `\u00A0${row.unit}` : "";
+    return {
+      key,
+      label,
+      valueText: "Conflicting",
+      secondaryText: reported ? `Reported: ${reported}${unit}` : null,
+      tone: "warning",
+      originLabel: "Withheld",
+    };
+  }
+
+  if (row.isInvalid) {
+    return {
+      key,
+      label,
+      valueText: "Rejected",
+      secondaryText:
+        row.rawSourceLabel ??
+        (row.rawValueText
+          ? `Upstream: ${row.rawValueText}${row.rawUnit ? ` ${row.rawUnit}` : ""}`
+          : null),
+      tone: "danger",
+      originLabel: "Invalid value",
+    };
+  }
+
+  return {
+    key,
+    label,
+    valueText: row.unavailableLabel ?? "Unknown",
+    secondaryText: null,
+    tone: "muted",
+    originLabel: null,
+  };
+}
+
+export function buildNutritionHighlights(
+  nutrition: ProductNutritionResponse,
+  scoring: ProductScoringResponse | null
+): NutritionHighlightsSummary {
+  const basis = resolveHighlightsBasis(nutrition, scoring);
+  const rowMap = new Map<string, FormattedNutritionRow>();
+  const missingSet = new Set<string>();
+
+  if (basis) {
+    for (const fact of nutrition.facts) {
+      if (fact.basis === basis) {
+        rowMap.set(fact.nutrient_key, formatNutritionRow(fact));
+      }
+    }
+    const missingByBasis = groupMissingFieldsByBasis(nutrition.missing_fields);
+    for (const key of missingByBasis[basis]) {
+      missingSet.add(key);
+    }
+  }
+
+  const kcalRow = rowMap.get("energy_kcal");
+  const kjRow = rowMap.get("energy_kj");
+  const useKjPrimary =
+    (!kcalRow || (!kcalRow.isAvailable && !kcalRow.isConflicting && !kcalRow.isInvalid)) &&
+    kjRow !== undefined;
+
+  const energyTile = useKjPrimary
+    ? formatHighlightRow(
+        "energy_kj",
+        "Energy",
+        kjRow,
+        undefined,
+        missingSet.has("energy_kj")
+      )
+    : formatHighlightRow(
+        "energy_kcal",
+        "Energy",
+        kcalRow,
+        kjRow,
+        missingSet.has("energy_kcal")
+      );
+
+  const tiles: NutritionHighlightTile[] = [
+    energyTile,
+    formatHighlightRow(
+      "sugars",
+      "Sugar",
+      rowMap.get("sugars"),
+      undefined,
+      missingSet.has("sugars")
+    ),
+    formatHighlightRow(
+      "added_sugars",
+      "Added sugar",
+      rowMap.get("added_sugars"),
+      undefined,
+      missingSet.has("added_sugars")
+    ),
+    formatHighlightRow(
+      "saturated_fat",
+      "Saturated fat",
+      rowMap.get("saturated_fat"),
+      undefined,
+      missingSet.has("saturated_fat")
+    ),
+    formatHighlightRow(
+      "sodium",
+      "Sodium",
+      rowMap.get("sodium"),
+      undefined,
+      missingSet.has("sodium")
+    ),
+    formatHighlightRow(
+      "proteins",
+      "Protein",
+      rowMap.get("proteins"),
+      undefined,
+      missingSet.has("proteins")
+    ),
+  ];
+
+  return {
+    basis,
+    basisLabel: basis ? formatBasisLabel(basis) : null,
+    tiles,
+  };
+}
+
+export interface SafetyVerificationIndicators {
+  containsNames: string[];
+  mayContainNames: string[];
+  tracesState: "confirmed_traces" | "declared_free_from" | "unknown_traces";
+  tracesHeadline: string;
+  hasUnknownAllergens: boolean;
+  allergenConflictCount: number;
+  hasInferredTraces: boolean;
+  ingredientStatus: "clean_tree" | "warnings" | "raw_only" | "missing";
+  ingredientHeadline: string;
+  ingredientDetail: string | null;
+}
+
+export function buildSafetyVerificationIndicators(
+  product: ProductResponse
+): SafetyVerificationIndicators {
+  const allergenSummary = formatAllergensSummary(product.allergens);
+  const containsNames = allergenSummary.contains.map((a) => a.allergenName);
+  const mayContainNames = allergenSummary.mayContain.map((a) => a.allergenName);
+
+  let tracesState: SafetyVerificationIndicators["tracesState"] = "unknown_traces";
+  let tracesHeadline = "Trace coverage unknown / unconfirmed — inspect package label";
+
+  if (mayContainNames.length > 0) {
+    tracesState = "confirmed_traces";
+    tracesHeadline = `May contain traces: ${mayContainNames.join(", ")}`;
+  } else if (allergenSummary.isSafeToTreatAsFreeFrom) {
+    tracesState = "declared_free_from";
+    tracesHeadline = "Declared free-from (no unknown trace gaps reported)";
+  }
+
+  const statements = formatIngredients(product.ingredients);
+  const hasContaminated = statements.some((s) => s.hasContaminatedNodes);
+  const hasUnparseable = statements.some((s) => s.isUnparseable);
+  const hasContradiction = statements.some((s) => s.hasPercentContradiction);
+  const hasUnrecognized = statements.some((s) => s.hasUnrecognizedNodes);
+  const hasStructured = statements.some((s) => s.hasStructuredTree);
+  const hasRawOnly = statements.some((s) => s.isRawOnly);
+
+  let ingredientStatus: SafetyVerificationIndicators["ingredientStatus"] = "missing";
+  let ingredientHeadline = "No ingredient statement reported";
+  let ingredientDetail: string | null = null;
+
+  if (hasContaminated || hasUnparseable || hasContradiction) {
+    ingredientStatus = "warnings";
+    if (hasContaminated) {
+      ingredientHeadline = "Ingredient hierarchy contains non-ingredient pack text";
+      ingredientDetail = "Percentage estimates withheld; verify against the original statement.";
+    } else if (hasUnparseable) {
+      ingredientHeadline = "Structured ingredient parsing failed";
+      ingredientDetail = "Inspect the preserved raw ingredient statement below.";
+    } else {
+      ingredientHeadline = "Conflicting upstream ingredient percentages";
+      ingredientDetail = "Synthetic percentage estimates at conflicting levels withheld.";
+    }
+  } else if (hasUnrecognized) {
+    ingredientStatus = "warnings";
+    ingredientHeadline = "Unrecognized tokens in structured ingredients";
+    ingredientDetail = "Some upstream items were not matched in taxonomy and remain verbatim.";
+  } else if (hasStructured) {
+    ingredientStatus = "clean_tree";
+    ingredientHeadline = "Structured ingredient statement parsed";
+    ingredientDetail = `${statements.length} language record${statements.length === 1 ? "" : "s"} preserved.`;
+  } else if (hasRawOnly) {
+    ingredientStatus = "raw_only";
+    ingredientHeadline = "Raw ingredient statement preserved";
+    ingredientDetail = "No structured tree available; full label text shown below.";
+  }
+
+  return {
+    containsNames,
+    mayContainNames,
+    tracesState,
+    tracesHeadline,
+    hasUnknownAllergens: allergenSummary.hasAnyUnknown,
+    allergenConflictCount: allergenSummary.conflicts.length,
+    hasInferredTraces: allergenSummary.hasInferredClaims,
+    ingredientStatus,
+    ingredientHeadline,
+    ingredientDetail,
   };
 }

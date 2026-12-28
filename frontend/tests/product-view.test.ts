@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  buildGaugeDisplayModel,
   buildNutritionBasisSections,
+  buildNutritionHighlights,
+  buildSafetyVerificationIndicators,
+  buildScoreInterpretation,
   decodeBarcodeParam,
   formatCacheStatusLabel,
   formatIsoTimestamp,
@@ -13,7 +17,15 @@ import {
   isSafeHttpUrl,
   loadProductForRoute,
 } from "../lib/product-view";
-import type { ProductNutritionResponse, ProductResponse } from "../lib/types";
+import {
+  formatScoringSummary,
+  GRADE_SCALE_BANDS_E_TO_A,
+} from "../lib/formatters";
+import type {
+  ProductNutritionResponse,
+  ProductResponse,
+  ProductScoringResponse,
+} from "../lib/types";
 
 function makeJsonResponse(
   body: unknown,
@@ -485,4 +497,247 @@ test("getProductErrorPresentation handles upstream_timeout, upstream_unavailable
   assert.equal(rateLimitedView.retryAfterSeconds, 45);
   assert.equal(rateLimitedView.tone, "warning");
   assert.ok(rateLimitedView.guidance.includes("45 seconds"));
+});
+
+test("GRADE_SCALE_BANDS_E_TO_A follows Red->Orange->Yellow->Blue->Green and Grade B is Blue", () => {
+  assert.deepEqual(
+    GRADE_SCALE_BANDS_E_TO_A.map((b) => b.grade),
+    ["E", "D", "C", "B", "A"]
+  );
+  const gradeB = GRADE_SCALE_BANDS_E_TO_A.find((b) => b.grade === "B");
+  assert.equal(gradeB?.lightStrokeHex, "#2563EB");
+  const gradeA = GRADE_SCALE_BANDS_E_TO_A.find((b) => b.grade === "A");
+  assert.equal(gradeA?.lightStrokeHex, "#15803D");
+});
+
+test("buildGaugeDisplayModel and buildScoreInterpretation handle point, interval, withheld, and unavailable states honestly", () => {
+  const unavailable = formatScoringSummary(null);
+  const unavailableGauge = buildGaugeDisplayModel(unavailable);
+  assert.equal(unavailableGauge.mode, "unavailable");
+  assert.equal(unavailableGauge.scorePercent, null);
+  assert.equal(unavailableGauge.activeGrade, null);
+
+  const withheldScoring: ProductScoringResponse = {
+    engine_version: "v1.1.0",
+    scoreable: false,
+    profile: "general_solid_foods_100g",
+    basis: "100g",
+    sugar_basis: null,
+    is_interval: false,
+    score: null,
+    score_min: null,
+    score_max: null,
+    grade: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "missing_or_ineligible_added_sugars",
+    missing_inputs: ["100g:added_sugars"],
+    warnings: [],
+    negative_points: null,
+    positive_points_min: null,
+    positive_points_max: null,
+    protein_capped: false,
+    computed_at: "2026-12-28T10:00:00Z",
+    disclaimer: "Provisional score.",
+  };
+  const withheld = formatScoringSummary(withheldScoring);
+  const withheldGauge = buildGaugeDisplayModel(withheld);
+  assert.equal(withheldGauge.mode, "withheld");
+  assert.equal(withheldGauge.scorePercent, null);
+  const withheldInterp = buildScoreInterpretation(withheld);
+  assert.equal(withheldInterp.withholdingCode, "missing_or_ineligible_added_sugars");
+
+  const pointScoring: ProductScoringResponse = {
+    ...withheldScoring,
+    scoreable: true,
+    sugar_basis: "added_sugars",
+    score: "74.00",
+    score_min: "74.00",
+    score_max: "74.00",
+    grade: "B",
+    grade_min: "B",
+    grade_max: "B",
+    withholding_reason: null,
+    missing_inputs: [],
+    negative_points: 8,
+    positive_points_min: 4,
+    positive_points_max: 4,
+  };
+  const point = formatScoringSummary(pointScoring);
+  const pointGauge = buildGaugeDisplayModel(point);
+  assert.equal(pointGauge.mode, "point");
+  assert.equal(pointGauge.scorePercent, 74);
+  assert.equal(pointGauge.centerValueText, "74");
+  assert.equal(pointGauge.activeGrade, "B");
+  const pointInterp = buildScoreInterpretation(point);
+  assert.match(pointInterp.headline, /Grade B/);
+  assert.match(pointInterp.body, /N = 8 negative points and P = 4 positive points/);
+
+  const intervalScoring: ProductScoringResponse = {
+    ...pointScoring,
+    is_interval: true,
+    score: null,
+    score_min: "56.00",
+    score_max: "66.00",
+    grade: null,
+    grade_min: "C",
+    grade_max: "B",
+    missing_inputs: ["100g:fiber"],
+  };
+  const interval = formatScoringSummary(intervalScoring);
+  const intervalGauge = buildGaugeDisplayModel(interval);
+  assert.equal(intervalGauge.mode, "interval");
+  assert.equal(intervalGauge.minPercent, 56);
+  assert.equal(intervalGauge.maxPercent, 66);
+  assert.deepEqual(intervalGauge.intervalGrades, ["C", "B"]);
+});
+
+test("buildNutritionHighlights aligns 6 core nutrients preserving zero, unknown, conflicting, and invalid states", () => {
+  const nutrition: ProductNutritionResponse = {
+    facts: [
+      {
+        nutrient_key: "energy_kcal",
+        basis: "100g",
+        value: "279.0000",
+        reported_value: null,
+        unit: "kcal",
+        data_state: "known",
+        value_origin: "declared",
+        source_name: "open_food_facts",
+        raw_value_text: "279",
+        raw_unit: "kcal",
+        issue: null,
+      },
+      {
+        nutrient_key: "energy_kj",
+        basis: "100g",
+        value: "1167.0000",
+        reported_value: null,
+        unit: "kJ",
+        data_state: "known",
+        value_origin: "derived",
+        source_name: "open_food_facts",
+        raw_value_text: null,
+        raw_unit: null,
+        issue: null,
+      },
+      {
+        nutrient_key: "sugars",
+        basis: "100g",
+        value: "0.0000",
+        reported_value: null,
+        unit: "g",
+        data_state: "known",
+        value_origin: "declared",
+        source_name: "open_food_facts",
+        raw_value_text: "0",
+        raw_unit: "g",
+        issue: null,
+      },
+      {
+        nutrient_key: "saturated_fat",
+        basis: "100g",
+        value: null,
+        reported_value: "12.0000",
+        unit: "g",
+        data_state: "conflicting",
+        value_origin: "declared",
+        source_name: "open_food_facts",
+        raw_value_text: "12",
+        raw_unit: "g",
+        issue: "conflict",
+      },
+      {
+        nutrient_key: "sodium",
+        basis: "100g",
+        value: null,
+        reported_value: "732.6000",
+        unit: "g",
+        data_state: "invalid",
+        value_origin: "declared",
+        source_name: "open_food_facts",
+        raw_value_text: "732.6",
+        raw_unit: "g",
+        issue: "exceeds_physical_100g_limit",
+      },
+    ],
+    missing_fields: ["100g:added_sugars", "100g:proteins"],
+  };
+
+  const summary = buildNutritionHighlights(nutrition, null);
+  assert.equal(summary.basis, "100g");
+  assert.deepEqual(
+    summary.tiles.map((t) => t.label),
+    ["Energy", "Sugar", "Added sugar", "Saturated fat", "Sodium", "Protein"]
+  );
+  assert.equal(summary.tiles[0].valueText, "279\u00A0kcal");
+  assert.equal(summary.tiles[0].secondaryText, "1167\u00A0kJ");
+  assert.equal(summary.tiles[1].tone, "zero");
+  assert.equal(summary.tiles[1].originLabel, "Declared 0");
+  assert.equal(summary.tiles[2].tone, "muted");
+  assert.equal(summary.tiles[2].valueText, "Not reported");
+  assert.equal(summary.tiles[3].tone, "warning");
+  assert.equal(summary.tiles[3].valueText, "Conflicting");
+  assert.equal(summary.tiles[4].tone, "danger");
+  assert.equal(summary.tiles[4].valueText, "Rejected");
+  assert.equal(summary.tiles[5].tone, "muted");
+});
+
+test("buildSafetyVerificationIndicators distinguishes unknown traces from declared free-from and surfaces ingredient warnings", () => {
+  const product = makeRepresentativeProduct();
+  const baseSafety = buildSafetyVerificationIndicators(product);
+  assert.equal(baseSafety.tracesState, "confirmed_traces");
+  assert.match(baseSafety.tracesHeadline, /Soybeans/);
+  assert.equal(baseSafety.hasUnknownAllergens, true);
+  assert.equal(baseSafety.allergenConflictCount, 1);
+  assert.equal(baseSafety.ingredientStatus, "clean_tree");
+
+  const withOnlyUnknownAllergen: ProductResponse = {
+    ...product,
+    allergens: {
+      items: [
+        {
+          allergen_tag: "en:milk",
+          allergen_name: "Milk",
+          status: "contains",
+          source: "declared",
+          raw_tag: "en:milk",
+        },
+        {
+          allergen_tag: "__all__",
+          allergen_name: "Allergen information unknown",
+          status: "unknown",
+          source: "off_tag",
+          raw_tag: null,
+        },
+      ],
+      conflicts: [],
+    },
+  };
+  const unknownTracesSafety = buildSafetyVerificationIndicators(
+    withOnlyUnknownAllergen
+  );
+  assert.deepEqual(unknownTracesSafety.containsNames, ["Milk"]);
+  assert.equal(unknownTracesSafety.tracesState, "unknown_traces");
+  assert.match(unknownTracesSafety.tracesHeadline, /unknown/i);
+  assert.equal(unknownTracesSafety.hasUnknownAllergens, true);
+
+  const freeFromProduct: ProductResponse = {
+    ...product,
+    allergens: {
+      items: [
+        {
+          allergen_tag: "en:gluten",
+          allergen_name: "Gluten",
+          status: "free_from",
+          source: "declared",
+          raw_tag: "en:gluten",
+        },
+      ],
+      conflicts: [],
+    },
+  };
+  const freeFromSafety = buildSafetyVerificationIndicators(freeFromProduct);
+  assert.equal(freeFromSafety.tracesState, "declared_free_from");
+  assert.equal(freeFromSafety.hasUnknownAllergens, false);
 });

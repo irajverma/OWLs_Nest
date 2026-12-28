@@ -3,39 +3,7 @@ import { ArrowRight, CheckCircle2, Flame, ShieldCheck, ShieldOff } from "lucide-
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-
-const ILLUSTRATIVE_GRADES = [
-  {
-    grade: "A",
-    range: "80–100",
-    bgClass: "bg-[#15803D]",
-    ringClass: "ring-[#15803D]/25",
-  },
-  {
-    grade: "B",
-    range: "60–79.99",
-    bgClass: "bg-[#65A30D]",
-    ringClass: "ring-[#65A30D]/25",
-  },
-  {
-    grade: "C",
-    range: "40–59.99",
-    bgClass: "bg-[#D97706]",
-    ringClass: "ring-[#D97706]/25",
-  },
-  {
-    grade: "D",
-    range: "20–39.99",
-    bgClass: "bg-[#EA580C]",
-    ringClass: "ring-[#EA580C]/25",
-  },
-  {
-    grade: "E",
-    range: "0–19.99",
-    bgClass: "bg-[#DC2626]",
-    ringClass: "ring-[#DC2626]/25",
-  },
-] as const;
+import { GRADE_SCALE_BANDS_A_TO_E } from "@/lib/formatters";
 
 export function NutritionScoringGuide() {
   return (
@@ -80,18 +48,18 @@ export function NutritionScoringGuide() {
             aria-label="Illustrative A through E score thresholds"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
           >
-            {ILLUSTRATIVE_GRADES.map((band) => (
+            {GRADE_SCALE_BANDS_A_TO_E.map((band) => (
               <div
                 key={band.grade}
                 className="flex flex-col items-center rounded-2xl border border-border bg-surface-subtle/70 px-2.5 py-3 text-center"
               >
                 <span
-                  className={`inline-flex size-10 items-center justify-center rounded-full font-heading text-lg font-extrabold text-white shadow-xs ring-4 ${band.bgClass} ${band.ringClass}`}
+                  className={`inline-flex size-10 items-center justify-center rounded-full font-heading text-lg font-extrabold shadow-xs ring-4 ${band.badgeClass} ${band.ringClass}`}
                 >
                   {band.grade}
                 </span>
                 <span className="mt-2 whitespace-nowrap font-mono text-[11px] font-semibold text-foreground tabular-nums">
-                  {band.range}
+                  {band.rangeLabel}
                 </span>
               </div>
             ))}

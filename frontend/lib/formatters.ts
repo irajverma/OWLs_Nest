@@ -888,6 +888,105 @@ export function formatProvenanceSummary(
 // Stage 4 Scoring Formatters & 24 Withholding Reason Explanations
 // ---------------------------------------------------------------------------
 
+export interface GradeScaleBandSpec {
+  grade: GradeBand;
+  label: string;
+  rangeLabel: string;
+  min: number;
+  max: number;
+  arcStart: number;
+  arcEnd: number;
+  lightStrokeHex: string;
+  darkStrokeHex: string;
+  badgeClass: string;
+  ringClass: string;
+}
+
+/**
+ * Shared A–E grade visual palette used identically by the product semicircular
+ * gauge (left-to-right E -> A) and homepage A–E guide cards.
+ * Kept intentionally independent of Jade & Apricot brand tokens.
+ */
+export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
+  {
+    grade: "E",
+    label: "Grade E",
+    rangeLabel: "0–19.99",
+    min: 0,
+    max: 19.99,
+    arcStart: 0,
+    arcEnd: 19.3,
+    lightStrokeHex: "#DC2626",
+    darkStrokeHex: "#EF4444",
+    badgeClass: "bg-[#DC2626] text-white",
+    ringClass: "ring-[#DC2626]/25",
+  },
+  {
+    grade: "D",
+    label: "Grade D",
+    rangeLabel: "20–39.99",
+    min: 20,
+    max: 39.99,
+    arcStart: 20.7,
+    arcEnd: 39.3,
+    lightStrokeHex: "#EA580C",
+    darkStrokeHex: "#F97316",
+    badgeClass: "bg-[#EA580C] text-white",
+    ringClass: "ring-[#EA580C]/25",
+  },
+  {
+    grade: "C",
+    label: "Grade C",
+    rangeLabel: "40–59.99",
+    min: 40,
+    max: 59.99,
+    arcStart: 40.7,
+    arcEnd: 59.3,
+    lightStrokeHex: "#EAB308",
+    darkStrokeHex: "#FACC15",
+    badgeClass: "bg-[#EAB308] text-[#26342D]",
+    ringClass: "ring-[#EAB308]/35",
+  },
+  {
+    grade: "B",
+    label: "Grade B",
+    rangeLabel: "60–79.99",
+    min: 60,
+    max: 79.99,
+    arcStart: 60.7,
+    arcEnd: 79.3,
+    lightStrokeHex: "#2563EB",
+    darkStrokeHex: "#3B82F6",
+    badgeClass: "bg-[#2563EB] text-white",
+    ringClass: "ring-[#2563EB]/25",
+  },
+  {
+    grade: "A",
+    label: "Grade A",
+    rangeLabel: "80–100",
+    min: 80,
+    max: 100,
+    arcStart: 80.7,
+    arcEnd: 100,
+    lightStrokeHex: "#15803D",
+    darkStrokeHex: "#22C55E",
+    badgeClass: "bg-[#15803D] text-white",
+    ringClass: "ring-[#15803D]/25",
+  },
+] as const;
+
+export const GRADE_SCALE_BANDS_A_TO_E: readonly GradeScaleBandSpec[] = [
+  ...GRADE_SCALE_BANDS_E_TO_A,
+].reverse();
+
+export const GRADE_SCALE_BY_BAND: Readonly<Record<GradeBand, GradeScaleBandSpec>> = {
+  A: GRADE_SCALE_BANDS_E_TO_A[4],
+  B: GRADE_SCALE_BANDS_E_TO_A[3],
+  C: GRADE_SCALE_BANDS_E_TO_A[2],
+  D: GRADE_SCALE_BANDS_E_TO_A[1],
+  E: GRADE_SCALE_BANDS_E_TO_A[0],
+};
+
 export interface WithholdingReasonExplanation {
   code: string;
   title: string;

@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { AllergensSection } from "@/components/product/AllergensSection";
 import { DataQualityProvenanceSection } from "@/components/product/DataQualityProvenanceSection";
 import { IngredientsSection } from "@/components/product/IngredientsSection";
-import { NutritionScoreSection } from "@/components/product/NutritionScoreSection";
+import { LabelVerificationSummary } from "@/components/product/LabelVerificationSummary";
 import { NutritionSection } from "@/components/product/NutritionSection";
 import { ProductDetailSkeleton } from "@/components/product/ProductDetailSkeleton";
 import { ProductErrorView } from "@/components/product/ProductErrorView";
@@ -72,7 +72,11 @@ async function ProductLookupContent({
         provenance={provenance}
       />
 
-      <NutritionScoreSection scoring={product.scoring} />
+      <LabelVerificationSummary
+        product={product}
+        dataQuality={dataQuality}
+        provenance={provenance}
+      />
 
       <NutritionSection
         nutrition={product.nutrition}
