@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "ignoreDeprecations": "6.0",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "outDir": ".expo/test-dist"
+  },
+  "include": [
+    "src/lib/types.ts",
+    "src/lib/urls.ts",
+    "src/lib/barcode.ts",
+    "src/lib/formatters.ts",
+    "src/lib/api.ts",
+    "src/lib/product-view.ts",
+    "src/lib/compare.ts",
+    "src/lib/personalization.ts",
+    "src/lib/scanner.ts",
+    "src/lib/storage-core.ts",
+    "src/theme/tokens.ts",
+    "tests/mobile-core.test.ts"
+  ]
+}
