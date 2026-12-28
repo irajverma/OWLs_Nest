@@ -3,8 +3,8 @@
   "short_name": "OWL's Nest",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFF9ED",
-  "theme_color": "#FFF9ED",
+  "background_color": "#F5F7EF",
+  "theme_color": "#F5F7EF",
   "icons": [
     {
       "src": "/brand/icon-192.png",

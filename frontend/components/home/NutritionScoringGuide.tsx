@@ -42,7 +42,7 @@ export function NutritionScoringGuide() {
     <section
       id="scoring-guide"
       aria-labelledby="scoring-guide-heading"
-      className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-[0_6px_24px_-8px_rgba(53,42,35,0.08)]"
+      className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-[0_6px_24px_-8px_rgba(20,86,74,0.09)]"
     >
       <div className="grid min-w-0 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="min-w-0 space-y-5 p-5 sm:p-8">

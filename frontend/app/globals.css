@@ -60,27 +60,27 @@
 }
 
 :root {
-  /* Warm Espresso, Ivory, Butter, Burnt Orange & Terracotta — Light-First Default */
-  --background: #fff9ed;                      /* Warm Ivory */
-  --foreground: #352a23;                      /* Espresso Ink */
+  /* OWL's Nest — Jade & Apricot Brand Theme (Light-First Default) */
+  --background: #f5f7ef;                      /* Soft Ivory */
+  --foreground: #26342d;                      /* Deep Charcoal */
   --card: #ffffff;                            /* Crisp Elevated Card */
-  --card-foreground: #352a23;
-  --surface-subtle: #f5ebd7;                  /* Warm Almond Pantry Well */
-  --highlight-warm: #f3d878;                  /* Butter Yellow */
+  --card-foreground: #26342d;
+  --surface-subtle: #eaf1ea;                  /* Soft Pale Mint Surface */
+  --highlight-warm: #f0cf72;                  /* Honey Yellow */
   --popover: #ffffff;
-  --popover-foreground: #352a23;
-  --primary: #a94f35;                         /* Terracotta (WCAG AA on Warm Ivory & White) */
-  --primary-foreground: #fff9ed;
-  --secondary: #f3e7d2;                       /* Warm Oat Neutral */
-  --secondary-foreground: #352a23;
-  --muted: #efe3cd;
-  --muted-foreground: #6b584b;                /* Warm Umber Slate */
-  --accent: #fbf0c9;                          /* Soft Butter Yellow Wash */
-  --accent-foreground: #8c3d26;               /* Deep Terracotta Ink */
+  --popover-foreground: #26342d;
+  --primary: #14564a;                         /* Deep Jade (7.90:1 on Soft Ivory) */
+  --primary-foreground: #f5f7ef;
+  --secondary: #e0ede1;                       /* Pale Mint */
+  --secondary-foreground: #14564a;
+  --muted: #e5ece5;
+  --muted-foreground: #4b5e54;                /* Slate Jade Neutral (6.42:1 on Soft Ivory) */
+  --accent: #faf0c8;                          /* Restrained Honey Highlight Wash */
+  --accent-foreground: #14564a;               /* Deep Jade Ink on Honey Wash */
   --destructive: oklch(0.54 0.21 25);
-  --border: #e5d7c1;                          /* Warm Sand Hairline */
-  --input: #decbb2;
-  --ring: #c96b32;                            /* Burnt Orange Focus Ring */
+  --border: #ceddcf;                          /* Soft Mint Hairline */
+  --input: #6d8e7b;                           /* Accessible Jade-Mint Border (3.35:1) */
+  --ring: #348474;                            /* Jade Focus Ring (4.14:1) */
 
   --status-success-bg: oklch(0.955 0.032 148);
   --status-success-border: oklch(0.81 0.075 148);
@@ -99,38 +99,38 @@
   --chart-5: oklch(0.56 0.205 26);  /* Grade E */
 
   --radius: 0.625rem;
-  --sidebar: #fff9ed;
-  --sidebar-foreground: #352a23;
-  --sidebar-primary: #a94f35;
-  --sidebar-primary-foreground: #fff9ed;
-  --sidebar-accent: #fbf0c9;
-  --sidebar-accent-foreground: #8c3d26;
-  --sidebar-border: #e5d7c1;
-  --sidebar-ring: #c96b32;
+  --sidebar: #f5f7ef;
+  --sidebar-foreground: #26342d;
+  --sidebar-primary: #14564a;
+  --sidebar-primary-foreground: #f5f7ef;
+  --sidebar-accent: #faf0c8;
+  --sidebar-accent-foreground: #14564a;
+  --sidebar-border: #ceddcf;
+  --sidebar-ring: #348474;
 }
 
 .dark {
-  /* Opt-in Roasted Espresso Night Mode */
-  --background: #1c1511;                      /* Deep Roasted Espresso */
-  --foreground: #fff9ed;                      /* Warm Ivory */
-  --card: #251c17;                            /* Dark Espresso Card */
-  --card-foreground: #fff9ed;
-  --surface-subtle: #352a23;                  /* Espresso Elevated Well */
-  --highlight-warm: #6b531a;
-  --popover: #251c17;
-  --popover-foreground: #fff9ed;
-  --primary: #e08248;                         /* Luminous Burnt Orange (WCAG AA) */
-  --primary-foreground: #221813;
-  --secondary: #352a23;                       /* Espresso Surface Pill */
-  --secondary-foreground: #fff9ed;
-  --muted: #2e231d;
-  --muted-foreground: #cbbaa9;                /* Warm Sand Slate */
-  --accent: #3e3026;                          /* Toasted Amber Espresso */
-  --accent-foreground: #f3d878;               /* Butter Yellow */
+  /* Opt-in Deep Jade & Charcoal Night Mode */
+  --background: #101a16;                      /* Deep Jade-Charcoal */
+  --foreground: #f5f7ef;                      /* Soft Ivory */
+  --card: #17241f;                            /* Elevated Deep Jade Card */
+  --card-foreground: #f5f7ef;
+  --surface-subtle: #20312a;                  /* Deep Charcoal-Jade Well */
+  --highlight-warm: #7a6525;                  /* Muted Honey Highlight */
+  --popover: #17241f;
+  --popover-foreground: #f5f7ef;
+  --primary: #9ac5ad;                         /* Soft Mint (9.28:1 with #101A16) */
+  --primary-foreground: #101a16;
+  --secondary: #20312a;
+  --secondary-foreground: #f5f7ef;
+  --muted: #1b2923;
+  --muted-foreground: #b6c9be;                /* Readable Mint Slate (9.24:1 on Card) */
+  --accent: #23332c;                          /* Deep Jade Highlight Pill */
+  --accent-foreground: #f0cf72;               /* Honey Yellow (8.69:1) */
   --destructive: oklch(0.68 0.185 24);
-  --border: rgb(255 249 237 / 13%);
-  --input: rgb(255 249 237 / 18%);
-  --ring: #e08248;
+  --border: rgb(245 247 239 / 14%);
+  --input: rgb(154 197 173 / 34%);
+  --ring: #9ac5ad;
 
   --status-success-bg: oklch(0.245 0.05 148);
   --status-success-border: oklch(0.42 0.095 148);
@@ -148,14 +148,14 @@
   --chart-4: oklch(0.74 0.15 45);
   --chart-5: oklch(0.7 0.17 25);
 
-  --sidebar: #251c17;
-  --sidebar-foreground: #fff9ed;
-  --sidebar-primary: #e08248;
-  --sidebar-primary-foreground: #221813;
-  --sidebar-accent: #3e3026;
-  --sidebar-accent-foreground: #f3d878;
-  --sidebar-border: rgb(255 249 237 / 13%);
-  --sidebar-ring: #e08248;
+  --sidebar: #17241f;
+  --sidebar-foreground: #f5f7ef;
+  --sidebar-primary: #9ac5ad;
+  --sidebar-primary-foreground: #101a16;
+  --sidebar-accent: #23332c;
+  --sidebar-accent-foreground: #f0cf72;
+  --sidebar-border: rgb(245 247 239 / 14%);
+  --sidebar-ring: #9ac5ad;
 }
 
 @layer base {

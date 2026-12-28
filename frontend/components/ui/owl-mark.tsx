@@ -37,19 +37,19 @@ const WORD_NEST_CENTERED_PATH =
 function resolveClasses(variant: BrandVariant) {
   if (variant === "light") {
     return {
-      ink: "fill-[#352A23]",
-      accent: "fill-[#A94F35]",
+      ink: "fill-[#14564A]",
+      accent: "fill-[#D98260]",
     };
   }
   if (variant === "dark") {
     return {
-      ink: "fill-[#FFF9ED]",
-      accent: "fill-[#E08248]",
+      ink: "fill-[#F5F7EF]",
+      accent: "fill-[#D98260]",
     };
   }
   return {
-    ink: "fill-[#352A23] dark:fill-[#FFF9ED]",
-    accent: "fill-[#A94F35] dark:fill-[#E08248]",
+    ink: "fill-[#14564A] dark:fill-[#F5F7EF]",
+    accent: "fill-[#D98260] dark:fill-[#D98260]",
   };
 }
 
@@ -66,7 +66,7 @@ function EmblemPaths({ ink, accent }: { ink: string; accent: string }) {
 }
 
 /**
- * Standalone OWL's Nest emblem (Option B — Espresso/Ivory + Burnt Terracotta).
+ * Standalone OWL's Nest emblem (Jade & Apricot palette).
  */
 export function OwlMark({ className, variant = "adaptive" }: OwlMarkProps) {
   const { ink, accent } = resolveClasses(variant);
