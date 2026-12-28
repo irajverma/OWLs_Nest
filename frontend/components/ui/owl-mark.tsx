@@ -37,19 +37,19 @@ const WORD_NEST_CENTERED_PATH =
 function resolveClasses(variant: BrandVariant) {
   if (variant === "light") {
     return {
-      ink: "fill-[#221610]",
-      accent: "fill-[#A9411A]",
+      ink: "fill-[#352A23]",
+      accent: "fill-[#A94F35]",
     };
   }
   if (variant === "dark") {
     return {
-      ink: "fill-[#FBF7EF]",
-      accent: "fill-[#E57F47]",
+      ink: "fill-[#FFF9ED]",
+      accent: "fill-[#E08248]",
     };
   }
   return {
-    ink: "fill-[#221610] dark:fill-[#FBF7EF]",
-    accent: "fill-[#A9411A] dark:fill-[#E57F47]",
+    ink: "fill-[#352A23] dark:fill-[#FFF9ED]",
+    accent: "fill-[#A94F35] dark:fill-[#E08248]",
   };
 }
 

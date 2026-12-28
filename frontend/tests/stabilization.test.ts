@@ -367,4 +367,43 @@ test("brand identity integrates Option B SVG, favicon, and app-icon assets acros
   const owlMark = readFrontendSource("components/ui/owl-mark.tsx");
   assert.match(owlMark, /aria-label="OWL's NEST"/);
   assert.doesNotMatch(owlMark, /aria-label="OWL'S NEST"/);
+  assert.match(owlMark, /#352A23/);
+  assert.match(owlMark, /#FFF9ED/);
+  assert.match(owlMark, /#A94F35/);
+  assert.match(owlMark, /#E08248/);
+});
+
+test("palette migration eliminates legacy forest-green brand chrome while keeping semantic nutrition grades", () => {
+  const globalsCss = readFrontendSource("app/globals.css");
+  const globalError = readFrontendSource("app/global-error.tsx");
+  const scanner = readFrontendSource("components/scanner/BarcodeScanner.tsx");
+  const manifest = readFrontendSource("public/manifest.webmanifest");
+
+  for (const [label, src] of [
+    ["globals.css", globalsCss],
+    ["global-error.tsx", globalError],
+    ["BarcodeScanner.tsx", scanner],
+    ["manifest.webmanifest", manifest],
+  ] as const) {
+    assert.doesNotMatch(
+      src,
+      /#144D2F|#14221B|#121C16|#F7F5EE|#E6EFE1|border-emerald-400|bg-emerald-500|text-emerald-300/i,
+      `${label} must not retain legacy forest-green brand styles`
+    );
+  }
+
+  assert.match(globalsCss, /--background:\s*#fff9ed;/i);
+  assert.match(globalsCss, /--foreground:\s*#352a23;/i);
+  assert.match(globalsCss, /--primary:\s*#a94f35;/i);
+  assert.match(globalsCss, /--highlight-warm:\s*#f3d878;/i);
+  assert.match(globalsCss, /--ring:\s*#c96b32;/i);
+  assert.match(globalsCss, /--surface-subtle:\s*#352a23;/i);
+  assert.match(globalsCss, /--accent-foreground:\s*#f3d878;/i);
+
+  assert.match(scanner, /bg-\[#1C1511\]/);
+  assert.match(scanner, /border-\[#F3D878\]/);
+
+  const nutritionGuide = readFrontendSource("components/home/NutritionScoringGuide.tsx");
+  assert.match(nutritionGuide, /#15803D/);
+  assert.match(nutritionGuide, /#65A30D/);
 });

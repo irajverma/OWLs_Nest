@@ -113,7 +113,7 @@ export function BarcodeEntryForm({ compactHero = false }: BarcodeEntryFormProps)
         <div
           className={`flex flex-col gap-2 rounded-2xl border p-1.5 shadow-xs focus-within:ring-3 sm:flex-row sm:items-center sm:rounded-full ${
             compactHero
-              ? "border-[#D9CBB8] bg-[#FFFDF8] focus-within:border-[#B44B20] focus-within:ring-[#B44B20]/20 dark:border-[#4A3529] dark:bg-[#241812] dark:focus-within:border-[#E58A54] dark:focus-within:ring-[#E58A54]/20"
+              ? "border-[#DECDB4] bg-[#FFFFFF] focus-within:border-[#C96B32] focus-within:ring-[#C96B32]/20 dark:border-[#4B3A2F] dark:bg-[#352A23] dark:focus-within:border-[#E08248] dark:focus-within:ring-[#E08248]/20"
               : "border-input bg-card focus-within:border-ring focus-within:ring-ring/25"
           }`}
         >
@@ -160,7 +160,7 @@ export function BarcodeEntryForm({ compactHero = false }: BarcodeEntryFormProps)
             aria-label={isBusy ? "Looking up product" : "Look up barcode"}
             className={`h-10 w-full shrink-0 rounded-xl px-4 sm:h-9 sm:w-auto sm:rounded-full ${
               compactHero
-                ? "bg-[#A9411A] text-white hover:bg-[#8E3513] dark:bg-[#C85A2B] dark:text-[#FFFDF8] dark:hover:bg-[#D96B3A]"
+                ? "bg-[#A94F35] text-[#FFF9ED] hover:bg-[#91412A] dark:bg-[#E08248] dark:text-[#221813] dark:hover:bg-[#EA945D]"
                 : ""
             }`}
           >

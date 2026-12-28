@@ -60,27 +60,27 @@
 }
 
 :root {
-  /* Sunlit Pantry & Forest Botanical — Light-First Default */
-  --background: oklch(0.968 0.011 95);        /* #F7F5EE Sunlit Warm Cream */
-  --foreground: oklch(0.215 0.025 152);       /* #14221B Forest Charcoal Ink */
-  --card: oklch(1 0 0);                       /* #FFFFFF Crisp Card */
-  --card-foreground: oklch(0.215 0.025 152);
-  --surface-subtle: oklch(0.946 0.014 90);    /* #F1EDE2 Warm Pantry Well */
-  --highlight-warm: oklch(0.89 0.105 86);     /* #F7D98C Warm Golden Honey */
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.215 0.025 152);
-  --primary: oklch(0.365 0.088 152);          /* #144D2F Deep Forest Green */
-  --primary-foreground: oklch(0.99 0.004 120);
-  --secondary: oklch(0.94 0.018 130);         /* Soft Botanical Neutral */
-  --secondary-foreground: oklch(0.24 0.035 152);
-  --muted: oklch(0.938 0.014 95);
-  --muted-foreground: oklch(0.46 0.018 155);  /* #52635A Readable Sage Slate */
-  --accent: oklch(0.935 0.026 135);           /* #E6EFE1 Botanical Leaf Tint */
-  --accent-foreground: oklch(0.26 0.068 152);
+  /* Warm Espresso, Ivory, Butter, Burnt Orange & Terracotta — Light-First Default */
+  --background: #fff9ed;                      /* Warm Ivory */
+  --foreground: #352a23;                      /* Espresso Ink */
+  --card: #ffffff;                            /* Crisp Elevated Card */
+  --card-foreground: #352a23;
+  --surface-subtle: #f5ebd7;                  /* Warm Almond Pantry Well */
+  --highlight-warm: #f3d878;                  /* Butter Yellow */
+  --popover: #ffffff;
+  --popover-foreground: #352a23;
+  --primary: #a94f35;                         /* Terracotta (WCAG AA on Warm Ivory & White) */
+  --primary-foreground: #fff9ed;
+  --secondary: #f3e7d2;                       /* Warm Oat Neutral */
+  --secondary-foreground: #352a23;
+  --muted: #efe3cd;
+  --muted-foreground: #6b584b;                /* Warm Umber Slate */
+  --accent: #fbf0c9;                          /* Soft Butter Yellow Wash */
+  --accent-foreground: #8c3d26;               /* Deep Terracotta Ink */
   --destructive: oklch(0.54 0.21 25);
-  --border: oklch(0.902 0.014 92);            /* #E5E0D4 Warm Sand Hairline */
-  --input: oklch(0.88 0.016 92);
-  --ring: oklch(0.42 0.09 152);
+  --border: #e5d7c1;                          /* Warm Sand Hairline */
+  --input: #decbb2;
+  --ring: #c96b32;                            /* Burnt Orange Focus Ring */
 
   --status-success-bg: oklch(0.955 0.032 148);
   --status-success-border: oklch(0.81 0.075 148);
@@ -99,38 +99,38 @@
   --chart-5: oklch(0.56 0.205 26);  /* Grade E */
 
   --radius: 0.625rem;
-  --sidebar: oklch(0.968 0.011 95);
-  --sidebar-foreground: oklch(0.215 0.025 152);
-  --sidebar-primary: oklch(0.365 0.088 152);
-  --sidebar-primary-foreground: oklch(0.99 0.004 120);
-  --sidebar-accent: oklch(0.935 0.026 135);
-  --sidebar-accent-foreground: oklch(0.26 0.068 152);
-  --sidebar-border: oklch(0.902 0.014 92);
-  --sidebar-ring: oklch(0.42 0.09 152);
+  --sidebar: #fff9ed;
+  --sidebar-foreground: #352a23;
+  --sidebar-primary: #a94f35;
+  --sidebar-primary-foreground: #fff9ed;
+  --sidebar-accent: #fbf0c9;
+  --sidebar-accent-foreground: #8c3d26;
+  --sidebar-border: #e5d7c1;
+  --sidebar-ring: #c96b32;
 }
 
 .dark {
-  /* Opt-in Botanical Night Mode */
-  --background: oklch(0.165 0.012 155);
-  --foreground: oklch(0.955 0.008 130);
-  --card: oklch(0.205 0.013 155);
-  --card-foreground: oklch(0.955 0.008 130);
-  --surface-subtle: oklch(0.238 0.014 155);
-  --highlight-warm: oklch(0.52 0.09 82);
-  --popover: oklch(0.205 0.013 155);
-  --popover-foreground: oklch(0.955 0.008 130);
-  --primary: oklch(0.73 0.138 148);
-  --primary-foreground: oklch(0.16 0.038 155);
-  --secondary: oklch(0.26 0.016 155);
-  --secondary-foreground: oklch(0.92 0.009 135);
-  --muted: oklch(0.248 0.014 155);
-  --muted-foreground: oklch(0.73 0.014 145);
-  --accent: oklch(0.275 0.044 152);
-  --accent-foreground: oklch(0.91 0.045 148);
+  /* Opt-in Roasted Espresso Night Mode */
+  --background: #1c1511;                      /* Deep Roasted Espresso */
+  --foreground: #fff9ed;                      /* Warm Ivory */
+  --card: #251c17;                            /* Dark Espresso Card */
+  --card-foreground: #fff9ed;
+  --surface-subtle: #352a23;                  /* Espresso Elevated Well */
+  --highlight-warm: #6b531a;
+  --popover: #251c17;
+  --popover-foreground: #fff9ed;
+  --primary: #e08248;                         /* Luminous Burnt Orange (WCAG AA) */
+  --primary-foreground: #221813;
+  --secondary: #352a23;                       /* Espresso Surface Pill */
+  --secondary-foreground: #fff9ed;
+  --muted: #2e231d;
+  --muted-foreground: #cbbaa9;                /* Warm Sand Slate */
+  --accent: #3e3026;                          /* Toasted Amber Espresso */
+  --accent-foreground: #f3d878;               /* Butter Yellow */
   --destructive: oklch(0.68 0.185 24);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 17%);
-  --ring: oklch(0.68 0.125 148);
+  --border: rgb(255 249 237 / 13%);
+  --input: rgb(255 249 237 / 18%);
+  --ring: #e08248;
 
   --status-success-bg: oklch(0.245 0.05 148);
   --status-success-border: oklch(0.42 0.095 148);
@@ -148,14 +148,14 @@
   --chart-4: oklch(0.74 0.15 45);
   --chart-5: oklch(0.7 0.17 25);
 
-  --sidebar: oklch(0.205 0.013 155);
-  --sidebar-foreground: oklch(0.955 0.008 130);
-  --sidebar-primary: oklch(0.73 0.138 148);
-  --sidebar-primary-foreground: oklch(0.16 0.038 155);
-  --sidebar-accent: oklch(0.275 0.044 152);
-  --sidebar-accent-foreground: oklch(0.91 0.045 148);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.68 0.125 148);
+  --sidebar: #251c17;
+  --sidebar-foreground: #fff9ed;
+  --sidebar-primary: #e08248;
+  --sidebar-primary-foreground: #221813;
+  --sidebar-accent: #3e3026;
+  --sidebar-accent-foreground: #f3d878;
+  --sidebar-border: rgb(255 249 237 / 13%);
+  --sidebar-ring: #e08248;
 }
 
 @layer base {

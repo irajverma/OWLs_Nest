@@ -17,8 +17,8 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#F7F5EE",
-          color: "#14221B",
+          backgroundColor: "#FFF9ED",
+          color: "#352A23",
           fontFamily:
             'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
           padding: "1.5rem",
@@ -30,10 +30,10 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
             width: "100%",
             maxWidth: "32rem",
             backgroundColor: "#ffffff",
-            border: "1px solid #E5E0D4",
+            border: "1px solid #E5D7C1",
             borderRadius: "1rem",
             padding: "1.75rem",
-            boxShadow: "0 1px 2px rgba(17, 24, 21, 0.05)",
+            boxShadow: "0 1px 2px rgba(53, 42, 35, 0.06)",
           }}
         >
           <p
@@ -43,7 +43,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               fontWeight: 700,
               letterSpacing: "0.08em",
               textTransform: "uppercase",
-              color: "#144D2F",
+              color: "#A94F35",
             }}
           >
             OWL&apos;s Nest
@@ -62,7 +62,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               margin: "0 0 1.25rem 0",
               fontSize: "0.9375rem",
               lineHeight: 1.5,
-              color: "#52605A",
+              color: "#6B584B",
             }}
           >
             The application encountered an unexpected error while rendering this page.
@@ -76,8 +76,8 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 cursor: "pointer",
                 borderRadius: "0.5rem",
                 border: "none",
-                backgroundColor: "#144D2F",
-                color: "#ffffff",
+                backgroundColor: "#A94F35",
+                color: "#FFF9ED",
                 padding: "0.55rem 1rem",
                 fontSize: "0.875rem",
                 fontWeight: 600,
@@ -91,9 +91,9 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 display: "inline-flex",
                 alignItems: "center",
                 borderRadius: "0.5rem",
-                border: "1px solid #E5E0D4",
+                border: "1px solid #E5D7C1",
                 backgroundColor: "#ffffff",
-                color: "#111815",
+                color: "#352A23",
                 padding: "0.55rem 1rem",
                 fontSize: "0.875rem",
                 fontWeight: 500,

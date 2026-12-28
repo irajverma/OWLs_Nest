@@ -278,7 +278,7 @@ export function BarcodeScanner() {
               </div>
             )}
 
-            <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-[#121C16] text-white sm:aspect-video">
+            <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-[#1C1511] text-white sm:aspect-video">
               <video
                 ref={videoRef}
                 playsInline
@@ -298,10 +298,10 @@ export function BarcodeScanner() {
                   className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/15 p-6"
                 >
                   <div className="relative h-32 w-full max-w-sm rounded-2xl border border-white/25 bg-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]">
-                    <span className="absolute -top-0.5 -left-0.5 size-6 rounded-tl-xl border-t-3 border-l-3 border-emerald-400" />
-                    <span className="absolute -top-0.5 -right-0.5 size-6 rounded-tr-xl border-t-3 border-r-3 border-emerald-400" />
-                    <span className="absolute -bottom-0.5 -left-0.5 size-6 rounded-bl-xl border-b-3 border-l-3 border-emerald-400" />
-                    <span className="absolute -right-0.5 -bottom-0.5 size-6 rounded-br-xl border-r-3 border-b-3 border-emerald-400" />
+                    <span className="absolute -top-0.5 -left-0.5 size-6 rounded-tl-xl border-t-3 border-l-3 border-[#F3D878]" />
+                    <span className="absolute -top-0.5 -right-0.5 size-6 rounded-tr-xl border-t-3 border-r-3 border-[#F3D878]" />
+                    <span className="absolute -bottom-0.5 -left-0.5 size-6 rounded-bl-xl border-b-3 border-l-3 border-[#F3D878]" />
+                    <span className="absolute -right-0.5 -bottom-0.5 size-6 rounded-br-xl border-r-3 border-b-3 border-[#F3D878]" />
                   </div>
                   <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white/95 backdrop-blur-xs">
                     Point your camera at the barcode
@@ -311,7 +311,7 @@ export function BarcodeScanner() {
 
               {status === "idle" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                  <div className="relative inline-flex size-16 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 shadow-2xs">
+                  <div className="relative inline-flex size-16 items-center justify-center rounded-2xl border border-[#F3D878]/40 bg-[#C96B32]/20 text-[#F3D878] shadow-2xs">
                     <Camera className="size-7" aria-hidden="true" />
                   </div>
                   <div className="space-y-1">
