@@ -195,3 +195,56 @@ def test_synthetic_registry_resolves_exclusions_ambiguity_and_hash_changes() -> 
     assert resolved.outcome == "resolved_approved"
     assert resolved.category is not None
     assert resolved.category.category_id == "syn_breads"
+
+    # Excluded child tag blocks parent resolution even when parent tag is also present
+    assert (
+        reg.resolve_category(
+            {"en:waters": ("accepted_user",), "en:flavored-waters": ("accepted_user",)}
+        ).outcome
+        == "unsupported_category"
+    )
+
+
+def test_leaf_to_parent_resolution_preserves_provenance_and_separates_compound_seasonings() -> None:
+    solid = _synthetic_profile("syn_solid", basis="100g")
+    prof_reg = ProfileRegistrySnapshot(registry_version="test-leaf", profiles=(solid,))
+    cereal_cat = CategoryDefinition(
+        category_id="syn_cereals",
+        domain="human_edible",
+        status="approved",
+        profile_id="syn_solid",
+        required_basis="100g",
+        included_canonical_tags=frozenset({"en:breakfast-cereals"}),
+        allowed_tag_sources=frozenset({"accepted_user", "inferred_packaging"}),
+        scientific_approval_ref="TEST-LEAF",
+    )
+    reg = CategoryRegistrySnapshot(
+        registry_version="test-leaf",
+        profile_registry=prof_reg,
+        categories=(cereal_cat,),
+    )
+
+    # Leaf inherits exact packaging provenance -> resolves approved under synthetic test config
+    pkg_leaf = reg.resolve_category({"en:rolled-oats": ("inferred_packaging",)})
+    assert pkg_leaf.outcome == "resolved_approved"
+    assert pkg_leaf.category is not None
+    assert pkg_leaf.category.category_id == "syn_cereals"
+
+    # Leaf carrying blocked rules/ml provenance NEVER promotes even via curated parent edge
+    rules_leaf = reg.resolve_category({"en:rolled-oats": ("inferred_rules",)})
+    assert rules_leaf.outcome == "unsupported_category"
+    ml_leaf = reg.resolve_category({"en:rolled-oats": ("inferred_ml",)})
+    assert ml_leaf.outcome == "unsupported_category"
+
+    # Production default separates unprocessed single herbs/spices (excluded) from bouillons/seasonings (review)
+    assert (
+        DEFAULT_CATEGORY_REGISTRY_V2.find_policy_exclusions({"en:seasonings", "en:bouillons"}) == ()
+    )
+    assert DEFAULT_CATEGORY_REGISTRY_V2.find_policy_exclusions({"en:spices", "en:salt"}) == (
+        "en:salt",
+        "en:spices",
+    )
+    seasoning_res = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
+        {"en:seasonings": ("inferred_packaging",), "en:bouillons": ("recognized_manufacturer",)}
+    )
+    assert seasoning_res.outcome == "pending_scientific_review"

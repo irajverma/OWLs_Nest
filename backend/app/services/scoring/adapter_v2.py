@@ -46,6 +46,7 @@ from app.services.scoring.types import (
     ServingScalingStatusV2,
     SugarBasisV2,
     TagsSourcesStateV1_1,
+    UpstreamDerivationSnapshot,
 )
 
 if TYPE_CHECKING:
@@ -369,6 +370,20 @@ def resolve_unit_safe_input_set_nutrients(
     if not _derived_pairs_consistent(scaled, scaled):
         return "blocked_conflict", {}
 
+    # Derive energy_kj from scaled energy_kcal ONLY when energy_kj has no raw value,
+    # recording explicit UpstreamDerivationSnapshot for Gate 4d verification.
+    derived_energy_kj: Decimal | None = None
+    if "energy_kj" not in scaled and "energy_kcal" in scaled:
+        derived_energy_kj = _canonicalize_zero(
+            (scaled["energy_kcal"] * _KJ_PER_KCAL).quantize(_QUANTIZER_4, rounding=ROUND_HALF_UP)
+        )
+        if derived_energy_kj >= _NUMERIC_12_4_LIMIT:
+            return "blocked_conflict", {}
+
+    scaled_for_agg = (
+        {**scaled, "energy_kj": derived_energy_kj} if derived_energy_kj is not None else scaled
+    )
+
     # Cross-check comparable non-estimate nutrients against aggregated_set on required_basis.
     agg = nutrition.get("aggregated_set")
     if (
@@ -379,12 +394,35 @@ def resolve_unit_safe_input_set_nutrients(
         agg_nutrients = agg.get("nutrients")
         if isinstance(agg_nutrients, Mapping):
             agg_ok, agg_canon = _extract_agg_canonical_values(agg_nutrients, off_key_map)
-            if not agg_ok or not _cross_check_scaled_against_agg(scaled, agg_canon):
+            if not agg_ok or not _cross_check_scaled_against_agg(scaled_for_agg, agg_canon):
                 return "blocked_conflict", {}
 
     snapshots: dict[str, ScoringNutrientSnapshot] = {}
     for key in TRACKED_NUTRIENT_KEYS:
-        if key in scaled:
+        if key == "energy_kj" and derived_energy_kj is not None:
+            snapshots[key] = ScoringNutrientSnapshot(
+                nutrient_key=key,
+                row_present=True,
+                value=derived_energy_kj,
+                unit="kJ",
+                basis=required_basis,
+                data_state="known",
+                value_origin="derived",
+                derivation_note="derived_from_energy_kcal",
+                derivation_rule_version=DERIVATION_RULE_VERSION_M1C_V1,
+                upstream=UpstreamDerivationSnapshot(
+                    upstream_present=True,
+                    upstream_nutrient_key="energy_kcal",
+                    upstream_value=scaled["energy_kcal"],
+                    upstream_unit="kcal",
+                    upstream_basis=required_basis,
+                    upstream_data_state="known",
+                    upstream_value_origin=origin,
+                    upstream_derivation_note="scaled_from_serving_input_set",
+                    upstream_derivation_rule_version=None,
+                ),
+            )
+        elif key in scaled:
             unit_str = "kJ" if key == "energy_kj" else "g"
             snapshots[key] = ScoringNutrientSnapshot(
                 nutrient_key=key,
@@ -537,7 +575,9 @@ def build_scoring_input_v2(
                                 for row in normalized_product.nutrition_facts
                             }
                             has_active_rows = any(
-                                row.basis == active_basis and type(row.nutrient_key) is str
+                                row.basis == active_basis
+                                and type(row.nutrient_key) is str
+                                and row.data_state not in ("unknown", "not_declared")
                                 for row in normalized_product.nutrition_facts
                             )
 

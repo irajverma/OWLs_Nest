@@ -148,3 +148,48 @@ CLASSIFIER_TAXONOMY_PAYLOAD_V2: dict[str, object] = {
 }
 
 CLASSIFIER_RULE_HASH_V2: str = sha256_canonical(CLASSIFIER_TAXONOMY_PAYLOAD_V2)
+
+# Curated, versioned leaf-to-canonical-parent category mappings used in Gate 3.
+# Leaves strictly inherit the exact provenance source of the attributed leaf tag
+# and never promote broad roots, excluded child tags, or blocked rules/ML tags.
+LEAF_TO_CANONICAL_PARENT_TAGS_V2: dict[str, tuple[str, ...]] = {
+    "en:baguettes": ("en:breads",),
+    "en:buns": ("en:breads",),
+    "en:cereal-flakes": ("en:breakfast-cereals",),
+    "en:colas": ("en:sodas",),
+    "en:corn-flakes": ("en:breakfast-cereals",),
+    "en:crispbreads": ("en:breads",),
+    "en:diet-sodas": ("en:sodas",),
+    "en:dry-pastas": ("en:pastas",),
+    "en:durum-wheat-pasta": ("en:pastas",),
+    "en:egg-pastas": ("en:pastas",),
+    "en:extruded-cereals": ("en:breakfast-cereals",),
+    "en:fusilli": ("en:pastas",),
+    "en:gnocchi": ("en:pastas",),
+    "en:granola": ("en:breakfast-cereals",),
+    "en:lemon-lime-sodas": ("en:sodas",),
+    "en:macaroni": ("en:pastas",),
+    "en:mueslis": ("en:breakfast-cereals",),
+    "en:noodles": ("en:pastas",),
+    "en:oat-flakes": ("en:breakfast-cereals",),
+    "en:orange-sodas": ("en:sodas",),
+    "en:pasta-dishes": ("en:pastas",),
+    "en:penne": ("en:pastas",),
+    "en:porridge": ("en:breakfast-cereals",),
+    "en:puffed-cereals": ("en:breakfast-cereals",),
+    "en:rolled-flakes": ("en:breakfast-cereals",),
+    "en:rolled-oats": ("en:breakfast-cereals",),
+    "en:rolls": ("en:breads",),
+    "en:rusks": ("en:breads",),
+    "en:rye-breads": ("en:breads",),
+    "en:sandwich-breads": ("en:breads",),
+    "en:spaghettis": ("en:pastas",),
+    "en:sparkling-natural-mineral-waters": ("en:mineral-waters", "en:waters"),
+    "en:spring-natural-waters": ("en:waters",),
+    "en:still-natural-mineral-waters": ("en:mineral-waters", "en:waters"),
+    "en:tonic-waters": ("en:sodas",),
+    "en:wheat-flakes": ("en:breakfast-cereals",),
+    "en:white-breads": ("en:breads",),
+    "en:whole-wheat-breads": ("en:breads",),
+    "en:whole-wheat-pasta": ("en:pastas",),
+}

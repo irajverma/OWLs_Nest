@@ -934,3 +934,126 @@ def test_v2_gate4d_validates_sugars_basis_and_unit_on_direct_scoring_input() -> 
     res_unit = engine.evaluate_score(bad_unit_input)
     assert res_unit.scoreable is False
     assert res_unit.withholding_reason == "unsupported_nutrient_unit"
+
+
+def test_quaker_oats_fixture_serving_conversion_kcal_derivation_and_leaf_mapping() -> None:
+    fixture_path = _FIXTURES_DIR / "p3a-g7-01-quaker-oats-upca-sparse.json"
+    raw_text = fixture_path.read_text(encoding="utf-8")
+    raw_bytes = raw_text.encode("utf-8")
+    payload: dict[str, Any] = parse_bounded_json_text(raw_text)
+    fetched = map_off_v36_product_response(
+        raw_body=raw_bytes,
+        http_status=200,
+        expected_gtin14="00030000010204",
+    )
+    norm = normalize_product(fetched)
+
+    # 1. Production default registry still fails closed (zero approved v2 profiles)
+    ev_default = evaluate_v2_score(
+        norm, raw_payload=payload, db_observations=norm.nutrition_observations
+    )
+    assert ev_default.result.classification_domain == "human_edible"
+    assert ev_default.result.scoreable is False
+    assert ev_default.result.withholding_reason == "category_pending_scientific_review"
+
+    # 2. Isolated synthetic registry proves en:rolled-oats + 40g serving + kcal->kJ derivation pass Gate 4d -> 90.00 / A
+    syn_reg = _build_test_only_registry()
+    ev_syn = evaluate_v2_score(
+        norm,
+        raw_payload=payload,
+        db_observations=norm.nutrition_observations,
+        registry=syn_reg,
+    )
+    assert ev_syn.result.classification_domain == "human_edible"
+    assert ev_syn.result.scoreable is True
+    assert ev_syn.result.profile == "syn_solid_100g"
+    assert ev_syn.result.basis == "100g"
+    assert ev_syn.result.score == Decimal("90.00")
+    assert ev_syn.result.grade == "A"
+    assert ev_syn.result.negative_points == 5
+    assert ev_syn.result.positive_points_min == 10
+    assert ev_syn.result.positive_points_max == 10
+
+    built_input = build_scoring_input_v2(
+        norm,
+        raw_payload=payload,
+        db_observations=norm.nutrition_observations,
+        registry=syn_reg,
+    )
+    assert built_input.serving_scaling_status == "scaled_from_input_set"
+    kj_snap = next(n for n in built_input.nutrients if n.nutrient_key == "energy_kj")
+    assert kj_snap.value == Decimal("1569.0000")
+    assert kj_snap.value_origin == "derived"
+    assert kj_snap.derivation_note == "derived_from_energy_kcal"
+    assert kj_snap.upstream is not None
+    assert kj_snap.upstream.upstream_nutrient_key == "energy_kcal"
+    assert kj_snap.upstream.upstream_value == Decimal("375.0000")
+
+
+def test_kcal_to_kj_derivation_respects_explicit_kj_and_agg_conflicts() -> None:
+    # Explicit energy-kj is preserved rather than overwritten by kcal * 4.184
+    explicit_product = {
+        "nutrition": {
+            "input_sets": [
+                {
+                    "source": "packaging",
+                    "preparation": "as_sold",
+                    "per": "serving",
+                    "per_quantity": 50,
+                    "per_unit": "g",
+                    "nutrients": {
+                        "energy-kcal": {"value": 100, "unit": "kcal"},
+                        "energy-kj": {"value": 420, "unit": "kJ"},
+                    },
+                }
+            ]
+        }
+    }
+    st_exp, snaps_exp = resolve_unit_safe_input_set_nutrients(
+        explicit_product, required_basis="100g"
+    )
+    assert st_exp == "scaled_from_input_set"
+    assert snaps_exp["energy_kj"].value == Decimal("840.0000")
+    assert snaps_exp["energy_kj"].value_origin == "declared"
+
+    # Conflicting non-estimate aggregated_set energy-kj still blocks derived kcal->kJ scaling
+    conflict_product = {
+        "nutrition": {
+            "aggregated_set": {
+                "preparation": "as_sold",
+                "per": "100g",
+                "nutrients": {
+                    "energy-kj": {"source": "packaging", "unit": "kJ", "value": "2500"},
+                },
+            },
+            "input_sets": [
+                {
+                    "source": "packaging",
+                    "preparation": "as_sold",
+                    "per": "serving",
+                    "per_quantity": 50,
+                    "per_unit": "g",
+                    "nutrients": {
+                        "energy-kcal": {"value": 100, "unit": "kcal"},
+                    },
+                }
+            ],
+        }
+    }
+    st_conf, _ = resolve_unit_safe_input_set_nutrients(conflict_product, required_basis="100g")
+    assert st_conf == "blocked_conflict"
+
+
+def test_compound_seasonings_remain_human_edible_and_pending_scientific_review() -> None:
+    payload, norm = _make_v36_payload(
+        categories_tags=["en:seasonings", "en:bouillons"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:seasonings"]}}},
+    )
+    ev = evaluate_v2_score(
+        norm,
+        raw_payload=payload,
+        db_observations=norm.nutrition_observations,
+    )
+    assert ev.result.classification_domain == "human_edible"
+    assert ev.result.scoreable is False
+    assert ev.result.withholding_reason == "category_pending_scientific_review"

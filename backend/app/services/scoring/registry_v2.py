@@ -20,7 +20,10 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, get_args
 
 from app.services.scoring.hashing import sha256_canonical
-from app.services.scoring.taxonomy_v2 import IGNORED_BROAD_PARENTS_V2
+from app.services.scoring.taxonomy_v2 import (
+    IGNORED_BROAD_PARENTS_V2,
+    LEAF_TO_CANONICAL_PARENT_TAGS_V2,
+)
 from app.services.scoring.types import (
     CATEGORY_REGISTRY_VERSION_V2,
     PROFILE_REGISTRY_VERSION_V2,
@@ -315,13 +318,18 @@ class CategoryRegistrySnapshot:
     registry_version: str
     categories: tuple[CategoryDefinition, ...]
     profile_registry: ProfileRegistrySnapshot
+    leaf_parent_map: Mapping[str, tuple[str, ...]] = field(
+        default_factory=lambda: LEAF_TO_CANONICAL_PARENT_TAGS_V2
+    )
     by_id: Mapping[str, CategoryDefinition] = field(init=False)
     policy_exclusion_tags: frozenset[str] = field(init=False)
+    all_excluded_child_tags: frozenset[str] = field(init=False)
     registry_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
         seen: dict[str, CategoryDefinition] = {}
         excluded_tags: set[str] = set()
+        excluded_children: set[str] = set()
         for cat in self.categories:
             if cat.category_id in seen:
                 raise ValueError(f"Duplicate category_id in registry: {cat.category_id!r}")
@@ -346,12 +354,19 @@ class CategoryRegistrySnapshot:
                     )
             if cat.status == "policy_excluded":
                 excluded_tags.update(cat.included_canonical_tags)
+            excluded_children.update(cat.excluded_child_tags)
             seen[cat.category_id] = cat
 
+        frozen_leaf_map = MappingProxyType(
+            {k: tuple(v) for k, v in sorted(self.leaf_parent_map.items())}
+        )
+        object.__setattr__(self, "leaf_parent_map", frozen_leaf_map)
         object.__setattr__(self, "by_id", MappingProxyType(seen))
         object.__setattr__(self, "policy_exclusion_tags", frozenset(excluded_tags))
+        object.__setattr__(self, "all_excluded_child_tags", frozenset(excluded_children))
         payload = {
             "categories": [seen[k].to_hash_payload() for k in sorted(seen.keys())],
+            "leaf_parent_map": {k: list(v) for k, v in frozen_leaf_map.items()},
             "profile_registry_hash": self.profile_registry.profile_registry_hash,
             "registry_version": self.registry_version,
         }
@@ -387,11 +402,24 @@ class CategoryRegistrySnapshot:
             }
         )
 
+        raw_tags_all = set(tags_sources_canonical.keys())
+        effective_tags: dict[str, set[str]] = {}
+        for tag, sources in sorted(tags_sources_canonical.items()):
+            if tag in IGNORED_BROAD_PARENTS_V2:
+                continue
+            effective_tags.setdefault(tag, set()).update(sources)
+            if tag not in self.policy_exclusion_tags and tag not in self.all_excluded_child_tags:
+                for parent in self.leaf_parent_map.get(tag, ()):
+                    if parent not in IGNORED_BROAD_PARENTS_V2:
+                        effective_tags.setdefault(parent, set()).update(sources)
+
         for cat in self.categories:
             if cat.status in ("policy_excluded", "deprecated"):
                 continue
+            if raw_tags_all & cat.excluded_child_tags:
+                continue
             allowed = cat.allowed_tag_sources if cat.status == "approved" else pending_sources
-            for tag, sources in sorted(tags_sources_canonical.items()):
+            for tag, sources in sorted(effective_tags.items()):
                 if tag in IGNORED_BROAD_PARENTS_V2 or tag in cat.excluded_child_tags:
                     continue
                 if tag not in cat.included_canonical_tags:
@@ -503,14 +531,14 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
             rationale="Alcoholic beverages are outside general nutrition grading.",
         ),
         CategoryDefinition(
-            category_id="policy_excluded_spices_herbs_seasonings",
+            category_id="policy_excluded_spices_herbs",
             domain="human_edible",
             status="policy_excluded",
             profile_id=None,
             required_basis=None,
-            included_canonical_tags=frozenset({"en:spices", "en:herbs", "en:seasonings"}),
-            policy_exclusion_reason="culinary_herbs_spices_seasonings_pending_serving_calibration",
-            rationale="Consumed in small culinary quantities; per-100g grading requires review.",
+            included_canonical_tags=frozenset({"en:spices", "en:herbs", "en:salt"}),
+            policy_exclusion_reason="unprocessed_single_spices_herbs_salt_excluded",
+            rationale="Single culinary spices, herbs, and salt are outside per-100g grading.",
         ),
         CategoryDefinition(
             category_id="policy_excluded_meal_kits",
@@ -523,6 +551,20 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
             rationale="Composite multi-component kits lack single-matrix comparability.",
         ),
         # Pending scientific review candidates (zero approved v2 profiles in defaults).
+        CategoryDefinition(
+            category_id="candidate_bouillons_and_compound_seasonings",
+            domain="human_edible",
+            status="scientific_review",
+            profile_id=None,
+            required_basis=None,
+            included_canonical_tags=frozenset(
+                {"en:seasonings", "en:bouillons", "en:broths", "en:stocks"}
+            ),
+            rationale=(
+                "Composite seasoning mixes, bouillons, and stocks are not assumed legally exempt; "
+                "reconstitution vs dry-basis policy awaits Phase 2B expert decision."
+            ),
+        ),
         CategoryDefinition(
             category_id="candidate_staple_solids_100g",
             domain="human_edible",
