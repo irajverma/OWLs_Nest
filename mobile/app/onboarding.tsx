@@ -103,11 +103,11 @@ export default function OnboardingScreen() {
         </View>
 
         <Text style={[styles.title, { color: colors.foreground }]}>
-          What matters most when you scan a food label?
+          What matters most to you?
         </Text>
         <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          Pick one or more priorities. We will highlight your top 4 relevant insights
-          first after every barcode scan. You can change this anytime in Methodology.
+          Pick one or more priorities so we highlight those facts first when
+          you scan. You can change this anytime in the Guide tab.
         </Text>
 
         <View style={styles.cardList}>
@@ -190,12 +190,11 @@ export default function OnboardingScreen() {
           <ShieldCheck size={18} color={colors.infoFg} style={styles.disclaimerIcon} />
           <View style={styles.disclaimerTextWrap}>
             <Text style={[styles.disclaimerTitle, { color: colors.infoFg }]}>
-              Strict Scoring Independence
+              Ratings Stay Consistent
             </Text>
             <Text style={[styles.disclaimerBody, { color: colors.infoFg }]}>
-              Your interests reorder only the first four summary insights shown on
-              mobile. OWL Nutrition Scores (0–10), label warnings, allergen notices,
-              and unrated states come strictly from the backend and never change.
+              Your priorities only change which highlights appear first. Food
+              ratings, warnings, and allergen alerts remain unchanged.
             </Text>
           </View>
         </View>

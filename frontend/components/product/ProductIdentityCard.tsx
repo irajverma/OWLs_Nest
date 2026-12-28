@@ -10,14 +10,12 @@ import {
 import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { DisclosureSection } from "@/components/ui/disclosure";
+import { Card, CardHeader } from "@/components/ui/card";
 import {
   formatDisplayDecimal,
   type FormattedDataQualitySummary,
   type FormattedProvenanceSummary,
 } from "@/lib/formatters";
-import { formatTagLabel } from "@/lib/product-view";
 import type { ProductResponse } from "@/lib/types";
 
 interface ProductIdentityCardProps {
@@ -32,9 +30,11 @@ export function ProductIdentityCard({
   provenance,
 }: ProductIdentityCardProps) {
   const { identity } = product;
-  const displayName = identity.name?.trim() || "Unnamed food product";
   const hasReportedName = Boolean(identity.name?.trim());
-  const displayBrand = identity.brand?.trim() || "Brand not listed";
+  const displayName = hasReportedName
+    ? identity.name!.trim().replace(/\b([a-z])/g, (_, ch: string) => ch.toUpperCase())
+    : "Unnamed food product";
+  const displayBrand = identity.brand?.trim() || "Community listing";
 
   const servingDisplay =
     identity.serving_size_text?.trim() ||
@@ -70,7 +70,7 @@ export function ProductIdentityCard({
               href="#verification-summary"
               className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
             >
-              Overview
+              Rating &amp; Alerts
             </a>
             <a
               href="#ingredients"
@@ -88,7 +88,7 @@ export function ProductIdentityCard({
               href="#nutrition"
               className="rounded-full px-2.5 py-1 transition-colors hover:bg-card hover:text-foreground"
             >
-              Full Nutrition
+              Nutrition
             </a>
             <a
               href="#provenance"
@@ -108,8 +108,8 @@ export function ProductIdentityCard({
           className="text-xs"
         >
           {provenance.freshnessWarning || dataQuality.errors.length > 0
-            ? "Source info needs review"
-            : "Community-reported info"}
+            ? "Check package label"
+            : "Community food record"}
         </Badge>
       </div>
 
@@ -121,18 +121,18 @@ export function ProductIdentityCard({
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-semibold text-foreground">
-              Stored info may be outdated
+              Product details may be older
             </p>
             <p className="text-xs leading-relaxed text-foreground/85 wrap-anywhere">
-              This product record has not been refreshed recently. Check the physical
-              package to confirm current nutrition and ingredients.
+              This listing hasn&apos;t been updated recently. Check the physical
+              package to confirm current ingredients and nutrition.
             </p>
           </div>
         </div>
       )}
 
       <Card className="min-w-0">
-        <CardHeader className="pb-4">
+        <CardHeader className="py-5">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             <div className="mx-auto shrink-0 rounded-2xl border border-border bg-surface-subtle p-2.5 sm:mx-0">
               <ProductImage
@@ -155,7 +155,7 @@ export function ProductIdentityCard({
                 </h1>
                 {!hasReportedName && (
                   <p className="text-xs text-muted-foreground">
-                    Product name is missing in Open Food Facts.
+                    Product name isn&apos;t listed yet in Open Food Facts.
                   </p>
                 )}
               </div>
@@ -185,43 +185,6 @@ export function ProductIdentityCard({
             </div>
           </div>
         </CardHeader>
-
-        <CardContent className="border-t border-border/80 pt-3">
-          <DisclosureSection
-            title="More product & region metadata"
-            subtitle="Barcode format, label languages, and countries where this record was reported"
-            defaultOpen={false}
-          >
-            <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-              <div className="min-w-0 space-y-0.5">
-                <dt className="text-muted-foreground">GTIN-14</dt>
-                <dd className="font-mono font-medium text-foreground tabular-nums">
-                  {product.gtin14}
-                </dd>
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <dt className="text-muted-foreground">Barcode format</dt>
-                <dd className="font-mono font-medium text-foreground">
-                  {product.barcode_format ?? "Not specified"}
-                </dd>
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <dt className="text-muted-foreground">Primary language</dt>
-                <dd className="font-mono font-medium text-foreground uppercase">
-                  {identity.primary_lang?.trim() || "Not specified"}
-                </dd>
-              </div>
-              <div className="min-w-0 space-y-0.5">
-                <dt className="text-muted-foreground">Countries</dt>
-                <dd className="font-medium text-foreground wrap-anywhere">
-                  {identity.countries_tags.length > 0
-                    ? identity.countries_tags.slice(0, 4).map(formatTagLabel).join(", ")
-                    : "Not specified"}
-                </dd>
-              </div>
-            </dl>
-          </DisclosureSection>
-        </CardContent>
       </Card>
     </div>
   );

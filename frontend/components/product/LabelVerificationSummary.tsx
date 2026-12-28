@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowDownRight,
+  CheckCircle2,
   GitCompare,
   HelpCircle,
   Info,
@@ -17,7 +18,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { DisclosureSection } from "@/components/ui/disclosure";
 import {
   formatScoringSummary,
   type FormattedDataQualitySummary,
@@ -30,26 +30,13 @@ import {
   type NutritionHighlightTile,
 } from "@/lib/product-view";
 import type { ProductResponse } from "@/lib/types";
-import { buildConsumerWarnings } from "@/lib/warnings";
+import { buildConsumerWarnings, buildPositiveHighlights } from "@/lib/warnings";
 
 interface LabelVerificationSummaryProps {
   product: ProductResponse;
   dataQuality: FormattedDataQualitySummary;
   provenance: FormattedProvenanceSummary;
 }
-
-const WARNING_LABELS: Readonly<Record<string, string>> = {
-  sodium_derived_from_salt: "Sodium calculated from reported salt (salt ÷ 2.5).",
-  energy_kj_derived_from_kcal: "Energy (kJ) calculated from calories (kcal × 4.184).",
-  protein_capped_high_negative_points:
-    "Protein points capped because negative points (N) reached the limit (N ≥ 11).",
-  total_sugars_unavailable_for_added_sugars_crosscheck:
-    "Total sugars were unavailable to verify added sugars.",
-  added_sugars_bounded_by_total_sugars:
-    "Added sugars were not listed separately, so total sugars bounded the range.",
-  plain_water_reference_profile:
-    "Plain drinking water receives OWL's clean-hydration 8.0 / 10 baseline.",
-};
 
 function HighlightCard({ tile }: { tile: NutritionHighlightTile }) {
   const containerClass =
@@ -65,7 +52,7 @@ function HighlightCard({ tile }: { tile: NutritionHighlightTile }) {
       : tile.tone === "warning"
         ? "text-warning-fg font-sans"
         : tile.tone === "muted"
-          ? "text-muted-foreground font-sans font-medium italic"
+          ? "text-muted-foreground font-sans text-xs font-medium italic sm:text-sm"
           : "text-foreground font-mono";
 
   return (
@@ -108,20 +95,8 @@ export function LabelVerificationSummary({
   const gaugeModel = buildGaugeDisplayModel(scoringSummary);
   const interpretation = buildScoreInterpretation(scoringSummary);
   const highlights = buildNutritionHighlights(product.nutrition, product.scoring);
+  const positiveHighlights = buildPositiveHighlights(product);
   const consumerWarnings = buildConsumerWarnings(product);
-
-  const hasPointsBreakdown =
-    scoringSummary.negativePoints !== null ||
-    scoringSummary.positivePointsMin !== null ||
-    scoringSummary.positivePointsMax !== null;
-
-  const positivePointsText =
-    scoringSummary.positivePointsMin !== null &&
-    scoringSummary.positivePointsMax !== null
-      ? scoringSummary.positivePointsMin === scoringSummary.positivePointsMax
-        ? `${scoringSummary.positivePointsMin}`
-        : `${scoringSummary.positivePointsMin}–${scoringSummary.positivePointsMax}`
-      : "N/A";
 
   return (
     <section
@@ -133,16 +108,16 @@ export function LabelVerificationSummary({
         <CardHeader className="flex flex-col gap-3 border-b border-border/80 bg-surface-subtle/50 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
             <p className="text-[11px] font-bold tracking-wider text-primary uppercase">
-              Nutrition &amp; Safety Snapshot
+              Quick Summary
             </p>
             <CardTitle
               id="verification-summary-heading"
               className="text-xl font-extrabold tracking-tight sm:text-2xl"
             >
-              Score, Warnings &amp; Key Nutrients
+              Nutrition Rating &amp; Key Alerts
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm wrap-anywhere">
-              Simple 0–10 rating, evidence-based warnings, and key label facts.
+              At-a-glance verdict, what&apos;s good, what to watch out for, and key numbers.
             </CardDescription>
           </div>
 
@@ -163,168 +138,132 @@ export function LabelVerificationSummary({
               className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
             >
               <HelpCircle className="size-3.5" aria-hidden="true" />
-              How scoring works
+              How ratings work
             </Link>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-6 pt-6">
-          <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(280px,0.9fr)_1.3fr] lg:items-start">
-            {/* Left Zone: Simple 0-10 Gauge + Everyday Interpretation */}
-            <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-surface-subtle/55 p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-foreground">
-                  OWL Nutrition Score
-                </span>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  0–10 scale
-                </span>
+          <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(280px,0.88fr)_1.32fr] lg:items-stretch">
+            {/* Left Zone: Simple 0-10 Gauge + Everyday Verdict */}
+            <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-surface-subtle/55 p-4 sm:p-5">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-foreground">
+                    OWL Nutrition Score
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    Out of 10
+                  </span>
+                </div>
+
+                <NutritionScoreGauge model={gaugeModel} />
               </div>
 
-              <NutritionScoreGauge model={gaugeModel} />
+              <div className="space-y-3">
+                <div className="space-y-1.5 rounded-xl border border-border bg-card p-3.5">
+                  <p className="text-sm font-bold text-foreground wrap-anywhere">
+                    {interpretation.headline}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground wrap-anywhere">
+                    {interpretation.body}
+                  </p>
+                </div>
 
-              <div
-                className={`space-y-1.5 rounded-xl border p-3.5 ${
-                  scoringSummary.status === "withheld" ||
-                  scoringSummary.status === "unavailable"
-                    ? "border-border bg-card"
-                    : "border-border bg-card"
-                }`}
-              >
-                <p className="text-sm font-bold text-foreground wrap-anywhere">
-                  {interpretation.headline}
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground wrap-anywhere">
-                  {interpretation.body}
+                <p className="flex items-start gap-2 rounded-xl border border-border/80 bg-card/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                  <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    General food guidance only — not medical advice or an official
+                    front-of-pack label.
+                  </span>
                 </p>
               </div>
-
-              <p className="flex items-start gap-2 rounded-xl border border-border/80 bg-card/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span>
-                  Provisional OWL rating for general food guidance only — not medical
-                  advice or an official front-of-pack label.
-                </span>
-              </p>
-
-              {(hasPointsBreakdown ||
-                interpretation.withholdingCode ||
-                scoringSummary.warnings.length > 0) && (
-                <DisclosureSection
-                  title="View technical scoring details"
-                  subtitle="Internal points, engine version, and eligibility notes"
-                  defaultOpen={false}
-                >
-                  <div className="space-y-3 text-xs">
-                    {scoringSummary.profileLabel && (
-                      <p className="text-muted-foreground">
-                        Profile:{" "}
-                        <span className="font-medium text-foreground">
-                          {scoringSummary.profileLabel}
-                        </span>
-                      </p>
-                    )}
-                    {scoringSummary.engineLabel && (
-                      <p className="text-muted-foreground">
-                        Engine:{" "}
-                        <span className="font-mono text-foreground">
-                          {scoringSummary.engineLabel}
-                        </span>
-                      </p>
-                    )}
-                    {interpretation.withholdingCode && (
-                      <p className="text-muted-foreground">
-                        Withholding code:{" "}
-                        <span className="font-mono text-foreground">
-                          {interpretation.withholdingCode}
-                        </span>
-                      </p>
-                    )}
-                    {hasPointsBreakdown && (
-                      <dl className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-card p-2.5 text-center">
-                        <div className="min-w-0">
-                          <dt className="text-[11px] text-muted-foreground">Negative (N)</dt>
-                          <dd className="font-mono font-bold text-foreground">
-                            {scoringSummary.negativePoints ?? "N/A"}
-                          </dd>
-                        </div>
-                        <div className="min-w-0 border-x border-border px-1">
-                          <dt className="text-[11px] text-muted-foreground">Positive (P)</dt>
-                          <dd className="font-mono font-bold text-foreground">
-                            {positivePointsText}
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-[11px] text-muted-foreground">Protein cap</dt>
-                          <dd className="font-semibold text-foreground">
-                            {scoringSummary.proteinCapped ? "Yes (N ≥ 11)" : "No"}
-                          </dd>
-                        </div>
-                      </dl>
-                    )}
-                    {scoringSummary.warnings.length > 0 && (
-                      <ul className="list-inside list-disc space-y-1 text-muted-foreground">
-                        {scoringSummary.warnings.map((w) => (
-                          <li key={w}>{WARNING_LABELS[w] ?? w.replace(/_/g, " ")}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </DisclosureSection>
-              )}
             </div>
 
-            {/* Right Zone: Important Consumer Warnings + Key Nutrition Highlights */}
+            {/* Right Zone: Positives + Things to Watch Out For */}
             <div className="flex min-w-0 flex-col gap-5">
+              {positiveHighlights.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="text-sm font-bold tracking-wide text-foreground uppercase">
+                    What&apos;s Good About It
+                  </h3>
+                  <ul
+                    aria-label="Positive nutrition highlights"
+                    className="grid gap-2 sm:grid-cols-2"
+                  >
+                    {positiveHighlights.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex min-w-0 items-start gap-2 rounded-2xl border border-success-border/75 bg-success-bg/45 px-3.5 py-2.5 text-xs"
+                      >
+                        <CheckCircle2
+                          className="mt-0.5 size-4 shrink-0 text-success-fg"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-bold text-foreground wrap-anywhere">
+                            {item.title}
+                          </p>
+                          <p className="text-muted-foreground wrap-anywhere">
+                            {item.detail}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold tracking-wide text-foreground uppercase">
-                    Important Warnings &amp; Cautions
+                    What to Watch Out For
                   </h3>
                   <Badge variant="outline" className="text-[11px]">
                     {consumerWarnings.length === 0
                       ? "No alerts"
-                      : `${consumerWarnings.length} item${consumerWarnings.length === 1 ? "" : "s"}`}
+                      : `${consumerWarnings.length} alert${consumerWarnings.length === 1 ? "" : "s"}`}
                   </Badge>
                 </div>
                 <ConsumerWarningsList warnings={consumerWarnings} />
               </div>
+            </div>
+          </div>
 
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold tracking-wide text-foreground uppercase">
-                      Key Nutrition Highlights
-                    </h3>
-                    {highlights.basisLabel && (
-                      <Badge variant="secondary" className="text-[11px]">
-                        {highlights.basisLabel}
-                      </Badge>
-                    )}
-                  </div>
-                  <a
-                    href="#nutrition"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
-                  >
-                    View full nutrition details
-                    <ArrowDownRight className="size-3.5" aria-hidden="true" />
-                  </a>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
-                  {highlights.tiles.map((tile) => (
-                    <HighlightCard key={tile.key} tile={tile} />
-                  ))}
-                </div>
-
-                {(dataQuality.errors.length > 0 || provenance.freshnessWarning) && (
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <AlertTriangle className="size-3.5 text-warning-fg" aria-hidden="true" />
-                    Source information may be incomplete — check the original packaging.
-                  </p>
+          {/* Full-Width Key Nutrition Highlights Strip for balanced layout */}
+          <div className="space-y-3 border-t border-border/80 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold tracking-wide text-foreground uppercase">
+                  Key Nutrition Highlights
+                </h3>
+                {highlights.basisLabel && (
+                  <Badge variant="secondary" className="text-[11px]">
+                    {highlights.basisLabel}
+                  </Badge>
                 )}
               </div>
+              <a
+                href="#nutrition"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
+              >
+                See nutrition overview
+                <ArrowDownRight className="size-3.5" aria-hidden="true" />
+              </a>
             </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 sm:gap-3">
+              {highlights.tiles.map((tile) => (
+                <HighlightCard key={tile.key} tile={tile} />
+              ))}
+            </div>
+
+            {(dataQuality.errors.length > 0 || provenance.freshnessWarning) && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <AlertTriangle className="size-3.5 text-warning-fg" aria-hidden="true" />
+                Some source details may be incomplete — check the package label.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>

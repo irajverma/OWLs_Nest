@@ -42,6 +42,12 @@ export interface ConsumerWarning {
   evidenceLabel: string;
 }
 
+export interface PositiveHighlight {
+  id: string;
+  title: string;
+  detail: string;
+}
+
 const BASIS_PRIORITY: readonly NutritionBasis[] = ["100g", "100ml"];
 
 const NNS_PATTERN =
@@ -456,13 +462,128 @@ export function buildConsumerWarnings(product: ProductResponse): ConsumerWarning
       id: "dq-noisy-ingredients",
       category: "data_quality",
       severity: "info",
-      title: "Some ingredient percentages could not be verified",
+      title: "Exact ingredient percentages aren't available",
       detail:
-        "Unreliable percentage estimates are hidden; the original ingredient text from the package is still shown.",
+        "Estimated percentages are hidden because the source list couldn't be matched cleanly; the full ingredient list from the package is still shown.",
       evidenceType: "incomplete_data",
       evidenceLabel: "Source info needs review",
     });
   }
 
   return warnings;
+}
+
+export function buildPositiveHighlights(product: ProductResponse): PositiveHighlight[] {
+  const highlights: PositiveHighlight[] = [];
+  const basis = selectActiveNutritionBasis(product);
+
+  if (product.scoring?.sugar_basis === "water_zero_declared") {
+    highlights.push({
+      id: "positive-plain-water",
+      title: "Zero calories & no added sugar",
+      detail: "Clean everyday hydration with no added sugars.",
+    });
+  }
+
+  if (basis === null) {
+    return highlights;
+  }
+
+  const isLiquid = basis === "100ml";
+  const basisText = isLiquid ? "100 ml" : "100 g";
+  const map = new Map<string, NutritionValueResponse>();
+  for (const fact of product.nutrition.facts) {
+    if (fact.basis === basis) {
+      map.set(fact.nutrient_key, fact);
+    }
+  }
+
+  const proteinFact = map.get("proteins");
+  const proteinG = numericKnownValue(proteinFact);
+  if (proteinFact && proteinG !== null && proteinG >= (isLiquid ? 4.0 : 8.0)) {
+    const clean = formatDisplayDecimal(proteinFact.value) ?? proteinFact.value;
+    highlights.push({
+      id: "positive-protein",
+      title: "Good source of protein",
+      detail: `${clean} g protein per ${basisText}.`,
+    });
+  }
+
+  const fiberFact = map.get("fiber");
+  const fiberG = numericKnownValue(fiberFact);
+  if (fiberFact && fiberG !== null && fiberG >= (isLiquid ? 1.5 : 3.0)) {
+    const clean = formatDisplayDecimal(fiberFact.value) ?? fiberFact.value;
+    highlights.push({
+      id: "positive-fiber",
+      title: "Good source of fiber",
+      detail: `${clean} g fiber per ${basisText}.`,
+    });
+  }
+
+  if (product.scoring?.sugar_basis !== "water_zero_declared") {
+    const addedSugarFact = map.get("added_sugars");
+    const totalSugarFact = map.get("sugars");
+    const addedG = numericKnownValue(addedSugarFact);
+    const totalG = numericKnownValue(totalSugarFact);
+
+    if (addedSugarFact && addedG !== null && addedG <= (isLiquid ? 1.25 : 2.5)) {
+      const clean = formatDisplayDecimal(addedSugarFact.value) ?? addedSugarFact.value;
+      highlights.push({
+        id: "positive-low-added-sugar",
+        title: addedG === 0 ? "No added sugar declared" : "Low in added sugar",
+        detail: `${clean} g added sugar per ${basisText}.`,
+      });
+    } else if (
+      (!addedSugarFact || (addedSugarFact.data_state !== "conflicting" && addedSugarFact.data_state !== "invalid")) &&
+      addedG === null &&
+      totalSugarFact &&
+      totalG !== null &&
+      totalG <= (isLiquid ? 2.5 : 5.0)
+    ) {
+      const clean = formatDisplayDecimal(totalSugarFact.value) ?? totalSugarFact.value;
+      highlights.push({
+        id: "positive-low-total-sugar",
+        title: totalG === 0 ? "Zero sugars declared" : "Low in sugar",
+        detail: `${clean} g total sugars per ${basisText}.`,
+      });
+    }
+  }
+
+  const satFatFact = map.get("saturated_fat");
+  const satFatG = numericKnownValue(satFatFact);
+  if (satFatFact && satFatG !== null && satFatG <= (isLiquid ? 0.75 : 1.5)) {
+    const clean = formatDisplayDecimal(satFatFact.value) ?? satFatFact.value;
+    highlights.push({
+      id: "positive-low-sat-fat",
+      title: "Low in saturated fat",
+      detail: `${clean} g saturated fat per ${basisText}.`,
+    });
+  }
+
+  const sodiumFact = map.get("sodium");
+  const saltFact = map.get("salt");
+  const sodiumG = numericKnownValue(sodiumFact);
+  const saltG = numericKnownValue(saltFact);
+  if (sodiumFact && sodiumG !== null && sodiumG <= (isLiquid ? 0.06 : 0.12)) {
+    const mg = Math.round(sodiumG * 1000);
+    highlights.push({
+      id: "positive-low-sodium",
+      title: "Low in sodium",
+      detail: `${mg} mg sodium per ${basisText}.`,
+    });
+  } else if (
+    (!sodiumFact || sodiumFact.data_state === "unknown" || sodiumFact.data_state === "not_declared") &&
+    saltFact &&
+    saltG !== null &&
+    saltG <= (isLiquid ? 0.15 : 0.3)
+  ) {
+    const clean = formatDisplayDecimal(saltFact.value) ?? saltFact.value;
+    highlights.push({
+      id: "positive-low-salt",
+      title: "Low in salt",
+      detail: `${clean} g salt per ${basisText}.`,
+    });
+  }
+
+  return highlights.slice(0, 4);
 }

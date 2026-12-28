@@ -11,7 +11,7 @@ import {
   getWithholdingReasonExplanation,
   WITHHOLDING_REASON_EXPLANATIONS,
 } from "../src/lib/formatters";
-import { buildConsumerWarnings } from "../src/lib/warnings";
+import { buildConsumerWarnings, buildPositiveHighlights } from "../src/lib/warnings";
 import {
   buildPersonalizedInsights,
   DEFAULT_USER_PREFERENCES,
@@ -539,4 +539,10 @@ test("mobile consumer simplification displays /10 unrated states and evidence-ba
       (w) => w.id === "dq-source-quality-errors"
     )
   );
+
+  const positives = buildPositiveHighlights(sample);
+  const posIds = new Set(positives.map((p) => p.id));
+  assert.ok(posIds.has("positive-protein"));
+  assert.ok(posIds.has("positive-fiber"));
+  assert.ok(posIds.has("positive-low-sat-fat"));
 });

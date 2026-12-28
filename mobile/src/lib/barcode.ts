@@ -72,7 +72,7 @@ export function safeValidateBarcode(rawBarcode: unknown): BarcodeValidationResul
     return {
       ok: false,
       code: "INVALID_BARCODE",
-      message: "Barcode must contain ASCII digits only.",
+      message: "Barcodes must contain numbers only.",
     };
   }
 
@@ -81,7 +81,7 @@ export function safeValidateBarcode(rawBarcode: unknown): BarcodeValidationResul
     return {
       ok: false,
       code: "INVALID_BARCODE",
-      message: `Unsupported barcode length ${cleaned.length}; allowed lengths are 8, 12, 13, or 14.`,
+      message: `Enter an 8, 12, 13, or 14 digit barcode (you entered ${cleaned.length}).`,
     };
   }
 
@@ -89,7 +89,7 @@ export function safeValidateBarcode(rawBarcode: unknown): BarcodeValidationResul
     return {
       ok: false,
       code: "INVALID_BARCODE",
-      message: "All-zero barcodes are not valid GS1 identifiers.",
+      message: "A barcode cannot be all zeros.",
     };
   }
 
@@ -99,7 +99,7 @@ export function safeValidateBarcode(rawBarcode: unknown): BarcodeValidationResul
     return {
       ok: false,
       code: "INVALID_BARCODE",
-      message: "Invalid GS1 check digit.",
+      message: "That barcode number doesn't look valid — double-check the digits on the pack.",
     };
   }
 

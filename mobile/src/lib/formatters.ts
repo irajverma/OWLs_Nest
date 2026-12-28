@@ -230,6 +230,7 @@ export interface FormattedNutritionRow {
   isInvalid: boolean;
   isMissingOrUnavailable: boolean;
   unavailableLabel: string | null;
+  consumerUnavailableLabel: string | null;
 }
 
 export interface NutritionBasisGroup {
@@ -350,207 +351,207 @@ export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
 > = {
   animal_pet_food: {
     code: "animal_pet_food",
-    title: "Animal or pet food product",
+    title: "Pet or animal food",
     description:
-      "Gate 0 classified this item as animal or pet food, so human nutrition grading is withheld.",
+      "This item is listed as animal or pet food, so a human food rating does not apply.",
   },
   non_food_product: {
     code: "non_food_product",
-    title: "Non-food product",
+    title: "Not a food product",
     description:
-      "Gate 0 identified this record as non-food, so no human nutrition score applies.",
+      "This item is not a food or drink, so no nutrition rating applies.",
   },
   conflicting_product_classification: {
     code: "conflicting_product_classification",
-    title: "Conflicting product classification signals",
+    title: "Product type is unclear",
     description:
-      "Category or product-type evidence contained conflicting human-food and non-food/pet-food signals.",
+      "Category details contained conflicting food and non-food labels, so no rating was shown.",
   },
   insufficient_classification_evidence: {
     code: "insufficient_classification_evidence",
-    title: "Insufficient category classification evidence",
+    title: "Category information is incomplete",
     description:
-      "Only broad root tags (such as Food) or incomplete product metadata were available; specific food category evidence is required.",
+      "We need clearer food category details before giving a reliable nutrition rating.",
   },
   unsupported_product_type: {
     code: "unsupported_product_type",
-    title: "Unsupported product type",
+    title: "Outside food rating scope",
     description:
-      "Only packaged food and beverage items are eligible for nutrition scoring.",
+      "Only packaged food and beverage items can receive a nutrition rating.",
   },
   unsupported_source_schema_version: {
     code: "unsupported_source_schema_version",
-    title: "Unsupported source schema version",
+    title: "Record format not supported",
     description:
-      "The upstream Open Food Facts record uses a schema version outside the pinned scoring contract.",
+      "The source nutrition record could not be read reliably enough to score.",
   },
   malformed_categories_tags: {
     code: "malformed_categories_tags",
-    title: "Malformed category tags",
+    title: "Category details unreadable",
     description:
-      "Category metadata on this source record was structurally malformed, so profile routing stopped fail-closed.",
+      "The product's category information was unreadable, so no rating was calculated.",
   },
   missing_categories_tags: {
     code: "missing_categories_tags",
-    title: "Missing product categories",
+    title: "Product category missing",
     description:
-      "No normalized category tags were available to determine the nutrition scoring profile.",
+      "We couldn't tell whether this item should be rated as a food or a drink because its category is missing.",
   },
   missing_or_invalid_nutriments: {
     code: "missing_or_invalid_nutriments",
-    title: "Missing or invalid legacy nutrition table",
+    title: "Nutrition table missing",
     description:
-      "The Open Food Facts v3 nutriments container was missing or malformed.",
+      "Nutrition facts were missing or unreadable in the source listing.",
   },
   missing_or_invalid_v36_nutrition: {
     code: "missing_or_invalid_v36_nutrition",
-    title: "Missing or invalid aggregated nutrition data",
+    title: "Nutrition facts incomplete",
     description:
-      "The Open Food Facts v3.6 record lacked a valid aggregated nutrition set required for scoring.",
+      "Complete nutrition figures were not available to calculate a reliable rating.",
   },
   unsupported_nutrition_preparation: {
     code: "unsupported_nutrition_preparation",
-    title: "Unsupported nutrition preparation state",
+    title: "Only as-sold nutrition can be rated",
     description:
-      "Only nutrition reported 'as sold' is eligible; prepared or unsupported preparations are withheld.",
+      "This listing only shows prepared nutrition values rather than the food as sold in the pack.",
   },
   excluded_human_category: {
     code: "excluded_human_category",
-    title: "Excluded nutrition category",
+    title: "Special food category not rated",
     description:
-      "Human-edible categories requiring specialized clinical or policy rules (such as infant formula, medical foods, alcohol, single spices/salt, or meal kits) are withheld.",
+      "Special categories such as infant formula, medical foods, alcoholic drinks, single spices, salt, or meal kits are not rated.",
   },
   category_pending_scientific_review: {
     code: "category_pending_scientific_review",
-    title: "Category awaiting scientific review",
+    title: "Category not covered yet",
     description:
-      "This food category is outside OWL's Wave-1 provisional launch profiles (for example, dairy, prepared meals, meats, fats/sweets, or sauces/seasonings).",
+      "This type of food (such as sauces, seasonings, dairy, meats, sweets, or ready meals) does not have a rating rule enabled yet.",
   },
   unsupported_category: {
     code: "unsupported_category",
-    title: "Unsupported food category",
+    title: "Food category not covered yet",
     description:
-      "The item's verified category tags do not map to an active OWL provisional launch nutrition profile.",
+      "This food category is not included in OWL's current nutrition rating rules.",
   },
   missing_required_basis_nutrition: {
     code: "missing_required_basis_nutrition",
-    title: "Missing active-basis nutrition data",
+    title: "Missing per-100 g or per-100 ml facts",
     description:
-      "No eligible nutrition rows matched the required per-100g or per-100ml measurement basis.",
+      "Nutrition facts per 100 g or per 100 ml are needed to calculate a fair rating.",
   },
   non_nutritive_sweeteners_not_scored: {
     code: "non_nutritive_sweeteners_not_scored",
-    title: "Beverage with non-nutritive sweeteners withheld",
+    title: "Contains artificial sweeteners",
     description:
-      "Diet or artificially sweetened beverages (including sweeteners E950–E969) are withheld under OWL's provisional beverage policy pending expert guidance.",
+      "Diet or artificially sweetened drinks are currently kept unrated rather than scored on calories alone.",
   },
   out_of_profile_coverage: {
     code: "out_of_profile_coverage",
-    title: "Outside scoring profile coverage",
+    title: "Category not rated",
     description:
-      "Excluded categories (such as dairy milk drinks, infant formula, medical foods, alcohol, or meal kits) are intentionally withheld.",
+      "Certain foods and drinks (such as milk, infant formula, alcohol, or meal kits) are intentionally left unrated.",
   },
   ambiguous_category: {
     code: "ambiguous_category",
-    title: "Ambiguous or unverified category provenance",
+    title: "Unconfirmed food category",
     description:
-      "Category tags could not be safely mapped to one scoring profile or lacked verified provenance.",
+      "The food category was unverified or too uncertain to choose the right rating rule.",
   },
   unknown_category_provenance_source: {
     code: "unknown_category_provenance_source",
-    title: "Unrecognized category provenance source",
+    title: "Unverified category source",
     description:
-      "Open Food Facts reported an unrecognized category provenance key; scoring fails closed until reviewed.",
+      "The food category source could not be verified safely, so no rating was shown.",
   },
   invalid_or_conflicting_required_nutrient: {
     code: "invalid_or_conflicting_required_nutrient",
-    title: "Conflicting or invalid required nutrient",
+    title: "Conflicting nutrition numbers",
     description:
-      "A required negative nutrient (energy, saturated fat, added/total sugars, or sodium) had invalid or conflicting readings.",
+      "A key nutrient (calories, saturated fat, sugars, or sodium) had conflicting or invalid numbers.",
   },
   not_applicable_required_nutrient: {
     code: "not_applicable_required_nutrient",
-    title: "Required nutrient marked not applicable",
+    title: "Key nutrient not applicable",
     description:
-      "A required scoring nutrient was marked not applicable on the active nutrition basis.",
+      "A required nutrient was marked not applicable on the nutrition table.",
   },
   conflicting_or_invalid_total_sugars: {
     code: "conflicting_or_invalid_total_sugars",
-    title: "Conflicting or invalid total sugars",
+    title: "Conflicting sugar numbers",
     description:
-      "Total sugars were invalid or conflicting, preventing sugar verification.",
+      "Total sugar figures disagreed or looked invalid, so sugar impact could not be verified.",
   },
   invalid_or_conflicting_positive_nutrient: {
     code: "invalid_or_conflicting_positive_nutrient",
-    title: "Conflicting or invalid positive nutrient",
+    title: "Conflicting fiber or protein numbers",
     description:
-      "Reported fiber or protein contained conflicting or invalid source values.",
+      "Reported fiber or protein numbers disagreed or failed accuracy checks.",
   },
   not_applicable_positive_nutrient: {
     code: "not_applicable_positive_nutrient",
-    title: "Positive nutrient marked not applicable",
+    title: "Fiber or protein not applicable",
     description:
-      "Reported fiber or protein was marked not applicable on the active scoring basis.",
+      "Fiber or protein was marked not applicable on this nutrition listing.",
   },
   ineligible_value_origin: {
     code: "ineligible_value_origin",
-    title: "Ineligible nutrient value origin",
+    title: "Estimated nutrition values only",
     description:
-      "One or more required nutrient values originated from an unverified or disallowed inference source.",
+      "Key nutrition numbers were estimated rather than taken directly from a label.",
   },
   mismatched_nutrient_basis: {
     code: "mismatched_nutrient_basis",
-    title: "Mismatched nutrient measurement basis",
+    title: "Mixed nutrition units",
     description:
-      "Required nutrients did not align on the active per-100g or per-100ml basis.",
+      "Key nutrients were not listed on the same per-100 g or per-100 ml scale.",
   },
   unsupported_nutrient_unit: {
     code: "unsupported_nutrient_unit",
-    title: "Unsupported nutrient unit",
+    title: "Unsupported measurement unit",
     description:
-      "A scored nutrient carried an unsupported or missing unit that could not be safely converted.",
+      "A nutrient used an unfamiliar unit that could not be safely converted.",
   },
   ineligible_numeric_value: {
     code: "ineligible_numeric_value",
-    title: "Out-of-bounds or ineligible nutrient number",
+    title: "Unusual nutrition number",
     description:
-      "A nutrient reading failed physical bounds checks or had a non-finite value.",
+      "One of the reported nutrition values fell outside physically possible limits.",
   },
   ineligible_derived_nutrient: {
     code: "ineligible_derived_nutrient",
-    title: "Ineligible derived nutrient calculation",
+    title: "Calculated value couldn't be verified",
     description:
-      "A derived nutrient (such as sodium from salt) depended on an ineligible or inconsistent upstream value.",
+      "A calculated nutrient (such as sodium from salt) relied on an unreliable number.",
   },
   missing_required_negative_nutrient: {
     code: "missing_required_negative_nutrient",
-    title: "Missing required negative nutrient",
+    title: "Missing key nutrition facts",
     description:
-      "Scoring requires energy (kJ), saturated fat, sugars, and sodium on the active basis.",
+      "Calories, saturated fat, sugars, and sodium are needed before a rating can be given.",
   },
   missing_or_ineligible_added_sugars: {
     code: "missing_or_ineligible_added_sugars",
-    title: "Added sugars missing or ineligible",
+    title: "Sugar details missing",
     description:
-      "Added sugars are required as a direct eligible value where bounded intervals do not apply.",
+      "Sugar details were missing or unverified, so OWL did not guess a rating.",
   },
   added_sugars_exceeds_total_sugars: {
     code: "added_sugars_exceeds_total_sugars",
-    title: "Added sugars exceed total sugars",
+    title: "Sugar numbers contradict each other",
     description:
-      "Reported added sugars exceeded reported total sugars beyond precision tolerance, so scoring stopped.",
+      "Added sugar was listed as higher than total sugar, so the rating was withheld.",
   },
   withheld_insufficient_positive_data: {
     code: "withheld_insufficient_positive_data",
-    title: "Positive nutrient uncertainty interval exceeds limit",
+    title: "Missing fiber or protein details",
     description:
-      "Missing fiber and/or protein produced an uncertainty interval wider than 10.00 points, so the score is withheld.",
+      "Missing fiber or protein values made the rating too uncertain, so OWL left it unrated.",
   },
   withheld_uncertainty_interval_too_wide: {
     code: "withheld_uncertainty_interval_too_wide",
-    title: "Nutrient uncertainty interval exceeds 10-point limit",
+    title: "Not enough reliable nutrition data",
     description:
-      "Missing added sugars and/or positive nutrients created a bounded score range wider than 10.00 points, so OWL withholds the score rather than guessing.",
+      "Missing sugar, fiber, or protein details left too wide an uncertainty range, so OWL did not guess.",
   },
 };
 
@@ -560,16 +561,17 @@ export function getWithholdingReasonExplanation(
   return (
     WITHHOLDING_REASON_EXPLANATIONS[reasonCode] ?? {
       code: reasonCode,
-      title: "Score withheld by quality gates",
-      description: `The scoring engine withheld a score with code '${reasonCode}' rather than guessing from incomplete data.`,
+      title: "Not enough reliable data to rate",
+      description:
+        "Reliable nutrition or category details were incomplete, so OWL left this product unrated instead of guessing.",
     }
   );
 }
 
 const PROFILE_LABELS: Readonly<Record<ScoringProfile, string>> = {
-  general_solid_foods_100g: "Solid food profile (per 100 g)",
-  non_dairy_beverages_100ml: "Beverage profile (per 100 ml)",
-  plain_drinking_water_100ml: "Plain drinking water profile (per 100 ml)",
+  general_solid_foods_100g: "Packaged food (per 100 g)",
+  non_dairy_beverages_100ml: "Drink (per 100 ml)",
+  plain_drinking_water_100ml: "Plain drinking water",
 };
 
 const ENGINE_LABELS: Readonly<Record<ScoringEngineVersion, string>> = {
@@ -693,27 +695,27 @@ export function groupMissingFieldsByBasis(
 
 const NUTRITION_ISSUE_LABELS: Readonly<Record<string, string>> = {
   exceeds_100g_physical_limit:
-    "Value exceeds the 100 g physical limit per 100 g and was rejected.",
-  negative_value: "Negative nutrient value is invalid and was rejected.",
-  unsupported_unit: "Reported unit is unsupported and was rejected.",
-  non_numeric_value: "Reported source value is non-numeric and was rejected.",
-  numeric_overflow: "Reported value exceeds numeric bounds and was rejected.",
+    "Value looks too high for a 100 g serving and wasn't shown.",
+  negative_value: "Negative nutrition value isn't valid and wasn't shown.",
+  unsupported_unit: "Measurement unit couldn't be read and wasn't shown.",
+  non_numeric_value: "Reported value wasn't a valid number.",
+  numeric_overflow: "Value fell outside normal limits and wasn't shown.",
   excessive_decimal_precision:
-    "Reported value exceeds decimal precision bounds and was rejected.",
+    "Reported number format couldn't be read cleanly.",
   salt_sodium_mismatch:
-    "Reported salt and sodium values conflict beyond consistency tolerance; withheld.",
+    "Salt and sodium numbers disagree — check the package.",
   energy_kcal_kj_mismatch:
-    "Reported kcal and kJ values conflict beyond consistency tolerance; withheld.",
+    "Calories in kcal and kJ disagree — check the package.",
   sugars_exceeds_carbohydrates:
-    "Reported sugars exceed carbohydrates beyond tolerance; withheld.",
+    "Sugar is listed higher than total carbs — check the package.",
   saturated_fat_exceeds_fat:
-    "Reported saturated fat exceeds total fat beyond tolerance; withheld.",
+    "Saturated fat is listed higher than total fat — check the package.",
   duplicate_canonical_key_collision:
-    "Conflicting duplicate nutrient entries were reported upstream; withheld.",
-  derived_from_salt: "Calculated from reported salt (salt ÷ 2.5).",
-  derived_from_sodium: "Calculated from reported sodium (sodium × 2.5).",
-  derived_from_energy_kcal: "Calculated from reported Energy (kcal × 4.184).",
-  derived_from_energy_kj: "Calculated from reported Energy (kJ ÷ 4.184).",
+    "Duplicate nutrition numbers disagree — check the package.",
+  derived_from_salt: "Calculated from reported salt.",
+  derived_from_sodium: "Calculated from reported sodium.",
+  derived_from_energy_kcal: "Calculated from reported calories.",
+  derived_from_energy_kj: "Calculated from reported energy.",
 };
 
 export function formatNutritionIssueLabel(issue: string | null): string | null {
@@ -774,6 +776,13 @@ export function formatNutritionRow(
     isInvalid,
     isMissingOrUnavailable,
     unavailableLabel: isAvailable ? null : stateLabel,
+    consumerUnavailableLabel: isMissingOrUnavailable
+      ? "Information unavailable"
+      : isConflicting
+        ? "Conflicting info"
+        : isInvalid
+          ? "Invalid value"
+          : null,
   };
 }
 

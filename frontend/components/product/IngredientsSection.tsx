@@ -1,4 +1,4 @@
-import { AlertCircle, ListTree } from "lucide-react";
+import { ListTree } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -8,31 +8,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DisclosureSection } from "@/components/ui/disclosure";
-import {
-  formatDisplayDecimal,
-  formatIngredients,
-  isDecimalZeroString,
-  type FormattedIngredientNode,
-  type FormattedIngredientStatement,
-} from "@/lib/formatters";
-import type { IngredientParseStatus, ProductIngredientResponse } from "@/lib/types";
+import { formatDisplayDecimal, formatIngredients, isDecimalZeroString, type FormattedIngredientNode, type FormattedIngredientStatement } from "@/lib/formatters";
+import type { ProductIngredientResponse } from "@/lib/types";
 
 interface IngredientsSectionProps {
   ingredients: readonly ProductIngredientResponse[];
 }
-
-const PARSE_STATUS_BADGES: Readonly<
-  Record<
-    IngredientParseStatus,
-    { label: string; variant: "success" | "secondary" | "warning" | "outline" }
-  >
-> = {
-  parsed: { label: "Structured tree", variant: "success" },
-  raw_only: { label: "Raw text only", variant: "secondary" },
-  unparseable: { label: "Unparseable structure", variant: "warning" },
-  not_declared: { label: "Not declared", variant: "outline" },
-  unknown: { label: "Unknown", variant: "outline" },
-};
 
 interface PercentageBadgeInfo {
   label: string;
@@ -182,66 +163,22 @@ function StatementNotice({
 }: {
   statement: FormattedIngredientStatement;
 }) {
-  if (statement.isRawOnly) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Only raw ingredient text was available; OWL&apos;s Nest preserves the
-        original statement instead of guessing ingredient splits.
-      </p>
-    );
-  }
-  if (statement.isUnparseable) {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs text-warning-fg">
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <span className="text-foreground/90">
-          Structured ingredient data could not be parsed cleanly. Review the
-          original statement below and confirm against the package label.
-        </span>
-      </div>
-    );
-  }
   if (statement.isUnknown || statement.parseStatus === "not_declared") {
     return (
       <p className="text-xs text-muted-foreground">
-        {statement.parseStatus === "not_declared"
-          ? "Ingredient statement was marked not declared in the upstream record."
-          : "Ingredient information was missing or could not be determined from the upstream record."}
+        Ingredient details weren&apos;t listed for this product yet.
       </p>
     );
   }
 
-  const qualityNotes: string[] = [];
-  if (statement.hasContaminatedNodes) {
-    qualityNotes.push(
-      "Upstream ingredient hierarchy includes non-ingredient packaging, distributor, or malformed tokens; rank-based percentage estimates are withheld—refer to the Original ingredient statement."
-    );
-  } else if (statement.hasUnrecognizedNodes) {
-    qualityNotes.push(
-      "Some items are unrecognized by Open Food Facts (such as pack text, OCR noise, or merged ingredients) and are preserved verbatim."
-    );
-  }
-  if (statement.hasPercentContradiction) {
-    qualityNotes.push(
-      "Upstream ingredient percentages or estimates conflict or exceed 100%; synthetic estimates at conflicting levels are withheld."
+  if (statement.isUnparseable || statement.hasQualityWarnings) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Shown directly from the package ingredient list; check the original pack for exact percentages.
+      </p>
     );
   }
 
-  if (qualityNotes.length > 0 && statement.hasStructuredTree) {
-    return (
-      <div className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs text-warning-fg">
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        <div className="space-y-1 text-foreground/90">
-          <p className="font-semibold text-foreground">
-            Unverified structured ingredient tree
-          </p>
-          {qualityNotes.map((note) => (
-            <p key={note}>{note}</p>
-          ))}
-        </div>
-      </div>
-    );
-  }
   return null;
 }
 
@@ -257,26 +194,17 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
             <CardTitle id="ingredients-heading">Ingredients</CardTitle>
           </div>
           <CardDescription>
-            Preserves the original Open Food Facts ingredient statement alongside
-            parsed sub-ingredients when structured nodes are present.
+            Ingredients listed on the product label.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
           {statements.length === 0 ? (
             <div className="rounded-xl border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
-              Ingredient information was not reported for this product.
+              Ingredient information isn&apos;t available for this product yet.
             </div>
           ) : (
             statements.map((statement, idx) => {
-              const badge =
-                statement.parseStatus === "parsed" && statement.hasQualityWarnings
-                  ? {
-                      label: "Source info needs review",
-                      variant: "warning" as const,
-                    }
-                  : PARSE_STATUS_BADGES[statement.parseStatus];
-
               const totalNodes = countTotalNodes(statement.nodes);
 
               return (
@@ -284,17 +212,6 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
                   key={`${statement.language}-${statement.parseStatus}-${idx}`}
                   className="space-y-3 rounded-2xl border border-border bg-surface-subtle/50 p-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={badge.variant}>{badge.label}</Badge>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      Community-reported list
-                    </span>
-                  </div>
-
-                  <StatementNotice statement={statement} />
-
                   {statement.rawText !== null &&
                     statement.rawText.trim() !== "" && (
                       <div className="space-y-1.5 rounded-xl border border-border border-l-3 border-l-primary/50 bg-card p-3.5">
@@ -307,18 +224,16 @@ export function IngredientsSection({ ingredients }: IngredientsSectionProps) {
                       </div>
                     )}
 
+                  <StatementNotice statement={statement} />
+
                   {statement.hasStructuredTree && statement.nodes.length > 0 && (
                     <DisclosureSection
                       defaultOpen={false}
-                      title="View complete structured ingredient breakdown"
-                      subtitle={
-                        statement.hasContaminatedNodes
-                          ? "Detailed parsed breakdown hidden by default because upstream text contained formatting noise"
-                          : "Item-by-item structured ingredient breakdown from Open Food Facts"
-                      }
+                      title="View ingredient breakdown"
+                      subtitle="Item-by-item list from Open Food Facts"
                       badge={
                         <Badge variant="outline" className="font-mono tabular-nums">
-                          {statement.nodes.length} top-level · {totalNodes} total
+                          {totalNodes} items
                         </Badge>
                       }
                     >

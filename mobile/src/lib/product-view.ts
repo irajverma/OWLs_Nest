@@ -50,12 +50,11 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: "HTTP 422",
-        title: "Invalid barcode format",
+        httpStatusLabel: "Invalid barcode",
+        title: "Check the barcode number",
         description:
-          failure.error.message ||
-          "Barcodes must be 8, 12, 13, or 14 ASCII digits with a valid GS1 check digit.",
-        guidance: "Check the printed digits or re-scan the barcode.",
+          "That barcode number doesn't look valid. Food barcodes usually have 8, 12, 13, or 14 digits.",
+        guidance: "Check the printed digits or scan the barcode again.",
         canRetry: false,
         retryAfterSeconds: null,
         tone: "warning",
@@ -64,10 +63,10 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: "HTTP 404",
-        title: "Not a food or beverage item",
+        httpStatusLabel: "Non-food item",
+        title: "Not a food or drink",
         description:
-          "This barcode belongs to a non-food or cosmetic/pet product, outside OWL's Nest nutrition scope.",
+          "This barcode belongs to a non-food item, so food ratings and nutrition labels don't apply.",
         guidance: "Scan a packaged food or beverage barcode instead.",
         canRetry: false,
         retryAfterSeconds: null,
@@ -77,11 +76,11 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: "HTTP 404",
-        title: "Product not found in Open Food Facts",
+        httpStatusLabel: "Not listed",
+        title: "Product not found",
         description:
-          "No food record matched this barcode. A product without a record is unavailable—not unsafe or zero.",
-        guidance: "Verify the digits or try another packaged food item.",
+          "We couldn't find a listing for this barcode yet.",
+        guidance: "Check the digits or try another packaged food item.",
         canRetry: false,
         retryAfterSeconds: null,
         tone: "secondary",
@@ -92,10 +91,10 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: "HTTP 429",
-        title: "Temporarily rate limited",
+        httpStatusLabel: "Busy",
+        title: "Search is busy right now",
         description:
-          "Too many lookup requests occurred in a short window, so OWL's Nest paused automatically.",
+          "Too many searches happened in a short moment.",
         guidance: retryWindow,
         canRetry: true,
         retryAfterSeconds,
@@ -105,11 +104,11 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: `HTTP ${failure.status ?? 504}`,
-        title: "Lookup timed out",
+        httpStatusLabel: "Timed out",
+        title: "Lookup took too long",
         description:
-          "The nutrition service took too long to respond and was safely cancelled.",
-        guidance: "Check connectivity and tap Try again.",
+          "The food database didn't respond quickly enough.",
+        guidance: "Check your internet connection and tap Try Again.",
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -118,10 +117,10 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: `HTTP ${failure.status ?? 503}`,
-        title: "Service temporarily unavailable",
+        httpStatusLabel: "Unavailable",
+        title: "Food database unavailable",
         description:
-          "Open Food Facts or the backend service could not complete this lookup right now.",
+          "We couldn't load fresh product details right now.",
         guidance: retryWindow,
         canRetry: true,
         retryAfterSeconds,
@@ -132,12 +131,11 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel:
-          failure.status !== null ? `HTTP ${failure.status}` : "Invalid response",
-        title: "Unreadable upstream product data",
+        httpStatusLabel: "Unverified data",
+        title: "Product details couldn't be verified",
         description:
-          "The response failed OWL's schema safety validation, so unverified values were not shown.",
-        guidance: "Inspect the physical packaging label or retry later.",
+          "The data returned for this item failed safety checks, so it wasn't shown.",
+        guidance: "Check the physical package label or try again later.",
         canRetry: true,
         retryAfterSeconds,
         tone: "destructive",
@@ -146,11 +144,11 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: "NETWORK_ERROR",
-        httpStatusLabel: "Offline / Connection",
-        title: "Unable to reach OWL's Nest API",
+        httpStatusLabel: "Offline",
+        title: "Can't connect right now",
         description:
-          "The phone could not connect to the FastAPI backend. Check Wi-Fi/cellular data or backend API URL settings.",
-        guidance: "Ensure the backend server is reachable and tap Retry.",
+          "Your phone couldn't reach OWL's Nest. Check your Wi-Fi or mobile data.",
+        guidance: "Make sure you're online and tap Try Again.",
         canRetry: true,
         retryAfterSeconds: null,
         tone: "destructive",
@@ -159,10 +157,10 @@ export function getProductErrorPresentation(
       return {
         kind: failure.kind,
         code: failure.error.code,
-        httpStatusLabel: `HTTP ${failure.status ?? 500}`,
-        title: "Unexpected lookup error",
-        description: "The service encountered an unexpected error processing this lookup.",
-        guidance: "Please retry in a moment.",
+        httpStatusLabel: "Error",
+        title: "Something went wrong",
+        description: "We ran into an unexpected error looking up this product.",
+        guidance: "Please try again in a moment.",
         canRetry: true,
         retryAfterSeconds,
         tone: "destructive",
@@ -286,20 +284,20 @@ export function buildScoreInterpretation(
   if (summary.status === "point") {
     const clean10 = summary.score10 ?? "?";
     const profileShort =
-      summary.basis === "100ml" ? "per 100 ml beverage" : "per 100 g food";
+      summary.basis === "100ml" ? "per 100 ml drink" : "per 100 g food";
     const capClause = summary.proteinCapped
-      ? " Higher salt, sugar, or saturated-fat load limits protein credit."
+      ? " High salt, sugar, or saturated fat lowered the rating."
       : "";
     if (summary.sugarBasis === "water_zero_declared") {
       return {
         headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
-        body: "Plain drinking water carries OWL's clean-hydration baseline rating of 8.0 out of 10.",
+        body: "Plain drinking water gets OWL's clean-hydration baseline rating of 8.0 out of 10.",
         withholdingCode: null,
       };
     }
     return {
       headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
-      body: `Rated ${clean10} out of 10 based on reported ${profileShort} energy, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
+      body: `Rated ${clean10} out of 10 from ${profileShort} calories, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
       withholdingCode: null,
     };
   }
@@ -307,8 +305,8 @@ export function buildScoreInterpretation(
   if (summary.status === "interval") {
     const boundedClause =
       summary.sugarBasis === "bounded_total_sugars_interval"
-        ? " Added sugars were not listed separately, so the score reflects an estimated range using total sugars."
-        : " Some beneficial nutrients (such as fiber or protein) were missing, so an honest rating range is shown instead of guessing.";
+        ? " Added sugars weren't listed separately, so total sugars were used to estimate this range."
+        : " Some fiber or protein details were missing, so an honest range is shown instead of guessing.";
     return {
       headline: `${summary.scoreHeadline} — ${summary.gradeHeadline}`,
       body: `Estimated rating range.${boundedClause}`,
@@ -324,7 +322,7 @@ export function buildScoreInterpretation(
         : "Not enough reliable data to rate",
       body: isOutOfScope
         ? summary.withholding.description
-        : `${summary.withholding.description} OWL leaves the product unrated rather than inventing a score.`,
+        : `${summary.withholding.description} OWL leaves this product unrated rather than inventing a score.`,
       withholdingCode: summary.withholding.code,
     };
   }

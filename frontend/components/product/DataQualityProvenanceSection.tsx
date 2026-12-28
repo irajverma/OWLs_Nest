@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Database, FileCheck2, ShieldAlert } from "lucide-react";
+import { AlertCircle, CheckCircle2, Database, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -10,6 +10,7 @@ import {
 import { DisclosureSection } from "@/components/ui/disclosure";
 import {
   formatDataQualityWarningLabel,
+  formatScoringSummary,
   splitDataQualityWarnings,
   type FormattedDataQualitySummary,
   type FormattedProvenanceSummary,
@@ -21,12 +22,12 @@ import {
   formatSourceStatusLabel,
   formatTagLabel,
 } from "@/lib/product-view";
-import type { ProvenanceResponse } from "@/lib/types";
+import type { ProductResponse } from "@/lib/types";
 
 interface DataQualityProvenanceSectionProps {
   dataQuality: FormattedDataQualitySummary;
   provenance: FormattedProvenanceSummary;
-  rawProvenance: ProvenanceResponse;
+  product: ProductResponse;
   missingNutritionCount: number;
 }
 
@@ -44,9 +45,11 @@ function getCompletenessWidthPercent(score: string | null): number | null {
 export function DataQualityProvenanceSection({
   dataQuality,
   provenance,
-  rawProvenance,
+  product,
   missingNutritionCount,
 }: DataQualityProvenanceSectionProps) {
+  const rawProvenance = product.provenance;
+  const scoringSummary = formatScoringSummary(product.scoring);
   const fieldStateEntries = Object.entries(dataQuality.fieldStates);
   const { actionable, offChecklist } = splitDataQualityWarnings(
     dataQuality.warnings
@@ -66,45 +69,32 @@ export function DataQualityProvenanceSection({
   return (
     <section
       id="provenance"
-      aria-label="Source information and data diagnostics"
+      aria-label="Where this information comes from"
     >
       <Card className="min-w-0">
-        <CardHeader>
+        <CardHeader className="pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Database className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle>Source &amp; Data Reliability</CardTitle>
+              <CardTitle>Where this information comes from</CardTitle>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Badge variant="secondary">Community-reported information</Badge>
               {needsReview ? (
-                <Badge variant="warning">Source information needs review</Badge>
+                <Badge variant="warning">Information needs review</Badge>
               ) : mayBeIncomplete ? (
-                <Badge variant="outline">Some information may be incomplete</Badge>
+                <Badge variant="outline">Some details unavailable</Badge>
               ) : (
-                <Badge variant="success">Complete listing signals</Badge>
+                <Badge variant="success">Complete product listing</Badge>
               )}
             </div>
           </div>
-          <CardDescription>
-            {provenance.attribution}
+          <CardDescription className="wrap-anywhere">
+            Community-contributed product details from Open Food Facts.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle/60 p-3.5 text-xs">
-              <FileCheck2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-              <div className="min-w-0 space-y-0.5">
-                <p className="font-semibold text-foreground">
-                  Community-reported information
-                </p>
-                <p className="text-muted-foreground wrap-anywhere">
-                  Values come from Open Food Facts contributors and open-licensed product listings.
-                </p>
-              </div>
-            </div>
-
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle/60 p-3.5 text-xs">
               {needsReview || mayBeIncomplete ? (
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning-fg" aria-hidden="true" />
@@ -114,15 +104,15 @@ export function DataQualityProvenanceSection({
               <div className="min-w-0 space-y-0.5">
                 <p className="font-semibold text-foreground">
                   {needsReview
-                    ? "Source information needs review"
+                    ? "Some details need checking"
                     : mayBeIncomplete
-                      ? "Some information may be incomplete"
-                      : "No conflicting source fields flagged"}
+                      ? "Some nutrition details are unavailable"
+                      : "All core product details present"}
                 </p>
                 <p className="text-muted-foreground wrap-anywhere">
                   {missingNutritionCount > 0
-                    ? `${missingNutritionCount} nutrition field${missingNutritionCount === 1 ? "" : "s"} missing in the source listing.`
-                    : "All core listing fields were checked."}
+                    ? `${missingNutritionCount} nutrition field${missingNutritionCount === 1 ? " is" : "s are"} unavailable in this listing.`
+                    : "Key nutrition and ingredient fields were checked."}
                 </p>
               </div>
             </div>
@@ -131,21 +121,87 @@ export function DataQualityProvenanceSection({
               <ShieldAlert className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               <div className="min-w-0 space-y-0.5">
                 <p className="font-semibold text-foreground">
-                  Check the original packaging
+                  Check the original package
                 </p>
                 <p className="text-muted-foreground wrap-anywhere">
-                  Recipes and ingredients change. Always verify allergens and nutrition on the pack.
+                  Ingredients and recipes can change. Always confirm nutrition and allergies on the physical label.
                 </p>
               </div>
             </div>
           </div>
 
           <DisclosureSection
-            title="View technical provenance & data diagnostics"
-            subtitle="Open Food Facts API version, normalization field states, completeness metrics, and cache timestamps"
+            title="View source & record details"
+            subtitle="Open Food Facts record details, scoring rules metadata, and field notes"
             defaultOpen={false}
           >
             <div className="space-y-4 pt-1 text-xs">
+              <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-4">
+                <div className="min-w-0 space-y-0.5">
+                  <dt className="text-muted-foreground">GTIN-14</dt>
+                  <dd className="font-mono font-medium text-foreground tabular-nums">
+                    {product.gtin14}
+                  </dd>
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <dt className="text-muted-foreground">Barcode format</dt>
+                  <dd className="font-mono font-medium text-foreground">
+                    {product.barcode_format ?? "Not specified"}
+                  </dd>
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <dt className="text-muted-foreground">Primary language</dt>
+                  <dd className="font-mono font-medium text-foreground uppercase">
+                    {product.identity.primary_lang?.trim() || "Not specified"}
+                  </dd>
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <dt className="text-muted-foreground">Countries</dt>
+                  <dd className="font-medium text-foreground wrap-anywhere">
+                    {product.identity.countries_tags.length > 0
+                      ? product.identity.countries_tags.slice(0, 4).map(formatTagLabel).join(", ")
+                      : "Not specified"}
+                  </dd>
+                </div>
+              </dl>
+
+              {(scoringSummary.engineLabel ||
+                scoringSummary.withholding?.code ||
+                scoringSummary.negativePoints !== null) && (
+                <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+                  <p className="font-semibold text-foreground">
+                    Scoring engine metadata
+                  </p>
+                  {scoringSummary.engineLabel && (
+                    <p className="font-mono text-muted-foreground">
+                      Engine: {scoringSummary.engineLabel}
+                    </p>
+                  )}
+                  {scoringSummary.profileLabel && (
+                    <p className="text-muted-foreground">
+                      Category profile: {scoringSummary.profileLabel}
+                    </p>
+                  )}
+                  {scoringSummary.withholding?.code && (
+                    <p className="font-mono text-muted-foreground">
+                      Withholding code: {scoringSummary.withholding.code}
+                    </p>
+                  )}
+                  {(scoringSummary.negativePoints !== null ||
+                    scoringSummary.positivePointsMin !== null) && (
+                    <p className="font-mono text-muted-foreground">
+                      Points — Negative (N): {scoringSummary.negativePoints ?? "N/A"} · Positive (P):{" "}
+                      {scoringSummary.positivePointsMin ?? "N/A"}
+                      {scoringSummary.positivePointsMax !== null &&
+                      scoringSummary.positivePointsMax !== scoringSummary.positivePointsMin
+                        ? `–${scoringSummary.positivePointsMax}`
+                        : ""}
+                      {scoringSummary.proteinCapped ? " (Protein capped at N ≥ 11)" : ""}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {dataQuality.errors.length > 0 && (
                 <div className="min-w-0 space-y-1.5 rounded-xl border border-danger-border bg-danger-bg p-3.5 text-danger-fg">
                   <p className="font-semibold">
@@ -187,7 +243,7 @@ export function DataQualityProvenanceSection({
                   <p className="font-semibold text-foreground">
                     Source completeness:{" "}
                     <span className="font-mono">
-                      {dataQuality.sourceCompletenessPercentLabel ?? "Not reported"}
+                      {dataQuality.sourceCompletenessPercentLabel ?? "Information unavailable"}
                     </span>
                   </p>
                   {completenessPct !== null && (
@@ -260,7 +316,7 @@ export function DataQualityProvenanceSection({
                 </DisclosureSection>
               )}
 
-              <p className="text-muted-foreground">{provenance.disclaimer}</p>
+              <p className="text-muted-foreground">{provenance.attribution} · {provenance.disclaimer}</p>
             </div>
           </DisclosureSection>
         </CardContent>

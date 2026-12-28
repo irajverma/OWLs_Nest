@@ -92,7 +92,7 @@ async function ProductLookupContent({
       <DataQualityProvenanceSection
         dataQuality={dataQuality}
         provenance={provenance}
-        rawProvenance={product.provenance}
+        product={product}
         missingNutritionCount={product.nutrition.missing_fields.length}
       />
     </div>

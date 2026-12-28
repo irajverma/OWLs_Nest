@@ -177,7 +177,7 @@ export function CompareClientForm({
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>Supports EAN-8, UPC-A, EAN-13, and GTIN-14.</span>
+          <span>Enter the digits below each barcode.</span>
           <button
             type="button"
             disabled={isPending}

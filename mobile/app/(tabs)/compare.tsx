@@ -41,12 +41,12 @@ const INITIAL_SIDE: SideLoadState = {
 };
 
 function renderSideValue(row: FormattedNutritionRow | null): string {
-  if (!row) return "—";
+  if (!row) return "Information unavailable";
   if (row.isAvailable && row.value !== null) {
     const clean = formatDisplayDecimal(row.value) ?? row.value;
     return `${clean}${row.unit ? ` ${row.unit}` : ""}`;
   }
-  return row.unavailableLabel ?? row.stateLabel;
+  return row.consumerUnavailableLabel ?? "Information unavailable";
 }
 
 export default function CompareScreen() {
@@ -83,7 +83,7 @@ export default function CompareScreen() {
         loading: false,
         product: null,
         errorTitle: presentation.title,
-        errorDetail: `${presentation.description} (${presentation.httpStatusLabel})`,
+        errorDetail: presentation.description,
       });
       return;
     }
@@ -121,11 +121,10 @@ export default function CompareScreen() {
         <View style={styles.headerRow}>
           <View style={styles.titleBlock}>
             <Text style={[styles.title, { color: colors.foreground }]}>
-              Compare Products
+              Compare Foods
             </Text>
             <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-              Side-by-side nutrition density, scores, and allergens on verified
-              bases.
+              See ratings, key nutrients, warnings, and allergens side by side.
             </Text>
           </View>
           <Scale size={22} color={colors.primary} />
@@ -296,7 +295,7 @@ export default function CompareScreen() {
                 <AlertTriangle size={16} color={colors.warningFg} />
                 <View style={styles.alertCopy}>
                   <Text style={[styles.alertTitle, { color: colors.warningFg }]}>
-                    Measurement Basis Mismatch
+                    Different Measurement Units
                   </Text>
                   <Text style={[styles.alertBody, { color: colors.warningFg }]}>
                     {comparison.basisMismatchReason}
@@ -339,13 +338,15 @@ export default function CompareScreen() {
                       style={[styles.sideName, { color: colors.foreground }]}
                       numberOfLines={2}
                     >
-                      {side.product.identity.name ?? "Unnamed product"}
+                      {side.product.identity.name?.trim()
+                        ? side.product.identity.name.trim().replace(/\b([a-z])/g, (_, ch: string) => ch.toUpperCase())
+                        : "Unnamed food product"}
                     </Text>
                     <Text
                       style={[styles.sideBrand, { color: colors.mutedForeground }]}
                       numberOfLines={1}
                     >
-                      {side.product.identity.brand ?? side.product.barcode}
+                      {side.product.identity.brand?.trim() || "Community listing"}
                     </Text>
                     <View
                       style={[
@@ -411,7 +412,7 @@ export default function CompareScreen() {
               ]}
             >
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                Nutrition Matrix
+                Nutrition overview
               </Text>
               <View style={styles.matrixList}>
                 {comparison.nutritionRows.map((row) => {

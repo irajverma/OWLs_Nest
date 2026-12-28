@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowUpRight, ShieldAlert } from "lucide-react";
 import { ProductImage } from "@/components/product/ProductImage";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 
 interface SampleProductPreview {
   barcode: string;
-  formatLabel: string;
   brand: string;
   name: string;
   quantityText: string | null;
@@ -27,7 +25,6 @@ interface SampleProductPreview {
 const REAL_SAMPLE_PRODUCTS: readonly SampleProductPreview[] = [
   {
     barcode: "8901058003017",
-    formatLabel: "EAN-13",
     brand: "Maggi",
     name: "Pazzta Masala Penne",
     quantityText: "69.5 g",
@@ -36,45 +33,43 @@ const REAL_SAMPLE_PRODUCTS: readonly SampleProductPreview[] = [
     thumbUrl:
       "https://images.openfoodfacts.org/images/products/890/105/800/3017/front_en.24.100.jpg",
     highlights: [
-      { label: "Energy / 100 g", value: "279 kcal" },
+      { label: "Calories / 100 g", value: "279 kcal" },
       { label: "Sugars", value: "6.9 g" },
-      { label: "Salt", value: "2.0075 g" },
+      { label: "Salt", value: "2.01 g" },
     ],
-    notice: "Contains Gluten & Milk · May contain Mustard & Soybeans",
+    notice: "Contains Gluten & Milk · May contain traces of Mustard & Soy",
   },
   {
     barcode: "89080795",
-    formatLabel: "EAN-8",
     brand: "Maggi",
-    name: "Maggi masala magic",
+    name: "Maggi Masala Magic",
     quantityText: null,
     imageUrl:
       "https://images.openfoodfacts.org/images/products/000/008/908/0795/front_en.3.400.jpg",
     thumbUrl:
       "https://images.openfoodfacts.org/images/products/000/008/908/0795/front_en.3.100.jpg",
     highlights: [
-      { label: "Energy / 100 g", value: "166 kcal" },
+      { label: "Calories / 100 g", value: "166 kcal" },
       { label: "Sugars", value: "13.5 g" },
-      { label: "Salt / Sodium", value: "Conflict", tone: "warning" },
+      { label: "Salt & Sodium", value: "Conflict", tone: "warning" },
     ],
-    notice: "Discloses upstream salt/sodium conflict rather than hiding it",
+    notice: "Flags conflicting salt and sodium figures clearly",
   },
   {
     barcode: "8901414000056",
-    formatLabel: "EAN-13",
-    brand: "Open Food Facts",
-    name: "Aloo bhujia",
+    brand: "Community listing",
+    name: "Aloo Bhujia",
     quantityText: null,
     imageUrl:
       "https://images.openfoodfacts.org/images/products/890/141/400/0056/front_en.9.400.jpg",
     thumbUrl:
       "https://images.openfoodfacts.org/images/products/890/141/400/0056/front_en.9.100.jpg",
     highlights: [
-      { label: "Energy / 100 g", value: "Review", tone: "warning" },
+      { label: "Calories / 100 g", value: "Check", tone: "warning" },
       { label: "Fat", value: "47.1 g" },
-      { label: "Sugars (Declared)", value: "0 g" },
+      { label: "Sugars", value: "0 g" },
     ],
-    notice: "Flags upstream energy check & incomplete allergens rather than hiding gaps",
+    notice: "Shows calorie review & missing allergen warnings upfront",
   },
 ];
 
@@ -84,17 +79,17 @@ export function SampleProductCards() {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold tracking-wider text-primary uppercase">
-            Real Product Inspection Previews
+            Sample Foods
           </p>
           <h2
             id="sample-products-heading"
             className="text-2xl font-extrabold tracking-tight text-foreground"
           >
-            Explore Sample Label Reports
+            Explore Sample Product Reports
           </h2>
         </div>
         <p className="text-xs text-muted-foreground">
-          Select any item to inspect its live Open Food Facts breakdown.
+          Tap any product to see its rating, warnings, and ingredients.
         </p>
       </div>
 
@@ -117,14 +112,9 @@ export function SampleProductCards() {
                     className="size-20 rounded-2xl bg-surface-subtle p-1.5"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[11px] font-bold tracking-wide text-primary uppercase">
-                        {item.brand}
-                      </span>
-                      <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
-                        {item.formatLabel}
-                      </Badge>
-                    </div>
+                    <span className="block truncate text-[11px] font-bold tracking-wide text-primary uppercase">
+                      {item.brand}
+                    </span>
                     <h3 className="text-base font-bold leading-snug text-foreground group-hover:text-primary wrap-anywhere">
                       {item.name}
                     </h3>

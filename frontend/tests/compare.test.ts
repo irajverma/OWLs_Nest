@@ -193,8 +193,8 @@ test("buildPairwiseComparison detects 100g vs 100ml basis mismatch and handles w
   assert.ok(summary !== null);
   assert.equal(summary.hasBasisMismatch, true);
   assert.equal(summary.scoresDirectlyComparable, false);
-  assert.ok(summary.basisMismatchReason?.includes("Per 100 g"));
-  assert.ok(summary.basisMismatchReason?.includes("Per 100 ml"));
+  assert.match(summary.basisMismatchReason ?? "", /per 100 g/i);
+  assert.match(summary.basisMismatchReason ?? "", /per 100 ml/i);
 
   const saltRow = summary.nutritionRows.find((r) => r.nutrientKey === "salt");
   assert.equal(saltRow?.left?.value, "0.0000");

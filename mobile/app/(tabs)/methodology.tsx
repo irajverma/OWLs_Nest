@@ -12,6 +12,8 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Server,
   ShieldAlert,
   SlidersHorizontal,
@@ -48,6 +50,7 @@ export default function MethodologyScreen() {
   const [urlDraft, setUrlDraft] = useState(
     apiUrlOverride ?? resolveMobileApiBaseUrl(null)
   );
+  const [showAdvancedApi, setShowAdvancedApi] = useState(false);
   const [testingHealth, setTestingHealth] = useState(false);
   const [healthResult, setHealthResult] = useState<MobileHealthCheckResult | null>(
     null
@@ -80,11 +83,11 @@ export default function MethodologyScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.title, { color: colors.foreground }]}>
-          Scoring & Settings
+          Guide &amp; Settings
         </Text>
         <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          Simple 0–10 nutrition ratings, evidence-based label warnings, personal
-          priorities, and API connectivity.
+          How OWL&apos;s Nest nutrition ratings work, your scan priorities, and app
+          theme.
         </Text>
 
         <View
@@ -96,12 +99,12 @@ export default function MethodologyScreen() {
           <ShieldAlert size={18} color={colors.infoFg} />
           <View style={styles.alertCopy}>
             <Text style={[styles.alertTitle, { color: colors.infoFg }]}>
-              Provisional Guidance Notice
+              Everyday Food Guidance
             </Text>
             <Text style={[styles.alertBody, { color: colors.infoFg }]}>
-              OWL Nutrition Score (0–10) is OWL's own provisional launch rating built
-              on verified label nutrients. It is for general consumer comparison only—not
-              medical advice or an official front-of-pack label like Nutri-Score.
+              OWL&apos;s 0–10 rating is based on calories, saturated fat, sugars,
+              sodium, fiber, and protein listed on the pack. It is for quick
+              comparison only — not medical advice.
             </Text>
           </View>
         </View>
@@ -113,7 +116,7 @@ export default function MethodologyScreen() {
           ]}
         >
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            0–10 Rating Scale
+            0–10 Rating Guide
           </Text>
           <View style={styles.gradeList}>
             {GRADE_SCALE_BANDS_A_TO_E.map((band) => {
@@ -146,10 +149,9 @@ export default function MethodologyScreen() {
             })}
           </View>
           <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-            Covers eligible packaged solid foods (per 100 g), sweetened non-dairy
-            beverages (per 100 ml), and plain drinking water (8.0 / 10 baseline).
-            When category or nutrient evidence is missing or conflicting, OWL displays
-            "Not enough reliable data to rate" rather than guessing.
+            Covers most packaged solid foods, drinks, and plain drinking water.
+            If important nutrition facts are missing or conflict, OWL shows
+            &ldquo;Not enough reliable data to rate&rdquo; instead of guessing.
           </Text>
         </View>
 
@@ -163,7 +165,7 @@ export default function MethodologyScreen() {
             <View style={styles.iconTitleRow}>
               <SlidersHorizontal size={16} color={colors.primary} />
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                Post-Scan Insight Priorities
+                Your Scan Priorities
               </Text>
             </View>
             <Pressable onPress={() => router.push("/onboarding")}>
@@ -176,9 +178,9 @@ export default function MethodologyScreen() {
             Active:{" "}
             {preferences.interests.length > 0
               ? preferences.interests.map(getInterestLabel).join(", ")
-              : "Balanced default (no filter)"}
-            . Your choices reorder only the first 4 insights on mobile and never
-            affect nutrition scores.
+              : "Balanced view"}
+            . Your choices reorder your top highlights only — ratings and safety
+            alerts stay the same.
           </Text>
         </View>
 
@@ -235,68 +237,85 @@ export default function MethodologyScreen() {
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={styles.iconTitleRow}>
-            <Server size={16} color={colors.primary} />
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Backend API Endpoint
-            </Text>
-          </View>
-          <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-            Android emulator defaults to http://10.0.2.2:8000. On a physical
-            phone on the same Wi-Fi or production server, enter your FastAPI
-            base URL below.
-          </Text>
-          <TextInput
-            value={urlDraft}
-            onChangeText={setUrlDraft}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="https://api.example.com"
-            placeholderTextColor={colors.mutedForeground}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.surfaceSubtle,
-                borderColor: colors.border,
-                color: colors.foreground,
-              },
-            ]}
-          />
           <Pressable
-            onPress={() => void handleSaveAndTestApi()}
-            disabled={testingHealth}
-            style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+            onPress={() => setShowAdvancedApi((v) => !v)}
+            style={styles.sectionHeader}
           >
-            {testingHealth ? (
-              <ActivityIndicator size="small" color={colors.primaryForeground} />
+            <View style={styles.iconTitleRow}>
+              <Server size={16} color={colors.primary} />
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                Advanced Connection Settings
+              </Text>
+            </View>
+            {showAdvancedApi ? (
+              <ChevronUp size={18} color={colors.mutedForeground} />
             ) : (
-              <CheckCircle2 size={16} color={colors.primaryForeground} />
+              <ChevronDown size={18} color={colors.mutedForeground} />
             )}
-            <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
-              Save & Test Connection
-            </Text>
           </Pressable>
-          {savedNote ? (
-            <Text style={[styles.caption, { color: colors.mutedForeground }]}>
-              {savedNote}
+          {showAdvancedApi ? (
+            <>
+              <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
+                For local testing or custom servers (default emulator URL:
+                http://10.0.2.2:8000).
+              </Text>
+              <TextInput
+                value={urlDraft}
+                onChangeText={setUrlDraft}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="https://api.example.com"
+                placeholderTextColor={colors.mutedForeground}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.border,
+                    color: colors.foreground,
+                  },
+                ]}
+              />
+              <Pressable
+                onPress={() => void handleSaveAndTestApi()}
+                disabled={testingHealth}
+                style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+              >
+                {testingHealth ? (
+                  <ActivityIndicator size="small" color={colors.primaryForeground} />
+                ) : (
+                  <CheckCircle2 size={16} color={colors.primaryForeground} />
+                )}
+                <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
+                  Save &amp; Test Connection
+                </Text>
+              </Pressable>
+              {savedNote ? (
+                <Text style={[styles.caption, { color: colors.mutedForeground }]}>
+                  {savedNote}
+                </Text>
+              ) : null}
+              {healthResult ? (
+                <Text
+                  style={[
+                    styles.healthLine,
+                    {
+                      color: healthResult.reachable
+                        ? colors.successFg
+                        : colors.dangerFg,
+                    },
+                  ]}
+                >
+                  {healthResult.reachable
+                    ? `Connected (${healthResult.service ?? "api"}, database: ${healthResult.database})`
+                    : `Connection failed: ${healthResult.errorMessage ?? "Unreachable"}`}
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
+              Tap to configure a custom server URL for testing.
             </Text>
-          ) : null}
-          {healthResult ? (
-            <Text
-              style={[
-                styles.healthLine,
-                {
-                  color: healthResult.reachable
-                    ? colors.successFg
-                    : colors.dangerFg,
-                },
-              ]}
-            >
-              {healthResult.reachable
-                ? `Connected (${healthResult.service ?? "api"}, database: ${healthResult.database})`
-                : `Connection failed: ${healthResult.errorMessage ?? "Unreachable"}`}
-            </Text>
-          ) : null}
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

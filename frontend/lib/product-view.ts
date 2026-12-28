@@ -195,11 +195,11 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 422}`,
-        title: "Invalid barcode format",
+        title: "Check the barcode number",
         description:
-          "The submitted barcode did not pass GS1 validation. Supported formats are 8-digit EAN-8, 12-digit UPC-A, 13-digit EAN-13, and 14-digit GTIN-14 with a valid check digit.",
+          "That barcode number doesn't look complete or valid. Food barcodes usually have 8, 12, 13, or 14 digits.",
         guidance:
-          "Check the digits printed below the package barcode and try looking it up again.",
+          "Double-check the digits printed below the lines on the pack and try again.",
         canRetry: false,
         retryAfterSeconds: null,
         tone: "warning",
@@ -212,9 +212,9 @@ export function getProductErrorPresentation(
         httpStatusLabel: `HTTP ${failure.status ?? 404}`,
         title: "Product not found",
         description:
-          "No food product matching this barcode was found in the local OWL's Nest cache or Open Food Facts.",
+          "We couldn't find a food listing for this barcode yet.",
         guidance:
-          "Confirm every digit of the barcode, or try another packaged food item.",
+          "Check every digit of the barcode, or try searching another packaged food item.",
         canRetry: false,
         retryAfterSeconds: null,
         tone: "secondary",
@@ -225,11 +225,11 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 404}`,
-        title: "Non-food product excluded",
+        title: "Not a food product",
         description:
-          "Open Food Facts identifies this barcode as a non-food item, which is outside OWL's Nest packaged-food nutrition scope.",
+          "This barcode belongs to a non-food item, so nutrition ratings and food labels don't apply.",
         guidance:
-          "Enter a barcode for a packaged food or beverage product instead.",
+          "Scan or enter a barcode from a packaged food or drink instead.",
         canRetry: false,
         retryAfterSeconds: null,
         tone: "secondary",
@@ -240,10 +240,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 429}`,
-        title: "Too many lookup requests",
+        title: "Too many searches",
         description:
-          "You have sent too many product lookup requests in a short window.",
-        guidance: `Request throttling is temporary.${retryHint}`,
+          "You've checked several products very quickly.",
+        guidance: `Please pause for a moment.${retryHint}`,
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -254,10 +254,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 503}`,
-        title: "Upstream lookup rate limit reached",
+        title: "Search is busy right now",
         description:
-          "OWL's Nest temporarily paused new uncached Open Food Facts requests to stay within its shared API request budget.",
-        guidance: `Previously cached products remain fast; for this uncached barcode,${retryHint.toLowerCase()}`,
+          "We're temporarily slowing down new product lookups to keep the service steady.",
+        guidance: `Please wait a moment and try again.${retryHint}`,
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -268,10 +268,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 503}`,
-        title: "Open Food Facts rate limit exceeded",
+        title: "Food database is busy",
         description:
-          "Open Food Facts temporarily throttled product requests from the lookup service.",
-        guidance: `This condition is temporary.${retryHint}`,
+          "Open Food Facts is temporarily limiting product requests.",
+        guidance: `This usually clears quickly.${retryHint}`,
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -282,10 +282,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 503}`,
-        title: "Open Food Facts timed out",
+        title: "Lookup took too long",
         description:
-          "The upstream Open Food Facts request did not complete within the allowed time window.",
-        guidance: `Upstream latency is usually brief.${retryHint}`,
+          "The food database didn't respond quickly enough for this product.",
+        guidance: `Please try again in a moment.${retryHint}`,
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -296,10 +296,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 503}`,
-        title: "Open Food Facts temporarily unavailable",
+        title: "Food database temporarily unavailable",
         description:
-          "The lookup service could not obtain fresh product data from Open Food Facts right now.",
-        guidance: `Try refreshing this page shortly.${retryHint}`,
+          "We couldn't load fresh product details from Open Food Facts right now.",
+        guidance: `Please try again shortly.${retryHint}`,
         canRetry: true,
         retryAfterSeconds,
         tone: "warning",
@@ -310,11 +310,11 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 502}`,
-        title: "Malformed upstream product data",
+        title: "Product details couldn't be verified",
         description:
-          "Open Food Facts returned a product payload that failed safety and schema validation, so it was not displayed as valid nutrition data.",
+          "The data returned for this barcode couldn't pass safety checks, so it wasn't shown.",
         guidance:
-          "Try again later, or verify the product directly against its physical packaging.",
+          "Try again later, or check the physical label on the package.",
         canRetry: true,
         retryAfterSeconds,
         tone: "destructive",
@@ -326,10 +326,10 @@ export function getProductErrorPresentation(
         code: failure.error.code,
         httpStatusLabel:
           failure.status !== null ? `HTTP ${failure.status}` : "Invalid response",
-        title: "Unreadable product API response",
+        title: "Couldn't read product response",
         description:
-          "The frontend received a response from the product API that did not match the expected contract.",
-        guidance: "Please retry the lookup or return to the home search page.",
+          "We received an unexpected response while loading this product.",
+        guidance: "Please try again or search for another product.",
         canRetry: true,
         retryAfterSeconds,
         tone: "destructive",
@@ -340,11 +340,11 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: "NETWORK_ERROR",
         httpStatusLabel: "Connection error",
-        title: "Unable to reach lookup service",
+        title: "Can't connect right now",
         description:
-          "The product lookup backend could not be reached right now.",
+          "We couldn't reach the product lookup service.",
         guidance:
-          "Confirm the backend service is running and try again shortly.",
+          "Check your internet connection and try again shortly.",
         canRetry: true,
         retryAfterSeconds: null,
         tone: "destructive",
@@ -355,10 +355,10 @@ export function getProductErrorPresentation(
         kind: failure.kind,
         code: failure.error.code,
         httpStatusLabel: `HTTP ${failure.status ?? 500}`,
-        title: "Unexpected lookup error",
+        title: "Something went wrong",
         description:
-          "The product lookup service encountered an unexpected error while processing this barcode.",
-        guidance: "Please retry in a moment or return to the barcode lookup page.",
+          "We ran into an unexpected issue while looking up this barcode.",
+        guidance: "Please try again in a moment or return to the home search.",
         canRetry: true,
         retryAfterSeconds,
         tone: "destructive",
@@ -506,20 +506,20 @@ export function buildScoreInterpretation(
   if (summary.status === "point") {
     const clean10 = summary.score10 ?? "?";
     const profileShort =
-      summary.basis === "100ml" ? "per 100 ml beverage" : "per 100 g food";
+      summary.basis === "100ml" ? "per 100 ml drink" : "per 100 g food";
     const capClause = summary.proteinCapped
-      ? " Higher salt, sugar, or saturated-fat load limits protein credit."
+      ? " High salt, sugar, or saturated fat lowered the rating."
       : "";
     if (summary.sugarBasis === "water_zero_declared") {
       return {
         headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
-        body: "Plain drinking water carries OWL's clean-hydration baseline rating of 8.0 out of 10.",
+        body: "Plain drinking water gets OWL's clean-hydration baseline rating of 8.0 out of 10.",
         withholdingCode: null,
       };
     }
     return {
       headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
-      body: `Rated ${clean10} out of 10 based on reported ${profileShort} energy, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
+      body: `Rated ${clean10} out of 10 from ${profileShort} calories, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
       withholdingCode: null,
     };
   }
@@ -527,8 +527,8 @@ export function buildScoreInterpretation(
   if (summary.status === "interval") {
     const boundedSugarsClause =
       summary.sugarBasis === "bounded_total_sugars_interval"
-        ? " Added sugars were not listed separately, so the score reflects an estimated range using total sugars."
-        : " Some beneficial nutrients (such as fiber or protein) were missing, so an honest rating range is shown instead of guessing.";
+        ? " Added sugars weren't listed separately, so total sugars were used to estimate this range."
+        : " Some fiber or protein details were missing, so an honest range is shown instead of guessing.";
     return {
       headline: `${summary.scoreHeadline} — ${summary.gradeHeadline}`,
       body: `Estimated rating range.${boundedSugarsClause}`,
@@ -544,7 +544,7 @@ export function buildScoreInterpretation(
         : "Not enough reliable data to rate",
       body: isOutOfScope
         ? summary.withholding.description
-        : `${summary.withholding.description} OWL leaves the product unrated rather than inventing a score.`,
+        : `${summary.withholding.description} OWL leaves this product unrated rather than inventing a score.`,
       withholdingCode: summary.withholding.code,
     };
   }
@@ -599,14 +599,13 @@ function formatHighlightRow(
   key: string,
   label: string,
   row: FormattedNutritionRow | undefined,
-  secondaryRow?: FormattedNutritionRow | undefined,
-  explicitlyMissing?: boolean
+  secondaryRow?: FormattedNutritionRow | undefined
 ): NutritionHighlightTile {
   if (!row) {
     return {
       key,
       label,
-      valueText: explicitlyMissing ? "Not reported" : "Unknown",
+      valueText: "Information unavailable",
       secondaryText: null,
       tone: "muted",
       originLabel: null,
@@ -648,7 +647,7 @@ function formatHighlightRow(
       valueText: "Conflicting",
       secondaryText: reported ? `Reported: ${reported}${unit}` : null,
       tone: "warning",
-      originLabel: "Withheld",
+      originLabel: "Needs review",
     };
   }
 
@@ -670,7 +669,7 @@ function formatHighlightRow(
   return {
     key,
     label,
-    valueText: row.unavailableLabel ?? "Unknown",
+    valueText: "Information unavailable",
     secondaryText: null,
     tone: "muted",
     originLabel: null,
@@ -683,17 +682,12 @@ export function buildNutritionHighlights(
 ): NutritionHighlightsSummary {
   const basis = resolveHighlightsBasis(nutrition, scoring);
   const rowMap = new Map<string, FormattedNutritionRow>();
-  const missingSet = new Set<string>();
 
   if (basis) {
     for (const fact of nutrition.facts) {
       if (fact.basis === basis) {
         rowMap.set(fact.nutrient_key, formatNutritionRow(fact));
       }
-    }
-    const missingByBasis = groupMissingFieldsByBasis(nutrition.missing_fields);
-    for (const key of missingByBasis[basis]) {
-      missingSet.add(key);
     }
   }
 
@@ -704,58 +698,16 @@ export function buildNutritionHighlights(
     kjRow !== undefined;
 
   const energyTile = useKjPrimary
-    ? formatHighlightRow(
-        "energy_kj",
-        "Energy",
-        kjRow,
-        undefined,
-        missingSet.has("energy_kj")
-      )
-    : formatHighlightRow(
-        "energy_kcal",
-        "Energy",
-        kcalRow,
-        kjRow,
-        missingSet.has("energy_kcal")
-      );
+    ? formatHighlightRow("energy_kj", "Energy", kjRow)
+    : formatHighlightRow("energy_kcal", "Energy", kcalRow, kjRow);
 
   const tiles: NutritionHighlightTile[] = [
     energyTile,
-    formatHighlightRow(
-      "sugars",
-      "Sugar",
-      rowMap.get("sugars"),
-      undefined,
-      missingSet.has("sugars")
-    ),
-    formatHighlightRow(
-      "added_sugars",
-      "Added sugar",
-      rowMap.get("added_sugars"),
-      undefined,
-      missingSet.has("added_sugars")
-    ),
-    formatHighlightRow(
-      "saturated_fat",
-      "Saturated fat",
-      rowMap.get("saturated_fat"),
-      undefined,
-      missingSet.has("saturated_fat")
-    ),
-    formatHighlightRow(
-      "sodium",
-      "Sodium",
-      rowMap.get("sodium"),
-      undefined,
-      missingSet.has("sodium")
-    ),
-    formatHighlightRow(
-      "proteins",
-      "Protein",
-      rowMap.get("proteins"),
-      undefined,
-      missingSet.has("proteins")
-    ),
+    formatHighlightRow("sugars", "Sugar", rowMap.get("sugars")),
+    formatHighlightRow("added_sugars", "Added sugar", rowMap.get("added_sugars")),
+    formatHighlightRow("saturated_fat", "Saturated fat", rowMap.get("saturated_fat")),
+    formatHighlightRow("sodium", "Sodium", rowMap.get("sodium")),
+    formatHighlightRow("proteins", "Protein", rowMap.get("proteins")),
   ];
 
   return {

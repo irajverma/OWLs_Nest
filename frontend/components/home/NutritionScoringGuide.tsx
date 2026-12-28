@@ -22,7 +22,7 @@ export function NutritionScoringGuide() {
               0–10 Nutrition Scale
             </Badge>
             <span className="text-xs font-medium text-muted-foreground">
-              Provisional Launch Methodology
+              Simple food rating guide
             </span>
           </div>
 
@@ -34,10 +34,10 @@ export function NutritionScoringGuide() {
               How the 0–10 Nutrition Score Works
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Eligible packaged foods receive a simple{" "}
+              Eligible foods receive a simple{" "}
               <strong className="text-foreground">rating out of 10</strong>{" "}
-              computed from verified per-100 g or per-100 ml label nutrients. If
-              required data is incomplete or conflicting, OWL displays{" "}
+              based on the nutrition facts on the package. If important details
+              are missing or conflict, OWL shows{" "}
               <strong className="text-foreground">
                 &ldquo;Not enough reliable data to rate&rdquo;
               </strong>{" "}
@@ -74,11 +74,11 @@ export function NutritionScoringGuide() {
                 </span>
                 <div className="space-y-1">
                   <h3 className="text-xs font-bold tracking-wide text-foreground uppercase">
-                    Nutrients to Limit
+                    What Lowers the Score
                   </h3>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Energy density, saturated fat, added sugars, and sodium reduce
-                    the rating when high.
+                    High calories, saturated fat, added sugars, and sodium bring
+                    the rating down.
                   </p>
                 </div>
               </CardContent>
@@ -91,11 +91,11 @@ export function NutritionScoringGuide() {
                 </span>
                 <div className="space-y-1">
                   <h3 className="text-xs font-bold tracking-wide text-foreground uppercase">
-                    Beneficial Nutrients
+                    What Helps the Score
                   </h3>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Dietary fiber and protein improve the rating when limit
-                    nutrients stay moderate.
+                    Dietary fiber and protein help raise the rating when sugar
+                    and salt stay moderate.
                   </p>
                 </div>
               </CardContent>
@@ -111,11 +111,11 @@ export function NutritionScoringGuide() {
               </span>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-foreground">
-                  Provenance &amp; Evidence First
+                  Honest Facts, Never Guessed
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Missing nutrients are never turned into zero, and conflicting
-                  values trigger clear warnings rather than hidden guesses.
+                  Missing values are never turned into zero, and conflicting
+                  numbers are flagged clearly so you know what to check.
                 </p>
               </div>
             </div>
@@ -126,11 +126,12 @@ export function NutritionScoringGuide() {
               </span>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-foreground">
-                  Honest Unrated Products
+                  No Score When Data Is Unclear
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Non-food items, pet foods, diet sweetener drinks, and incomplete
-                  records stay unrated rather than inventing a low score.
+                  Non-food items, pet foods, diet sweetener drinks, and
+                  incomplete listings stay unrated instead of showing a misleading
+                  score.
                 </p>
               </div>
             </div>
@@ -144,7 +145,7 @@ export function NutritionScoringGuide() {
               className: "w-full justify-between rounded-2xl bg-card",
             })}
           >
-            <span>Read full methodology &amp; safeguards</span>
+            <span>See how ratings work</span>
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>

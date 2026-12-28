@@ -32,8 +32,8 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: "/about/scoring",
-    label: "Methodology",
-    shortLabel: "Scoring",
+    label: "How it works",
+    shortLabel: "Guide",
     isActive: (p) => p.startsWith("/about/scoring"),
   },
 ];

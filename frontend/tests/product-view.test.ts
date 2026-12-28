@@ -22,7 +22,7 @@ import {
   formatScoreOutOf10,
   GRADE_SCALE_BANDS_E_TO_A,
 } from "../lib/formatters";
-import { buildConsumerWarnings } from "../lib/warnings";
+import { buildConsumerWarnings, buildPositiveHighlights } from "../lib/warnings";
 import type {
   ProductNutritionResponse,
   ProductResponse,
@@ -813,12 +813,88 @@ test("buildNutritionHighlights aligns 6 core nutrients preserving zero, unknown,
   assert.equal(summary.tiles[1].tone, "zero");
   assert.equal(summary.tiles[1].originLabel, "Declared 0");
   assert.equal(summary.tiles[2].tone, "muted");
-  assert.equal(summary.tiles[2].valueText, "Not reported");
+  assert.equal(summary.tiles[2].valueText, "Information unavailable");
   assert.equal(summary.tiles[3].tone, "warning");
   assert.equal(summary.tiles[3].valueText, "Conflicting");
   assert.equal(summary.tiles[4].tone, "danger");
   assert.equal(summary.tiles[4].valueText, "Rejected");
   assert.equal(summary.tiles[5].tone, "muted");
+  assert.equal(summary.tiles[5].valueText, "Information unavailable");
+});
+
+test("buildPositiveHighlights surfaces strictly evidence-based positives without guessing missing or conflicting values", () => {
+  const rep = makeRepresentativeProduct();
+  const basePositives = buildPositiveHighlights(rep);
+  assert.equal(basePositives.length, 1);
+  assert.equal(basePositives[0].id, "positive-low-salt");
+
+  const healthyProduct: ProductResponse = {
+    ...rep,
+    nutrition: {
+      facts: [
+        {
+          nutrient_key: "proteins",
+          basis: "100g",
+          value: "11.5000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "11.5",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "fiber",
+          basis: "100g",
+          value: "5.2000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "5.2",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "added_sugars",
+          basis: "100g",
+          value: null,
+          reported_value: "1.0000",
+          unit: "g",
+          data_state: "conflicting",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "1",
+          raw_unit: "g",
+          issue: "conflict",
+        },
+        {
+          nutrient_key: "saturated_fat",
+          basis: "100g",
+          value: "0.8000",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.8",
+          raw_unit: "g",
+          issue: null,
+        },
+      ],
+      missing_fields: [],
+    },
+  };
+  const positives = buildPositiveHighlights(healthyProduct);
+  const ids = new Set(positives.map((p) => p.id));
+  assert.ok(ids.has("positive-protein"));
+  assert.ok(ids.has("positive-fiber"));
+  assert.ok(ids.has("positive-low-sat-fat"));
+  assert.ok(!ids.has("positive-low-added-sugar"));
+  assert.ok(!ids.has("positive-low-total-sugar"));
 });
 
 test("buildSafetyVerificationIndicators distinguishes unknown traces from declared free-from and surfaces ingredient warnings", () => {

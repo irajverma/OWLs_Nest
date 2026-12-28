@@ -15,7 +15,6 @@ import {
   Clock,
   Search,
   SlidersHorizontal,
-  Wifi,
   WifiOff,
 } from "lucide-react-native";
 
@@ -37,17 +36,17 @@ const SAMPLE_BARCODES = [
   {
     barcode: "8901058003017",
     label: "Maggi Pazzta Masala",
-    note: "Solid food example",
+    note: "Instant pasta · Rated",
   },
   {
     barcode: "89080795",
     label: "Maggi Masala Magic",
-    note: "Withheld / pending review",
+    note: "Seasoning mix · Conflicting salt data",
   },
   {
     barcode: "8901414000056",
     label: "Aloo Bhujia",
-    note: "Incomplete classification",
+    note: "Savory snack · Check label alerts",
   },
 ] as const;
 
@@ -128,50 +127,29 @@ export default function HomeScreen() {
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View
-            style={[
-              styles.statusPill,
-              {
-                backgroundColor: health?.reachable
-                  ? colors.successBg
-                  : colors.surfaceSubtle,
-                borderColor: health?.reachable
-                  ? colors.successBorder
-                  : colors.border,
-              },
-            ]}
-          >
-            {health?.reachable ? (
-              <Wifi size={12} color={colors.successFg} />
-            ) : (
-              <WifiOff size={12} color={colors.mutedForeground} />
-            )}
-            <Text
+          {health !== null && !health.reachable ? (
+            <View
               style={[
-                styles.statusText,
+                styles.statusPill,
                 {
-                  color: health?.reachable
-                    ? colors.successFg
-                    : colors.mutedForeground,
+                  backgroundColor: colors.warningBg,
+                  borderColor: colors.warningBorder,
                 },
               ]}
             >
-              {health === null
-                ? "Checking nutrition API..."
-                : health.reachable
-                  ? health.database === "reachable"
-                    ? "API & Database Ready"
-                    : "API Online (Database Check Pending)"
-                  : "API Offline — Check Settings in Scoring Tab"}
-            </Text>
-          </View>
+              <WifiOff size={12} color={colors.warningFg} />
+              <Text style={[styles.statusText, { color: colors.warningFg }]}>
+                Offline — check your connection in the Guide tab
+              </Text>
+            </View>
+          ) : null}
 
           <Text style={[styles.heroTitle, { color: colors.foreground }]}>
-            Scan food labels with verified safety & transparency.
+            Scan food labels &amp; know what&apos;s inside.
           </Text>
           <Text style={[styles.heroBody, { color: colors.mutedForeground }]}>
-            Instant barcode scan, simple nutrition score out of 10, clear label
-            warnings, and honest ingredient &amp; allergen checks.
+            Get a quick rating out of 10, positive nutrition highlights, key
+            warnings, ingredients, and allergen alerts.
           </Text>
 
           <Pressable
@@ -190,7 +168,7 @@ export default function HomeScreen() {
 
           <View style={styles.lookupBlock}>
             <Text style={[styles.inputLabel, { color: colors.foreground }]}>
-              Or enter barcode digits manually
+              Or search by barcode number
             </Text>
             <View style={styles.inputRow}>
               <TextInput
@@ -244,7 +222,7 @@ export default function HomeScreen() {
         >
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Your Top-4 Insights Filter
+              Your Nutrition Focus
             </Text>
             <Pressable onPress={() => router.push("/onboarding")}>
               <Text style={[styles.linkText, { color: colors.primary }]}>
@@ -273,8 +251,8 @@ export default function HomeScreen() {
             </View>
           ) : (
             <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-              Balanced default active. Tap Set up to tailor top insights for
-              Fitness, Foodie, Health, or Beverage & Sweetener checks.
+              Balanced view active. Tap Set up to highlight Fitness, Foodie,
+              Health, or Drinks &amp; Caffeine first after scanning.
             </Text>
           )}
         </View>
@@ -287,7 +265,7 @@ export default function HomeScreen() {
         >
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              0–10 Nutrition Scale
+              0–10 Rating Guide
             </Text>
             <Pressable onPress={() => router.push("/(tabs)/methodology")}>
               <Text style={[styles.linkText, { color: colors.primary }]}>
@@ -328,8 +306,8 @@ export default function HomeScreen() {
             })}
           </View>
           <Text style={[styles.caption, { color: colors.mutedForeground }]}>
-            Provisional OWL 0–10 rating. Items with incomplete or conflicting data
-            show &ldquo;Not enough reliable data to rate&rdquo; instead of guessing.
+            Higher scores show stronger everyday nutrition. When key facts are
+            missing, OWL shows &ldquo;Not enough reliable data to rate&rdquo;.
           </Text>
         </View>
 
@@ -340,7 +318,7 @@ export default function HomeScreen() {
           ]}
         >
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Quick Sample Lookups
+            Try Sample Foods
           </Text>
           <View style={styles.samplesList}>
             {SAMPLE_BARCODES.map((sample) => (

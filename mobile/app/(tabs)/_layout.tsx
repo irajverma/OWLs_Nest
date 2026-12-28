@@ -51,7 +51,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="methodology"
         options={{
-          title: "Scoring",
+          title: "Guide",
           tabBarIcon: ({ color, size }) => <BookOpen size={size} color={color} />,
         }}
       />

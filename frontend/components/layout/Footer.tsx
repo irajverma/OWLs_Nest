@@ -17,22 +17,20 @@ export function Footer() {
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="font-medium text-foreground/90">
-              Product data sourced from Open Food Facts (ODbL 1.0 / DbCL 1.0;
-              product images CC-BY-SA).
+              Product data from Open Food Facts, a community food database.
             </p>
             <HealthStatusIndicator compact />
           </div>
 
           <p className="leading-relaxed">
-            Crowdsourced records are not automatically manufacturer-verified.
-            Missing or unknown nutrient and allergen information must never be
-            treated as zero or allergen-free. Nutrition scoring visibility is
-            feature-gated per deployment and provisional where enabled; read the{" "}
+            Community-reported details may be incomplete and are not a substitute
+            for the physical package label. Missing values are never treated as
+            zero. Read{" "}
             <Link
               href="/about/scoring"
               className="font-semibold text-foreground underline underline-offset-4 hover:text-primary"
             >
-              scoring methodology &amp; limitations
+              how OWL&apos;s Nest ratings work
             </Link>
             .
           </p>

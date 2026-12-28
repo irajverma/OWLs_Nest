@@ -57,28 +57,17 @@ function AllergenGroupList({
             >
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={badgeVariant}>{item.statusLabel}</Badge>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold text-foreground wrap-anywhere">
                   {item.allergenName}
                 </span>
-                {item.source === "inferred" && (
-                  <Badge variant="outline" className="text-[11px]">
-                    Inferred
-                  </Badge>
-                )}
-                {item.source === "declared" && (
-                  <Badge variant="secondary" className="text-[11px]">
-                    Declared
-                  </Badge>
-                )}
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{item.sourceLabel}</span>
-                {item.rawTag && (
-                  <span className="font-mono text-[11px] wrap-anywhere">
-                    {item.rawTag}
-                  </span>
-                )}
-              </div>
+              <span className="text-xs text-muted-foreground wrap-anywhere">
+                {item.source === "declared"
+                  ? "From label"
+                  : item.source === "inferred"
+                    ? "From ingredients"
+                    : "Community listing"}
+              </span>
             </li>
           ))}
         </ul>
@@ -132,8 +121,8 @@ export function AllergensSection({ allergens }: AllergensSectionProps) {
                 Conflicting allergen claims detected
               </div>
               <p className="text-xs leading-relaxed text-foreground/85">
-                Different fields in the upstream record made conflicting allergen
-                claims. Both statuses are preserved below without choosing one:
+                Different parts of this product listing disagree about allergens.
+                Both details are shown below — please check the physical package:
               </p>
               <ul className="space-y-1.5 text-xs">
                 {summary.conflicts.map((conflict) => (

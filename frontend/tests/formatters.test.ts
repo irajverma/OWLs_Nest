@@ -616,11 +616,12 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
   });
   assert.equal(v2Water.isProvisionalLaunch, true);
   assert.equal(v2Water.sugarBasis, "water_zero_declared");
-  assert.equal(v2Water.profileLabel, "Plain drinking water profile (per 100 ml)");
+  assert.equal(v2Water.profileLabel, "Plain drinking water");
 
   const fallback = getWithholdingReasonExplanation("future_gate_code");
   assert.equal(fallback.code, "future_gate_code");
-  assert.ok(fallback.description.includes("future_gate_code"));
+  assert.equal(fallback.title, "Not enough reliable data to rate");
+  assert.ok(!fallback.description.includes("future_gate_code"));
 
   const intervalScoring: ProductScoringResponse = {
     engine_version: "v1.1.0",
@@ -666,7 +667,7 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
   const insufficientPosExp = getWithholdingReasonExplanation(
     "withheld_insufficient_positive_data"
   );
-  assert.ok(insufficientPosExp.description.includes("10.00 points"));
+  assert.equal(insufficientPosExp.title, "Missing fiber or protein details");
   assert.equal(insufficientPosExp.description.includes("three or more grade"), false);
 
   const withheldSummary = formatScoringSummary({
@@ -682,7 +683,7 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
   assert.equal(withheldSummary.status, "withheld");
   assert.equal(
     withheldSummary.withholding?.title,
-    "Unrecognized category provenance source"
+    "Unverified category source"
   );
 });
 
@@ -877,7 +878,7 @@ test("invalid nutrition values and OFF v3 sub-gram display units format clearly"
   assert.equal(saltRow.value, null);
   assert.equal(saltRow.issue, "exceeds_100g_physical_limit");
   assert.ok(saltRow.issueLabel?.includes("100 g physical limit"));
-  assert.ok(saltRow.issueLabel?.includes("upstream unit-entry error"));
+  assert.ok(saltRow.issueLabel?.includes("wasn't shown"));
   assert.equal(saltRow.rawSourceLabel, "Upstream reported (rejected): 1831.5 g");
 
   const rejectedSodium: NutritionValueResponse = {
@@ -952,17 +953,17 @@ test("invalid nutrition values and OFF v3 sub-gram display units format clearly"
 
   assert.equal(
     formatNutritionIssueLabel("negative_value"),
-    "Negative nutrient value is physically invalid and was rejected."
+    "Negative nutrition value isn't valid and wasn't shown."
   );
   assert.equal(
     formatNutritionIssueLabel("non_numeric_value"),
-    "Reported source value is non-numeric and was rejected."
+    "Reported value wasn't a valid number."
   );
   assert.equal(
     formatNutritionIssueLabel(
       "duplicate_canonical_key_consistent;sugars_exceeds_carbohydrates"
     ),
-    "Duplicate consistent nutrient entries collapsed cleanly. Reported sugars exceed total carbohydrates beyond tolerance; withheld."
+    "Matching duplicate entries combined cleanly. Sugar is listed higher than total carbs — check the package."
   );
   assert.equal(formatNutritionIssueLabel(null), null);
   assert.equal(
@@ -1019,7 +1020,7 @@ test("invalid nutrition values and OFF v3 sub-gram display units format clearly"
   assert.equal(conflictingRow.value, null);
   assert.equal(conflictingRow.reportedValue, "5.0000");
   assert.equal(conflictingRow.rawSourceLabel, "Raw: 5 g");
-  assert.ok(conflictingRow.issueLabel?.includes("withheld"));
+  assert.ok(conflictingRow.issueLabel?.includes("disagree"));
 
   // Empty, whitespace, and null raw_value_text are handled safely.
   assert.equal(

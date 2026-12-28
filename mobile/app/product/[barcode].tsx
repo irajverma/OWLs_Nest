@@ -12,13 +12,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Database,
   Package,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
 } from "lucide-react-native";
 
 import { ConsumerWarningsCard } from "../../src/components/ConsumerWarningsCard";
@@ -31,7 +31,6 @@ import {
   formatDataQualitySummary,
   formatDisplayDecimal,
   formatIngredients,
-  formatNutritionRow,
   formatProvenanceSummary,
   formatScoringSummary,
 } from "../../src/lib/formatters";
@@ -45,57 +44,9 @@ import {
   formatSourceStatusLabel,
   getProductErrorPresentation,
 } from "../../src/lib/product-view";
-import type { NutritionBasis, ProductLookupResult, ProductResponse } from "../../src/lib/types";
+import type { ProductLookupResult } from "../../src/lib/types";
 import { isSafeHttpUrl } from "../../src/lib/urls";
-import { buildConsumerWarnings } from "../../src/lib/warnings";
-
-function buildQuickHighlightMetrics(product: ProductResponse) {
-  const basisCandidates: readonly NutritionBasis[] = ["100g", "100ml"];
-  const preferred = product.scoring?.basis;
-  const basis =
-    preferred && product.nutrition.facts.some((f) => f.basis === preferred)
-      ? preferred
-      : basisCandidates.find((b) =>
-          product.nutrition.facts.some((f) => f.basis === b)
-        ) ?? null;
-
-  const lookup = (key: string) => {
-    if (!basis) return null;
-    const raw = product.nutrition.facts.find(
-      (f) => f.basis === basis && f.nutrient_key === key
-    );
-    return raw ? formatNutritionRow(raw) : null;
-  };
-
-  const formatCell = (label: string, key: string) => {
-    const row = lookup(key);
-    if (!row) return { label, value: "Not reported", isAlert: false };
-    if (row.isAvailable && row.value !== null) {
-      const clean = formatDisplayDecimal(row.value) ?? row.value;
-      return {
-        label,
-        value: `${clean}${row.unit ? ` ${row.unit}` : ""}`,
-        isAlert: false,
-      };
-    }
-    if (row.isConflicting || row.isInvalid) {
-      return { label, value: row.isConflicting ? "Conflicting" : "Invalid", isAlert: true };
-    }
-    return { label, value: row.unavailableLabel ?? "Unknown", isAlert: false };
-  };
-
-  return {
-    basisLabel: basis === "100ml" ? "Per 100 ml" : basis === "100g" ? "Per 100 g" : null,
-    items: [
-      formatCell("Energy", "energy_kcal"),
-      formatCell("Sugars", "sugars"),
-      formatCell("Added sugar", "added_sugars"),
-      formatCell("Saturated fat", "saturated_fat"),
-      formatCell("Sodium", "sodium"),
-      formatCell("Protein", "proteins"),
-    ],
-  };
-}
+import { buildConsumerWarnings, buildPositiveHighlights } from "../../src/lib/warnings";
 
 export default function ProductDetailScreen() {
   const { barcode } = useLocalSearchParams<{ barcode: string }>();
@@ -233,7 +184,7 @@ export default function ProductDetailScreen() {
   const gaugeModel = buildGaugeDisplayModel(scoringSummary);
   const interpretation = buildScoreInterpretation(scoringSummary);
   const nutritionSections = buildNutritionBasisSections(product.nutrition);
-  const highlights = buildQuickHighlightMetrics(product);
+  const positiveHighlights = buildPositiveHighlights(product);
   const consumerWarnings = buildConsumerWarnings(product);
   const allergens = formatAllergensSummary(product.allergens);
   const ingredients = formatIngredients(product.ingredients);
@@ -267,7 +218,7 @@ export default function ProductDetailScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Product Identity */}
+        {/* 1. Product Identity + 0–10 Rating Verdict */}
         <View
           style={[
             styles.card,
@@ -305,34 +256,10 @@ export default function ProductDetailScreen() {
                 {product.identity.name ?? "Unnamed packaged food"}
               </Text>
               <Text style={[styles.metaLine, { color: colors.mutedForeground }]}>
-                Barcode {product.barcode}
+                {product.barcode}
                 {product.identity.quantity_text
                   ? ` · ${product.identity.quantity_text}`
                   : ""}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* 2. Score out of 10 + Short Interpretation */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              OWL Nutrition Score
-            </Text>
-            <View
-              style={[
-                styles.provisionalBadge,
-                { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.provisionalBadgeText, { color: colors.mutedForeground }]}>
-                0–10 scale
               </Text>
             </View>
           </View>
@@ -354,72 +281,62 @@ export default function ProductDetailScreen() {
           </View>
 
           <Text style={[styles.provisionalNote, { color: colors.mutedForeground }]}>
-            Provisional rating for general guidance only — not medical advice or an
-            official front-of-pack label.
+            General food guide only — not medical advice or an official pack label.
           </Text>
         </View>
 
-        {/* 3. Evidence-based Warnings */}
+        {/* 2. Positives & What to Watch Out For */}
         <View
           style={[
             styles.card,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
+          {positiveHighlights.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                What&apos;s Good About It
+              </Text>
+              {positiveHighlights.map((item) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.positiveRow,
+                    {
+                      backgroundColor: colors.successBg,
+                      borderColor: colors.successBorder,
+                    },
+                  ]}
+                >
+                  <CheckCircle2 size={16} color={colors.successFg} style={{ marginTop: 2 }} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.positiveTitle, { color: colors.foreground }]}>
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.positiveDetail, { color: colors.mutedForeground }]}>
+                      {item.detail}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Important Warnings &amp; Cautions
+            What to Watch Out For
           </Text>
           <ConsumerWarningsCard warnings={consumerWarnings} />
         </View>
 
-        {/* 4. Top-4 Personalized Highlights (mobile-only preference ordering) */}
+        {/* 3. Top Personalized Highlights + Expandable Nutrition Overview */}
         <PersonalizedInsightsCard insights={topInsights} />
 
-        {/* 5. Key Nutrition Highlights + Expandable Full Table */}
         <View
           style={[
             styles.card,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Key Nutrition Highlights
-            </Text>
-            {highlights.basisLabel ? (
-              <Text style={[styles.basisLabel, { color: colors.primary }]}>
-                {highlights.basisLabel}
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={styles.highlightGrid}>
-            {highlights.items.map((item) => (
-              <View
-                key={item.label}
-                style={[
-                  styles.highlightTile,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: item.isAlert ? colors.warningBorder : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[styles.highlightLabel, { color: colors.mutedForeground }]}>
-                  {item.label}
-                </Text>
-                <Text
-                  style={[
-                    styles.highlightVal,
-                    { color: item.isAlert ? colors.warningFg : colors.foreground },
-                  ]}
-                >
-                  {item.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-
           <Pressable
             onPress={() => setShowFullNutrition((v) => !v)}
             style={[
@@ -429,8 +346,8 @@ export default function ProductDetailScreen() {
           >
             <Text style={[styles.expandBtnText, { color: colors.primary }]}>
               {showFullNutrition
-                ? "Hide full nutrition details"
-                : "View full nutrition details"}
+                ? "Hide nutrition overview"
+                : "View nutrition overview"}
             </Text>
             {showFullNutrition ? (
               <ChevronUp size={16} color={colors.primary} />
@@ -457,15 +374,25 @@ export default function ProductDetailScreen() {
                         >
                           {row.label}
                         </Text>
-                        <Text
-                          style={[
-                            styles.nutritionOrigin,
-                            { color: colors.mutedForeground },
-                          ]}
-                        >
-                          {row.originLabel}
-                          {row.issueLabel ? ` · ${row.issueLabel}` : ""}
-                        </Text>
+                        {row.issueLabel ? (
+                          <Text
+                            style={[
+                              styles.nutritionOrigin,
+                              { color: colors.warningFg },
+                            ]}
+                          >
+                            {row.issueLabel}
+                          </Text>
+                        ) : row.isZero ? (
+                          <Text
+                            style={[
+                              styles.nutritionOrigin,
+                              { color: colors.mutedForeground },
+                            ]}
+                          >
+                            Declared 0
+                          </Text>
+                        ) : null}
                       </View>
                       <Text
                         style={[
@@ -484,7 +411,7 @@ export default function ProductDetailScreen() {
                           ? `${formatDisplayDecimal(row.value) ?? row.value}${
                               row.unit ? ` ${row.unit}` : ""
                             }`
-                          : row.unavailableLabel ?? row.stateLabel}
+                          : row.consumerUnavailableLabel ?? "Information unavailable"}
                       </Text>
                     </View>
                   ))}
@@ -494,7 +421,7 @@ export default function ProductDetailScreen() {
           ) : null}
         </View>
 
-        {/* 6. Ingredients (readable statement upfront, noisy tree expandable) */}
+        {/* 4. Ingredients & Allergens */}
         <View
           style={[
             styles.card,
@@ -502,11 +429,11 @@ export default function ProductDetailScreen() {
           ]}
         >
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Ingredients
+            Ingredients &amp; Allergens
           </Text>
           {ingredients.length === 0 ? (
             <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-              No ingredient statement was listed for this item.
+              Ingredient details aren&apos;t available for this product yet.
             </Text>
           ) : (
             ingredients.map((stmt, idx) => (
@@ -521,7 +448,7 @@ export default function ProductDetailScreen() {
                   <Text
                     style={[styles.mutedBody, { color: colors.mutedForeground }]}
                   >
-                    Ingredient text unavailable.
+                    Ingredient details unavailable.
                   </Text>
                 )}
 
@@ -539,8 +466,8 @@ export default function ProductDetailScreen() {
                     >
                       <Text style={[styles.expandBtnText, { color: colors.primary }]}>
                         {showFullIngredients
-                          ? "Hide structured ingredient list"
-                          : `View structured breakdown (${stmt.nodes.length} items)`}
+                          ? "Hide ingredient breakdown"
+                          : `View ingredient breakdown (${stmt.nodes.length} items)`}
                       </Text>
                       {showFullIngredients ? (
                         <ChevronUp size={16} color={colors.primary} />
@@ -566,18 +493,6 @@ export default function ProductDetailScreen() {
               </View>
             ))
           )}
-        </View>
-
-        {/* 7. Allergens (always clear & never hidden) */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Allergens &amp; Traces
-          </Text>
 
           {allergens.conflicts.length > 0 ? (
             <View
@@ -627,7 +542,7 @@ export default function ProductDetailScreen() {
                       style={[styles.allergenChipText, { color: colors.dangerFg }]}
                     >
                       {item.allergenName}
-                      {item.source === "inferred" ? " (Inferred)" : ""}
+                      {item.source === "inferred" ? " (From ingredients)" : ""}
                     </Text>
                   </View>
                 ))}
@@ -656,7 +571,7 @@ export default function ProductDetailScreen() {
                       style={[styles.allergenChipText, { color: colors.warningFg }]}
                     >
                       {item.allergenName}
-                      {item.source === "inferred" ? " (Inferred)" : ""}
+                      {item.source === "inferred" ? " (From ingredients)" : ""}
                     </Text>
                   </View>
                 ))}
@@ -668,13 +583,13 @@ export default function ProductDetailScreen() {
           allergens.mayContain.length === 0 &&
           allergens.hasAnyUnknown ? (
             <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-              Allergen details may be incomplete — always inspect the physical
+              Allergen details may be incomplete — always check the physical
               package label before eating.
             </Text>
           ) : null}
         </View>
 
-        {/* 8. Simple Source & Data Quality Summary + Expandable Diagnostics */}
+        {/* 5. Where This Information Comes From */}
         <View
           style={[
             styles.card,
@@ -684,22 +599,18 @@ export default function ProductDetailScreen() {
           <View style={styles.iconTitleRow}>
             <Database size={16} color={colors.primary} />
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Source &amp; Reliability
+              Where this information comes from
             </Text>
           </View>
           <Text style={[styles.mutedBody, { color: colors.foreground }]}>
-            • Community-reported information (Open Food Facts)
+            Community-reported details from Open Food Facts.
           </Text>
           <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-            •{" "}
             {needsReview
-              ? "Source information needs review due to flagged values or age"
+              ? "Some details need checking against the physical package."
               : mayBeIncomplete
-                ? "Some information may be incomplete"
-                : "No conflicting listing signals detected"}
-          </Text>
-          <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-            • Check the original packaging before relying on dietary claims.
+                ? "Some nutrition details are unavailable."
+                : "Always check the physical package label before relying on dietary claims."}
           </Text>
 
           <Pressable
@@ -711,8 +622,8 @@ export default function ProductDetailScreen() {
           >
             <Text style={[styles.expandBtnText, { color: colors.primary }]}>
               {showTechnicalDiagnostics
-                ? "Hide technical source diagnostics"
-                : "View technical source diagnostics"}
+                ? "Hide technical details"
+                : "View technical details"}
             </Text>
             {showTechnicalDiagnostics ? (
               <ChevronUp size={16} color={colors.primary} />
@@ -855,6 +766,17 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
   },
+  positiveRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  positiveTitle: { fontSize: 13, fontWeight: "700" },
+  positiveDetail: { fontSize: 12, lineHeight: 17 },
   highlightTile: {
     width: "48%",
     borderRadius: 12,

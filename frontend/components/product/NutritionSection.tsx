@@ -34,35 +34,6 @@ interface NutritionSectionProps {
 
 type BasisTabValue = NutritionBasis | "all";
 
-function getOriginBadgeVariant(
-  origin: FormattedNutritionRow["valueOrigin"]
-): "default" | "secondary" | "outline" {
-  switch (origin) {
-    case "declared":
-      return "default";
-    case "derived":
-    case "inferred":
-      return "secondary";
-    case "none":
-      return "outline";
-  }
-}
-
-function getStateBadgeVariant(
-  row: FormattedNutritionRow
-): "success" | "warning" | "destructive" | "outline" {
-  if (row.isAvailable) {
-    return "success";
-  }
-  if (row.isConflicting) {
-    return "warning";
-  }
-  if (row.isInvalid) {
-    return "destructive";
-  }
-  return "outline";
-}
-
 function getMicroBarPercent(
   row: FormattedNutritionRow,
   basis: NutritionBasis
@@ -128,7 +99,7 @@ function renderNormalizedValueCell(
     return (
       <div className="space-y-0.5">
         <p className="text-sm font-semibold text-warning-fg">
-          Withheld (conflict)
+          Conflicting information
         </p>
         {reported !== null && (
           <p className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -150,34 +121,35 @@ function renderNormalizedValueCell(
 
   return (
     <span className="text-sm italic text-muted-foreground">
-      {row.unavailableLabel ?? "Unavailable"}
+      {row.consumerUnavailableLabel ?? "Information unavailable"}
     </span>
   );
 }
 
-function renderSourceNotes(row: FormattedNutritionRow) {
+function renderSimpleNote(row: FormattedNutritionRow) {
   const issueText = row.issueLabel ?? row.issue;
-  const rawText =
-    row.rawSourceLabel ??
-    (row.rawValueText !== null
-      ? `Raw: ${row.rawValueText}${row.rawUnit ? ` ${row.rawUnit}` : ""}`
-      : null);
-
-  return (
-    <div className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
-      {issueText && (
-        <p className="flex items-start gap-1.5 font-medium text-warning-fg">
-          <AlertTriangle
-            className="mt-0.5 size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-          <span>{issueText}</span>
-        </p>
-      )}
-      {rawText && <p className="font-mono text-[11px]">{rawText}</p>}
-      {!issueText && !rawText && <span>{row.sourceName}</span>}
-    </div>
-  );
+  if (issueText) {
+    return (
+      <p className="flex items-start gap-1.5 text-xs font-medium text-warning-fg wrap-anywhere">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span>{issueText}</span>
+      </p>
+    );
+  }
+  if (row.valueOrigin === "derived") {
+    return <span className="text-xs text-muted-foreground">Calculated</span>;
+  }
+  if (row.isZero) {
+    return <span className="text-xs text-muted-foreground">Declared 0</span>;
+  }
+  if (row.isMissingOrUnavailable) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        Information unavailable
+      </span>
+    );
+  }
+  return <span className="text-xs text-muted-foreground">—</span>;
 }
 
 export function NutritionSection({
@@ -222,21 +194,21 @@ export function NutritionSection({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Scale className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle id="nutrition-heading">Full Nutrition Details</CardTitle>
+              <CardTitle id="nutrition-heading">Nutrition overview</CardTitle>
             </div>
             <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
           </div>
 
           <CardDescription>
-            Complete nutrient breakdown across per-100 g, per-100 ml, and per-serving
-            bases, including source notes and missing fields.
+            Full nutrition numbers per 100 g, 100 ml, or serving. Missing facts are
+            clearly marked as information unavailable.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
           <DisclosureSection
             title="View full nutrition details"
-            subtitle="All nutrients, measurement-basis selector, normalization origins, and raw label values"
+            subtitle="Complete nutrition facts across available serving sizes"
             defaultOpen={false}
           >
             <div className="space-y-5 pt-1">
@@ -283,48 +255,27 @@ export function NutritionSection({
                         <thead>
                           <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                             <th className="py-2 pr-4">Nutrient</th>
-                            <th className="py-2 pr-4">Normalized value</th>
-                            <th className="py-2 pr-4">State &amp; origin</th>
-                            <th className="py-2">Source notes</th>
+                            <th className="py-2 pr-4">Amount</th>
+                            <th className="py-2">Notes</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/70">
-                          {section.rows.map((row) => {
-                            const hasSpecialState =
-                              !row.isAvailable || row.valueOrigin === "declared" || row.valueOrigin === "derived";
-                            return (
-                              <tr
-                                key={`${section.basis}:${row.nutrientKey}`}
-                                className="hover:bg-card/80"
-                              >
-                                <td className="py-2.5 pr-4 align-top font-medium text-foreground">
-                                  {row.label}
-                                </td>
-                                <td className="py-2.5 pr-4 align-top">
-                                  {renderNormalizedValueCell(row, section.basis)}
-                                </td>
-                                <td className="py-2.5 pr-4 align-top">
-                                  {hasSpecialState ? (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      <Badge variant={getStateBadgeVariant(row)}>
-                                        {row.stateLabel}
-                                      </Badge>
-                                      <Badge variant={getOriginBadgeVariant(row.valueOrigin)}>
-                                        {row.originLabel}
-                                      </Badge>
-                                    </div>
-                                  ) : (
-                                    <span className="text-xs text-muted-foreground">
-                                      {row.stateLabel} · {row.originLabel}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 align-top">
-                                  {renderSourceNotes(row)}
-                                </td>
-                              </tr>
-                            );
-                          })}
+                          {section.rows.map((row) => (
+                            <tr
+                              key={`${section.basis}:${row.nutrientKey}`}
+                              className="hover:bg-card/80"
+                            >
+                              <td className="py-2.5 pr-4 align-top font-medium text-foreground">
+                                {row.label}
+                              </td>
+                              <td className="py-2.5 pr-4 align-top">
+                                {renderNormalizedValueCell(row, section.basis)}
+                              </td>
+                              <td className="py-2.5 align-top">
+                                {renderSimpleNote(row)}
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
@@ -334,7 +285,7 @@ export function NutritionSection({
                       {section.rows.map((row) => (
                         <div
                           key={`${section.basis}:${row.nutrientKey}`}
-                          className="space-y-2 p-3 text-xs"
+                          className="space-y-1.5 p-3 text-xs"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <span className="font-semibold text-foreground wrap-anywhere">
@@ -345,16 +296,7 @@ export function NutritionSection({
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant={getStateBadgeVariant(row)} className="text-[11px]">
-                              {row.stateLabel}
-                            </Badge>
-                            <Badge variant={getOriginBadgeVariant(row.valueOrigin)} className="text-[11px]">
-                              {row.originLabel}
-                            </Badge>
-                          </div>
-
-                          {renderSourceNotes(row)}
+                          {renderSimpleNote(row)}
                         </div>
                       ))}
                     </div>
@@ -370,7 +312,7 @@ export function NutritionSection({
                     <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     <div className="wrap-anywhere">
                       <span className="font-medium text-foreground">
-                        Missing fields ({section.basisLabel}):
+                        Information unavailable ({section.basisLabel}):
                       </span>{" "}
                       {section.missingKeys
                         .map((key) => formatNutrientLabel(key))

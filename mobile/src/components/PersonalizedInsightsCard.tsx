@@ -45,12 +45,9 @@ export function PersonalizedInsightsCard({
       </View>
 
       <Text style={[styles.subCaption, { color: colors.mutedForeground }]}>
-        Prioritized for{" "}
         {preferences.interests.length > 0
-          ? preferences.interests.map((id) => getInterestLabel(id)).join(" + ")
-          : "balanced nutrition"}
-        . Preferences reorder mobile highlights only and never alter OWL&apos;s
-        0–10 nutrition ratings.
+          ? `Ordered for ${preferences.interests.map((id) => getInterestLabel(id)).join(" + ")}.`
+          : "Balanced everyday highlights."}
       </Text>
 
       <View style={styles.grid}>
@@ -90,18 +87,7 @@ export function PersonalizedInsightsCard({
                 { backgroundColor: bgColor, borderColor },
               ]}
             >
-              <View style={styles.tileHeader}>
-                <Text style={[styles.tileCategory, { color: colors.mutedForeground }]}>
-                  {item.categoryLabel}
-                </Text>
-                <Text
-                  style={[styles.matchTag, { color: colors.primary }]}
-                  numberOfLines={1}
-                >
-                  {getInterestLabel(item.matchedInterest)}
-                </Text>
-              </View>
-              <Text style={[styles.tileTitle, { color: colors.foreground }]}>
+              <Text style={[styles.tileTitle, { color: colors.mutedForeground }]}>
                 {item.title}
               </Text>
               <Text

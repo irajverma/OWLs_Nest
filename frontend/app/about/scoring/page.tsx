@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Info, Scale, ShieldAlert, XCircle } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -18,9 +17,9 @@ import {
 import type { GradeBand } from "@/lib/types";
 
 export const metadata = {
-  title: "Scoring Methodology",
+  title: "How It Works",
   description:
-    "How OWL's Nest evaluates provisional 0–10 nutrition ratings, evidence-based label warnings, and when items show Not enough reliable data to rate.",
+    "How OWL's Nest calculates simple 0–10 nutrition ratings, highlights label warnings, and handles missing or conflicting product information.",
 };
 
 const BAND_TONE_CLASSES: Readonly<Record<GradeBand, string>> = {
@@ -74,21 +73,21 @@ export default function ScoringMethodologyPage() {
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Back to lookup
+            Back to home
           </Link>
-          <Badge variant="secondary">Provisional OWL v2.0.0</Badge>
         </div>
 
         <section className="space-y-3">
           <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            OWL&apos;s Nest Methodology
+            How OWL&apos;s Nest Works
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            How the 0–10 Nutrition Score &amp; Warnings Work
+            How Your 0–10 Nutrition Rating Works
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
-            OWL&apos;s Nest turns verified label nutrition into a clear rating out
-            of 10. When source data is missing, conflicting, or unverified, we show{" "}
+            OWL&apos;s Nest turns nutrition facts from food packages into an easy{" "}
+            <strong className="text-foreground">rating out of 10</strong>. When
+            key details are missing or numbers conflict, we show{" "}
             <strong className="text-foreground">
               &ldquo;Not enough reliable data to rate&rdquo;
             </strong>{" "}
@@ -104,14 +103,14 @@ export default function ScoringMethodologyPage() {
             />
             <div className="space-y-1">
               <p className="font-semibold text-foreground">
-                Provisional Non-Clinical Guidance
+                General Guidance Only
               </p>
               <p className="text-xs leading-relaxed text-foreground/85">
-                Ratings are OWL&apos;s own provisional metric calculated from
-                available Open Food Facts nutrients (calories, saturated fat, added
-                sugars, sodium, fiber, and protein). This system is for general
-                consumer comparison only—not dietary or medical advice, and not an
-                official front-of-pack label such as Nutri-Score.
+                Ratings are OWL&apos;s own simple nutrition guide based on Open
+                Food Facts label values (calories, saturated fat, added sugars,
+                sodium, fiber, and protein). They are meant for everyday food
+                comparison — not medical advice or an official front-of-pack
+                label.
               </p>
             </div>
           </CardContent>
@@ -122,42 +121,28 @@ export default function ScoringMethodologyPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Scale className="size-4 text-primary" aria-hidden="true" />
-                How 0–10 Scores Are Calculated
+                What Shapes the Score
               </CardTitle>
               <CardDescription>
-                Higher scores out of 10 indicate stronger overall nutritional balance
-                within eligible packaged foods.
+                Higher ratings mean better overall balance per 100 g (or 100 ml for drinks).
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                The backend computes an internal 0–100 score from negative nutrients
-                (energy, saturated fat, added sugars, sodium) minus positive
-                nutrients (fiber and protein), and displays it cleanly as a simple{" "}
-                <strong className="text-foreground">0.0 to 10.0</strong> rating.
+            <CardContent className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                <strong className="text-foreground">What lowers a score:</strong>{" "}
+                High calories, saturated fat, added sugars, and salt or sodium.
               </p>
-              <DisclosureSection
-                title="View mathematical formula & point rules"
-                defaultOpen={false}
-              >
-                <div className="space-y-2.5 text-xs text-muted-foreground">
-                  <div className="rounded-lg border border-border bg-card p-2.5 font-mono text-foreground">
-                    internal_100 = clamp(100 × (40 − (N − P)) / 50, 0, 100)
-                    <br />
-                    display_10 = internal_100 ÷ 10
-                  </div>
-                  <p>
-                    <strong className="text-foreground">Negative points (N):</strong>{" "}
-                    0–40 points across energy (kJ), saturated fat, added sugars, and
-                    sodium.
-                  </p>
-                  <p>
-                    <strong className="text-foreground">Positive points (P):</strong>{" "}
-                    0–10 points across fiber and protein. Protein credit is withheld
-                    whenever <span className="font-mono">N ≥ 11</span>.
-                  </p>
-                </div>
-              </DisclosureSection>
+              <p>
+                <strong className="text-foreground">What helps a score:</strong>{" "}
+                Dietary fiber and protein, as long as sugar, salt, and saturated
+                fat aren&apos;t already very high.
+              </p>
+              <p>
+                <strong className="text-foreground">Plain drinking water:</strong>{" "}
+                Gets a clean-hydration baseline of{" "}
+                <span className="font-mono font-semibold text-foreground">8.0 / 10</span>{" "}
+                when sodium is low.
+              </p>
             </CardContent>
           </Card>
 
@@ -264,11 +249,24 @@ export default function ScoringMethodologyPage() {
         </div>
 
         <DisclosureSection
-          title="View five-gate quality & technical methodology rules"
-          subtitle="Detailed engineering safeguards preserved from OWL's Nest v2.0.0"
+          title="View technical scoring details & formula"
+          subtitle="Formula, quality gates, and engine version (OWL v2.0.0)"
           defaultOpen={false}
         >
           <div className="space-y-3 pt-1">
+            <div className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
+              <p className="font-semibold text-foreground">Formula</p>
+              <div className="rounded-lg border border-border bg-surface-subtle p-2.5 font-mono text-foreground">
+                internal_100 = clamp(100 × (40 − (N − P)) / 50, 0, 100)
+                <br />
+                display_10 = internal_100 ÷ 10
+              </div>
+              <p>
+                Negative points (N): 0–40 across energy (kJ), saturated fat,
+                added sugars, and sodium. Positive points (P): 0–10 across fiber
+                and protein (protein capped when N ≥ 11).
+              </p>
+            </div>
             {QUALITY_GATES.map((item) => (
               <div
                 key={item.step}
@@ -293,7 +291,7 @@ export default function ScoringMethodologyPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Info className="size-3.5" aria-hidden="true" />
-            All calculations run deterministically on the backend under OWL v2.0.0.
+            All calculations follow transparent, consistent rules.
           </span>
           <Link
             href="/compare"

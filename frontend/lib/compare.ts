@@ -182,7 +182,7 @@ export function buildPairwiseComparison(
   const hasBasisMismatch = nutritionBasisMismatch || scoringBasisMismatch;
 
   const basisMismatchReason = hasBasisMismatch
-    ? `Product A uses ${left.primaryBasisLabel ?? "unavailable basis"} while Product B uses ${right.primaryBasisLabel ?? "unavailable basis"}. Nutrient quantities and nutrition scores are not directly comparable across different measurement bases.`
+    ? `Product A is measured ${left.primaryBasisLabel?.toLowerCase() ?? "without a clear unit"} while Product B is measured ${right.primaryBasisLabel?.toLowerCase() ?? "without a clear unit"}. Amounts and ratings cannot be compared directly across different measurement units.`
     : null;
 
   const leftRowsMap = new Map<string, FormattedNutritionRow>();

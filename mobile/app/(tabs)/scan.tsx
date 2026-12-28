@@ -113,7 +113,7 @@ export default function ScanScreen() {
               Scan Barcode
             </Text>
             <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-              Supports EAN-8, UPC-A (12), and EAN-13 food barcodes.
+              Point your camera at a packaged food barcode.
             </Text>
           </View>
           {permission?.granted && isFocused ? (
@@ -270,11 +270,11 @@ export default function ScanScreen() {
           ]}
         >
           <Text style={[styles.manualTitle, { color: colors.foreground }]}>
-            Manual Barcode Entry
+            Enter Barcode Manually
           </Text>
           <Text style={[styles.manualSub, { color: colors.mutedForeground }]}>
-            If a shiny wrapper or torn label fails to focus, enter the 8, 12, 13, or
-            14 printed digits directly.
+            If a shiny wrapper is hard to scan, type the numbers printed below
+            the barcode lines.
           </Text>
           <View style={styles.inputRow}>
             <TextInput

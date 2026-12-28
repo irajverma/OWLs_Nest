@@ -179,8 +179,7 @@ export function BarcodeEntryForm({ compactHero = false }: BarcodeEntryFormProps)
         </div>
 
         <p id={helpId} className="px-2 text-xs text-muted-foreground leading-relaxed">
-          Validates EAN-8, UPC-A, EAN-13, and GTIN-14 barcodes locally before
-          querying the backend cache and Open Food Facts.
+          Enter the barcode digits printed below the lines on the package.
         </p>
 
         {validationError !== null && (

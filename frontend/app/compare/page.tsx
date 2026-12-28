@@ -66,10 +66,9 @@ async function CompareContent({ searchParams }: ComparePageProps) {
     <>
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Select two products by barcode</CardTitle>
+          <CardTitle className="text-base">Enter two product barcodes</CardTitle>
           <CardDescription>
-            Both sides reuse the live product lookup API and preserve individual
-            error states if one product cannot be loaded.
+            Compare any two packaged food products side by side.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -101,21 +100,20 @@ export default function ComparePage({ searchParams }: ComparePageProps) {
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
           <HelpCircle className="size-3.5" aria-hidden="true" />
-          How scoring comparison works
+          How ratings work
         </Link>
       </div>
 
       <section className="space-y-2">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          Side-by-side product check
+          Side-by-side comparison
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          Compare Packaged Food Products
+          Compare Food Products
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Compare reported nutrition values, provisional scores, allergen
-          disclosures, and source completeness side by side without masking
-          incompatible measurement bases or unknown fields.
+          See how two packaged foods stack up on nutrition ratings, warnings,
+          key nutrients, and allergens.
         </p>
       </section>
 

@@ -152,8 +152,8 @@ function formatNutrientValue(
     : undefined;
   if (!row) {
     return {
-      text: "Not declared",
-      subText: basis ? `Not reported per ${basis}` : "No active nutrition basis",
+      text: "Information unavailable",
+      subText: basis ? `Per ${basis}` : "No nutrition details listed",
       tone: "muted",
     };
   }
@@ -163,29 +163,42 @@ function formatNutrientValue(
     const unit = formatted.unit ? ` ${formatted.unit}` : "";
     return {
       text: `${clean}${unit}`,
-      subText: `${formatted.originLabel} · per ${basis}`,
+      subText: formatted.isZero
+        ? `Declared 0 · per ${basis}`
+        : `Per ${basis}`,
       tone: "normal",
     };
   }
   if (formatted.isConflicting) {
     return {
-      text: "Conflicting",
-      subText: formatted.issueLabel ?? "Conflicting upstream values; withheld",
+      text: "Conflicting info",
+      subText: formatted.issueLabel ?? "Numbers disagree — check the pack",
       tone: "warning",
     };
   }
   if (formatted.isInvalid) {
     return {
-      text: "Rejected",
-      subText: formatted.issueLabel ?? "Failed physical validation checks",
+      text: "Not accepted",
+      subText: formatted.issueLabel ?? "Value couldn't be verified",
       tone: "danger",
     };
   }
   return {
-    text: formatted.unavailableLabel ?? "Unknown",
-    subText: basis ? `Per ${basis}` : "Unavailable",
+    text: "Information unavailable",
+    subText: basis ? `Per ${basis}` : "Information unavailable",
     tone: "muted",
   };
+}
+
+function formatCountryTag(tag: string): string {
+  const trimmed = tag.trim();
+  const idx = trimmed.indexOf(":");
+  const body = idx > 0 && idx <= 4 ? trimmed.slice(idx + 1) : trimmed;
+  return body
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(" ");
 }
 
 /**
@@ -209,7 +222,7 @@ export function buildPersonalizedInsights(
   const protein = formatNutrientValue(product, basis, "proteins");
   const kcal = formatNutrientValue(product, basis, "energy_kcal");
   const kj = formatNutrientValue(product, basis, "energy_kj");
-  const energy = kcal.text !== "Not declared" && kcal.text !== "Unknown" ? kcal : kj;
+  const energy = kcal.text !== "Information unavailable" ? kcal : kj;
   const satFat = formatNutrientValue(product, basis, "saturated_fat");
   const sugars = formatNutrientValue(product, basis, "sugars");
   const addedSugars = formatNutrientValue(product, basis, "added_sugars");
@@ -226,8 +239,8 @@ export function buildPersonalizedInsights(
     product.data_quality.errors.length > 0 || product.data_quality.warnings.length > 0;
 
   const firstStmt = ingredients[0];
-  let ingredientText = "Unavailable";
-  let ingredientDetail = "No ingredient statement reported upstream.";
+  let ingredientText = "Information unavailable";
+  let ingredientDetail = "Ingredient details aren't available yet.";
   let ingredientTone: PersonalizedInsight["tone"] = "muted";
   if (firstStmt?.rawText) {
     ingredientText =
@@ -235,34 +248,34 @@ export function buildPersonalizedInsights(
         ? `${firstStmt.rawText.slice(0, 44).trimEnd()}…`
         : firstStmt.rawText;
     ingredientDetail = firstStmt.hasContaminatedNodes
-      ? "Pack text detected in structured tree; estimates withheld."
+      ? "Shown directly from package text; percentages unavailable."
       : firstStmt.hasStructuredTree
-        ? `${firstStmt.nodes.length} parsed top-level items`
-        : "Original label statement preserved";
+        ? `${firstStmt.nodes.length} main ingredients listed`
+        : "From the package label";
     ingredientTone = firstStmt.hasQualityWarnings ? "warning" : "normal";
   }
 
-  let allergenText = "Trace coverage unconfirmed";
-  let allergenDetail = "Inspect physical product packaging before use.";
+  let allergenText = "May be incomplete";
+  let allergenDetail = "Always check the physical package before eating.";
   let allergenTone: PersonalizedInsight["tone"] = "warning";
   if (allergens.conflicts.length > 0) {
     allergenText = `${allergens.conflicts.length} allergen conflict(s)`;
-    allergenDetail = "Conflicting contains / may-contain / free-from signals.";
+    allergenDetail = "Allergen details disagree — check the package.";
     allergenTone = "danger";
   } else if (allergens.contains.length > 0) {
     allergenText = allergens.contains.map((a) => a.allergenName).join(", ");
     allergenDetail =
       allergens.mayContain.length > 0
-        ? `Also traces: ${allergens.mayContain.map((a) => a.allergenName).join(", ")}`
-        : "Declared contains allergen(s)";
+        ? `May also contain: ${allergens.mayContain.map((a) => a.allergenName).join(", ")}`
+        : "Listed as an allergen";
     allergenTone = "danger";
   } else if (allergens.mayContain.length > 0) {
     allergenText = `Traces: ${allergens.mayContain.map((a) => a.allergenName).join(", ")}`;
-    allergenDetail = "May-contain trace disclosure reported.";
+    allergenDetail = "May contain traces.";
     allergenTone = "warning";
   } else if (allergens.isSafeToTreatAsFreeFrom) {
     allergenText = "Declared free-from";
-    allergenDetail = "Specific free-from claim with zero unknown gaps.";
+    allergenDetail = "Free-from claim listed on the label.";
     allergenTone = "positive";
   }
 
@@ -278,7 +291,7 @@ export function buildPersonalizedInsights(
         title: "Protein",
         valueText: protein.text,
         detailText: scoringSummary.proteinCapped
-          ? `${protein.subText} · Protein score pts capped (N ≥ 11)`
+          ? `${protein.subText} · High salt or sugar lowered rating`
           : protein.subText,
         tone: protein.tone,
       },
@@ -301,13 +314,13 @@ export function buildPersonalizedInsights(
         categoryLabel: "Sugars",
         title: "Added sugars",
         valueText:
-          addedSugars.text === "Not declared" &&
+          addedSugars.text === "Information unavailable" &&
           scoringSummary.sugarBasis === "bounded_total_sugars_interval"
-            ? "Bounded via total"
+            ? "Estimated from sugars"
             : addedSugars.text,
         detailText:
           scoringSummary.sugarBasis === "bounded_total_sugars_interval"
-            ? "Assessed across conservative [0, total sugars] range"
+            ? "Total sugars used to estimate range"
             : addedSugars.subText,
         tone:
           scoringSummary.sugarBasis === "bounded_total_sugars_interval"
@@ -397,12 +410,12 @@ export function buildPersonalizedInsights(
       insight: {
         id: "origin",
         categoryLabel: "Source",
-        title: "Origin & source",
-        valueText: provenance.sourceApiVersion === "v3.6" ? "OFF v3.6" : "OFF v3",
+        title: "Where it comes from",
+        valueText: "Open Food Facts",
         detailText:
           product.identity.countries_tags.length > 0
-            ? `Markets: ${product.identity.countries_tags.slice(0, 2).join(", ")}`
-            : `Cache: ${provenance.cacheStatus}`,
+            ? `Sold in: ${product.identity.countries_tags.slice(0, 2).map(formatCountryTag).join(", ")}`
+            : "Community food listing",
         tone: provenance.freshnessWarning ? "warning" : "normal",
       },
     },
@@ -413,15 +426,15 @@ export function buildPersonalizedInsights(
         categoryLabel: "Beverage & additives",
         title: "Sweeteners & alerts",
         valueText: isNnsWithheld
-          ? "NNS detected (E950–E969)"
+          ? "Artificial sweeteners"
           : hasQualityAlerts
             ? `${product.data_quality.errors.length + product.data_quality.warnings.length} label alert(s)`
-            : "No NNS block triggered",
+            : "No sweetener alerts",
         detailText: isNnsWithheld
-          ? "Score withheld under OWL's non-nutritive sweetener beverage policy."
+          ? "Artificially sweetened drinks are kept unrated."
           : hasQualityAlerts
-            ? "Check quality alerts and full additive/ingredient statement below."
-            : "Verify caffeine & additives directly on physical label (OFF tracks caffeine inconsistently).",
+            ? "Review the label alerts and ingredients below."
+            : "Check the pack for caffeine or sweeteners.",
         tone: isNnsWithheld || hasQualityAlerts ? "warning" : "normal",
       },
     },
@@ -436,7 +449,7 @@ export function buildPersonalizedInsights(
         valueText: servingEnergy.text,
         detailText: servingAvailable
           ? servingEnergy.subText
-          : `No serving breakdown declared; ${servingEnergy.subText}`,
+          : `No serving size listed · ${servingEnergy.subText}`,
         tone: servingEnergy.tone,
       },
     },

@@ -43,7 +43,7 @@ function renderCellDisplay(row: FormattedNutritionRow | null): {
   tone: "available" | "conflicting" | "invalid" | "missing";
 } {
   if (!row) {
-    return { text: "Not reported", tone: "missing" };
+    return { text: "Information unavailable", tone: "missing" };
   }
   const nbUnit = row.unit ? `\u00A0${row.unit}` : "";
   if (row.isAvailable && row.value !== null) {
@@ -65,10 +65,10 @@ function renderCellDisplay(row: FormattedNutritionRow | null): {
     };
   }
   if (row.isInvalid) {
-    return { text: "Rejected (invalid)", tone: "invalid" };
+    return { text: "Invalid value", tone: "invalid" };
   }
   return {
-    text: row.unavailableLabel ?? row.stateLabel,
+    text: row.consumerUnavailableLabel ?? "Information unavailable",
     tone: "missing",
   };
 }
@@ -187,8 +187,10 @@ function SideSummarySlot({
   }
 
   const { product } = view;
-  const displayName = product.identity.name?.trim() || "Unnamed food product";
-  const displayBrand = product.identity.brand?.trim() || "Brand not reported";
+  const displayName = product.identity.name?.trim()
+    ? product.identity.name.trim().replace(/\b([a-z])/g, (_, ch: string) => ch.toUpperCase())
+    : "Unnamed food product";
+  const displayBrand = product.identity.brand?.trim() || "Community listing";
   const scoringSummary = formatScoringSummary(product.scoring);
 
   return (
@@ -227,7 +229,7 @@ function SideSummarySlot({
       <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
         <div className="flex flex-wrap items-center gap-2">
           {product.provenance.freshness_warning && (
-            <Badge variant="warning">Stale cache</Badge>
+            <Badge variant="warning">Information may be outdated</Badge>
           )}
           <ScoringMedallionBadge scoring={scoringSummary} />
         </div>
@@ -258,8 +260,12 @@ function AllergenSnapshotCard({
     <div className="min-w-0 space-y-3 rounded-2xl border border-border bg-surface-subtle/75 p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-bold text-foreground">{label}</p>
-        <Badge variant="outline" className="font-mono tabular-nums">
-          {side.dataQuality.sourceCompletenessPercentLabel ?? "Completeness N/A"}
+        <Badge variant="outline">
+          {side.allergens.isSafeToTreatAsFreeFrom
+            ? "Free-from listed"
+            : side.allergens.hasAnyUnknown || side.allergens.hasUnknownFallback
+              ? "May be incomplete"
+              : "Label alerts"}
         </Badge>
       </div>
 
@@ -291,8 +297,8 @@ function AllergenSnapshotCard({
             ) : (
               <span className="text-muted-foreground">
                 {side.allergens.isSafeToTreatAsFreeFrom
-                  ? "None declared"
-                  : "Not reported / unconfirmed"}
+                  ? "None listed"
+                  : "Information unavailable"}
               </span>
             )}
           </div>
@@ -302,16 +308,16 @@ function AllergenSnapshotCard({
       <div className="space-y-1 border-t border-border/80 pt-2.5 text-muted-foreground wrap-anywhere">
         <p>
           {side.allergens.hasAnyUnknown || side.allergens.hasUnknownFallback
-            ? "Contains unknown allergen fields — not verified allergen-free."
+            ? "Allergen details may be incomplete — check the package label."
             : side.allergens.isSafeToTreatAsFreeFrom
-              ? "Manufacturer declared free-from entries only."
+              ? "Label lists free-from information."
               : side.allergens.mayContain.length === 0
-                ? "Trace disclosures missing — do not assume free from cross-contact traces."
-                : "Review full product report before dietary reliance."}
+                ? "Trace info not listed — check the pack for severe allergies."
+                : "Always verify allergens on the package before eating."}
         </p>
         {side.allergens.conflicts.length > 0 && (
           <p className="font-semibold text-danger-fg">
-            Allergen conflicts present ({side.allergens.conflicts.length}).
+            Conflicting allergen details ({side.allergens.conflicts.length}).
           </p>
         )}
       </div>
@@ -359,8 +365,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
             >
               <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <p>
-                Both barcodes resolve to the same normalized product (GTIN-14{" "}
-                <span className="font-mono">{comparison.left.product.gtin14}</span>).
+                Both barcodes point to the same food product.
               </p>
             </div>
           )}
@@ -373,7 +378,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <div>
                 <p className="font-semibold text-foreground">
-                  Measurement basis mismatch
+                  Different measurement units
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-foreground/85">
                   {comparison.basisMismatchReason}
@@ -385,9 +390,9 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
           <Card className="min-w-0">
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1">
-                <CardTitle className="text-base">Scoring Summary Comparison</CardTitle>
+                <CardTitle className="text-base">Rating &amp; Warning Comparison</CardTitle>
                 <CardDescription>
-                  Provisional quality-gated scores are never interpolated across withheld states or incompatible bases.
+                  Ratings can be compared directly when both products are measured on the same scale (per 100 g or per 100 ml).
                 </CardDescription>
               </div>
               <Link
@@ -395,7 +400,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                 className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
               >
                 <HelpCircle className="size-3.5" aria-hidden="true" />
-                Methodology
+                How ratings work
               </Link>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -420,10 +425,10 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                       {side.scoring.status === "withheld"
                         ? side.scoring.unavailabilityKind === "out_of_scope"
                           ? side.scoring.withholding?.description
-                          : "Not enough reliable data to calculate a nutrition rating out of 10."
+                          : "Not enough reliable data to rate out of 10."
                         : side.scoring.status === "unavailable"
                           ? side.scoring.unavailableReasonNotice
-                          : side.scoring.profileLabel ?? "Active nutrition rating"}
+                          : side.scoring.profileLabel ?? "Nutrition rating out of 10"}
                     </p>
                     <DisclosureSection
                       title={`Warnings & cautions (${buildConsumerWarnings(side.product).length})`}
@@ -442,31 +447,29 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                 <div className="flex items-center gap-2 text-xs text-success-fg">
                   <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
                   <span>
-                    Both items share a compatible measurement basis ({comparison.left.scoring.basisLabel}) and pass scoring quality gates.
+                    Both items are measured on the same scale ({comparison.left.scoring.basisLabel}) for direct comparison.
                   </span>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
                   <span>
-                    Direct score comparison is unavailable when bases differ or either product is withheld/unscored.
+                    Direct score comparison isn&apos;t available when units differ or a rating is missing.
                   </span>
                 </div>
               )}
 
-              {(comparison.left.scoring.disclaimer || comparison.right.scoring.disclaimer) && (
-                <p className="border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
-                  {comparison.left.scoring.disclaimer ?? comparison.right.scoring.disclaimer}
-                </p>
-              )}
+              <p className="border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
+                General food comparison only — always verify ingredients and nutrition on the package.
+              </p>
             </CardContent>
           </Card>
 
           <Card className="min-w-0">
             <CardHeader>
-              <CardTitle className="text-base">Side-by-Side Nutrition Matrix</CardTitle>
+              <CardTitle className="text-base">Nutrition overview</CardTitle>
               <CardDescription>
-                Compatible-basis values show proportional bars; conflicting, rejected, or missing values remain explicitly flagged.
+                Compare calories, sugar, fat, sodium, and protein side by side.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0 sm:px-6 sm:pb-6">
@@ -597,9 +600,9 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
 
           <Card className="min-w-0">
             <CardHeader>
-              <CardTitle className="text-base">Allergens &amp; Source Completeness</CardTitle>
+              <CardTitle className="text-base">Allergens &amp; Safety Notes</CardTitle>
               <CardDescription className="wrap-anywhere">
-                {comparison.left.dataQuality.sourceCompletenessNotice}
+                Always verify ingredients and allergens on the package before eating.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">

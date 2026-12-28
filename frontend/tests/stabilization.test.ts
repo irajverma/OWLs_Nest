@@ -84,20 +84,20 @@ test("formatNutritionStatusBadge reflects unavailable, withheld, and scored stat
       })
     ),
     {
-      label: "Score withheld",
+      label: "Not rated",
       variant: "warning",
     }
   );
   assert.deepEqual(formatNutritionStatusBadge(makeScoring({ basis: "100g" })), {
-    label: "Scored basis: 100g",
+    label: "Per 100 g",
     variant: "secondary",
   });
   assert.deepEqual(formatNutritionStatusBadge(makeScoring({ basis: "100ml" })), {
-    label: "Scored basis: 100ml",
+    label: "Per 100 ml",
     variant: "secondary",
   });
   assert.deepEqual(formatNutritionStatusBadge(makeScoring({ basis: null })), {
-    label: "Scored facts",
+    label: "Nutrition facts",
     variant: "secondary",
   });
 });
@@ -464,19 +464,30 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
 
 test("consumer simplification removes A-E as primary UI rating and gates technical details behind disclosures", () => {
   const homePage = readFrontendSource("app/page.tsx");
+  const header = readFrontendSource("components/layout/Header.tsx");
   const nutritionGuide = readFrontendSource("components/home/NutritionScoringGuide.tsx");
   const gauge = readFrontendSource("components/product/NutritionScoreGauge.tsx");
   const summary = readFrontendSource("components/product/LabelVerificationSummary.tsx");
   const nutrition = readFrontendSource("components/product/NutritionSection.tsx");
   const provenance = readFrontendSource("components/product/DataQualityProvenanceSection.tsx");
+  const compareView = readFrontendSource("components/compare/ProductComparisonView.tsx");
+  const allergens = readFrontendSource("components/product/AllergensSection.tsx");
 
   assert.doesNotMatch(homePage, /A–E Grading/);
   assert.match(homePage, /Score Out of 10/);
+  assert.doesNotMatch(header, />Methodology</);
+  assert.match(header, /How it works/);
   assert.doesNotMatch(nutritionGuide, /A–E/);
   assert.match(nutritionGuide, /Not enough reliable data to rate/);
   assert.doesNotMatch(gauge, /Grade [A-E]/);
   assert.match(gauge, />\s*10\s*<\/text>/);
   assert.match(summary, /ConsumerWarningsList/);
+  assert.match(summary, /buildPositiveHighlights/);
+  assert.match(nutrition, /Nutrition overview/);
   assert.match(nutrition, /View full nutrition details/);
-  assert.match(provenance, /View technical provenance & data diagnostics/);
+  assert.match(provenance, /Where this information comes from/);
+  assert.match(provenance, /View source & record details/);
+  assert.match(compareView, /Nutrition overview/);
+  assert.match(compareView, /Information unavailable/);
+  assert.doesNotMatch(allergens, /item\.rawTag/);
 });

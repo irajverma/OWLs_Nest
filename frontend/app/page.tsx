@@ -22,22 +22,22 @@ const TRUST_STRIP = [
   {
     icon: Globe2,
     title: "Open Food Facts",
-    subtitle: "Open-licensed product records",
+    subtitle: "Community food database",
   },
   {
     icon: Scale,
-    title: "Missing ≠ Zero",
-    subtitle: "Unknown values never faked",
+    title: "No Guessing",
+    subtitle: "Missing facts stay clearly marked",
   },
   {
     icon: ShieldAlert,
     title: "Allergen Honesty",
-    subtitle: "Conservative uncertainty notices",
+    subtitle: "Clear warnings when details are incomplete",
   },
   {
     icon: Zap,
-    title: "On-Device Camera",
-    subtitle: "Frames never leave your browser",
+    title: "Private Camera",
+    subtitle: "Scanning stays on your device",
   },
 ] as const;
 
@@ -80,7 +80,7 @@ export default function HomePage() {
           <div className="max-w-xl space-y-5">
             <div className="space-y-3">
               <p className="inline-flex items-center rounded-full border border-[#F0CF72] bg-[#FAF0C8]/92 px-3.5 py-1 text-[11px] font-bold tracking-[0.08em] text-[#14564A] uppercase shadow-2xs backdrop-blur-xs dark:border-[#F0CF72]/45 dark:bg-[#23332C]/92 dark:text-[#F0CF72]">
-                Packaged-Food Label Intelligence
+                Smart Food Label Guide
               </p>
 
               <h1 className="text-4xl font-extrabold tracking-tight text-[#26342D] sm:text-5xl lg:text-[3.25rem] lg:leading-[1.06] dark:text-[#F5F7EF]">
@@ -91,9 +91,8 @@ export default function HomePage() {
               </h1>
 
               <p className="max-w-lg text-base leading-relaxed text-[#485C52] sm:text-lg dark:text-[#CBD9CF]">
-                Inspect packaged food labels in seconds—get a clear nutrition score
-                out of 10, key label warnings, ingredients, and honest allergen
-                safety notices.
+                Scan any packaged food barcode for a clear rating out of 10, key
+                nutrition highlights, ingredients, and honest allergen alerts.
               </p>
             </div>
 
@@ -126,7 +125,7 @@ export default function HomePage() {
               <div className="relative flex items-center py-0.5">
                 <div className="h-px flex-1 bg-[#CFE0D1] dark:bg-[#2C423A]" />
                 <span className="px-3 text-[11px] font-semibold tracking-wider text-[#4B5E54] uppercase dark:text-[#B6C9BE]">
-                  or look up barcode number
+                  or search by barcode number
                 </span>
                 <div className="h-px flex-1 bg-[#CFE0D1] dark:bg-[#2C423A]" />
               </div>
@@ -184,10 +183,10 @@ export default function HomePage() {
               </span>
               <div>
                 <p className="text-sm font-bold text-[#26342D] dark:text-[#F5F7EF]">
-                  Powered by Open Food Facts
+                  Open Food Facts Data
                 </p>
                 <p className="text-xs text-[#4B5E54] dark:text-[#B6C9BE]">
-                  Freshness &amp; source transparency
+                  Clear source &amp; label info
                 </p>
               </div>
             </div>

@@ -60,14 +60,9 @@ export function ProductErrorView({
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={presentation.tone}>
-                {presentation.httpStatusLabel}
-              </Badge>
-              <Badge variant="outline" className="font-mono text-[11px]">
-                {presentation.code}
-              </Badge>
-            </div>
+            <Badge variant={presentation.tone}>
+              {presentation.canRetry ? "Temporary issue" : "Lookup notice"}
+            </Badge>
           </div>
 
           {submittedBarcode && (
@@ -116,8 +111,8 @@ export function ProductErrorView({
         <CardHeader>
           <CardTitle className="text-base">Try another barcode</CardTitle>
           <CardDescription>
-            Enter an EAN-8, UPC-A, EAN-13, or GTIN-14 barcode to inspect another
-            packaged food item.
+            Enter the barcode digits printed below the lines on another packaged
+            food item.
           </CardDescription>
         </CardHeader>
         <CardContent>

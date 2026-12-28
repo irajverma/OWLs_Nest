@@ -113,9 +113,9 @@ function getErrorCopy(
           tone: "warning",
         }
       : {
-          title: "Front webcam unavailable or unverified",
+          title: "Front camera unavailable or unverified",
           description:
-            "A user-facing webcam could not be opened (or a rear-facing camera was rejected). Select an alternate camera below, try again, or enter the barcode manually.",
+            "A front camera could not be opened (or a rear camera was rejected). Select an alternate camera below, try again, or enter the barcode manually.",
           canRetry: true,
           tone: "warning",
         };
@@ -143,7 +143,6 @@ export function BarcodeScanner() {
   const {
     videoRef,
     status,
-    engine,
     preferredFacingMode,
     activeCamera,
     hintMessage,
@@ -222,9 +221,9 @@ export function BarcodeScanner() {
                   <Camera className="size-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <CardTitle className="text-base">Live viewfinder</CardTitle>
+                  <CardTitle className="text-base">Camera view</CardTitle>
                   <CardDescription className="text-xs">
-                    Frames are decoded strictly on-device and are never uploaded.
+                    Scanning happens privately right on your device.
                   </CardDescription>
                 </div>
               </div>
@@ -320,8 +319,8 @@ export function BarcodeScanner() {
                     </p>
                     <p className="max-w-sm text-xs leading-relaxed text-white/75">
                       {preferredFacingMode === "environment"
-                        ? "Defaults to your rear-facing camera for packaged food labels."
-                        : "Defaults to your user-facing webcam and verifies camera direction."}
+                        ? "Uses your rear camera for scanning food packages."
+                        : "Uses your front camera when scanning on a computer."}
                     </p>
                   </div>
                 </div>
@@ -409,16 +408,10 @@ export function BarcodeScanner() {
 
               {isScanning && activeCamera && (
                 <p className="text-xs text-muted-foreground">
-                  Active camera:{" "}
+                  Using camera:{" "}
                   <span className="font-medium text-foreground">
                     {activeCamera.label ?? "Default camera"}
-                  </span>{" "}
-                  ({activeCamera.status === "verified" ? "verified" : "unverified"}
-                  {activeCamera.actualDirection !== "unknown"
-                    ? ` · ${activeCamera.actualDirection}`
-                    : ""}
-                  {engine ? ` · ${engine === "native" ? "native" : "fallback"} decoder` : ""}
-                  )
+                  </span>
                 </p>
               )}
             </div>
@@ -525,7 +518,7 @@ export function BarcodeScanner() {
 
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-              On-device processing only — video frames never leave your browser.
+              Private scanning — camera video stays on your device.
             </p>
           </CardContent>
         </Card>
@@ -535,12 +528,10 @@ export function BarcodeScanner() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
-              {errorInfo !== null
-                ? "Manual barcode lookup (fallback)"
-                : "Enter barcode manually"}
+              Enter barcode manually
             </CardTitle>
             <CardDescription>
-              Type or paste an EAN-8, UPC-A, EAN-13, or GTIN-14 barcode number.
+              Type or paste the barcode numbers printed on the food package.
             </CardDescription>
           </CardHeader>
           <CardContent>
