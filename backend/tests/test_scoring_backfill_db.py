@@ -17,6 +17,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import selectinload
 
 from app.cli.scoring_backfill import run_cli_async
 from app.config import settings
@@ -257,9 +258,9 @@ async def test_scoring_backfill_dry_run_stage5_gate_execute_and_idempotency(
             with pytest.raises(BackfillAuthorizationError, match="--confirm-stage5-approved"):
                 await backfill.run(execute=True, stage5_approved=False)
 
-            # 3. Authorized post-Stage-5 execute populates v1.0.0 and v1.1.0 scoring rows
-            exec_report = await backfill.run(execute=True, stage5_approved=True, batch_size=1)
-            assert exec_report.mode == "execute"
+            # 3. Provisional launch execute populates v1.0.0 and v2.0.0 scoring rows
+            exec_report = await backfill.run(execute=True, provisional_launch=True, batch_size=1)
+            assert exec_report.mode == "provisional_launch_execute"
             assert exec_report.scanned == 2
             assert exec_report.eligible_v3 == 1
             assert exec_report.eligible_v36 == 1
@@ -269,18 +270,77 @@ async def test_scoring_backfill_dry_run_stage5_gate_execute_and_idempotency(
             async with session_factory() as session:
                 rows = list((await session.scalars(select(ScoringResultRecord))).all())
                 assert len(rows) == 2
-                assert {r.engine_version for r in rows} == {"v1.0.0", "v1.1.0"}
+                assert {r.engine_version for r in rows} == {"v1.0.0", "v2.0.0"}
                 prods = list((await session.scalars(select(Product))).all())
                 assert all(p.current_scoring_result_id is not None for p in prods)
 
             # 4. Repeat execution is completely idempotent
-            repeat_report = await backfill.run(execute=True, stage5_approved=True)
+            repeat_report = await backfill.run(execute=True, provisional_launch=True)
             assert repeat_report.scanned == 2
             assert repeat_report.skipped_already_scored == 2
             assert repeat_report.eligible_v3 == 0
             assert repeat_report.eligible_v36 == 0
         finally:
             await backfill.aclose()
+
+
+async def test_scoring_backfill_upgrades_legacy_v3_product_to_v36_and_v2() -> None:
+    """--upgrade-v3-from-off replaces legacy v3 source records and persists v2.0.0 score."""
+    async with _isolated_backfill_db() as (session_factory, _db_url):
+        lock_registry = KeyedLockRegistry(max_entries=16)
+
+        def _handler_v3(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=_v3_scoreable_bytes("3017620422003"))
+
+        def _handler_v36(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=_v36_scoreable_bytes("3017620422003"))
+
+        seed_client = _make_off_client(_handler_v3, v36_enabled=False)
+        upgrade_client = _make_off_client(_handler_v36, v36_enabled=True)
+        try:
+            seed_svc = ProductLookupService(
+                session_factory=session_factory,
+                off_client=seed_client,
+                lock_registry=lock_registry,
+                scoring_compute_enabled=False,
+                scoring_public_exposure_enabled=False,
+            )
+            await seed_svc.lookup("3017620422003")
+
+            upgrade_lookup = ProductLookupService(
+                session_factory=session_factory,
+                off_client=upgrade_client,
+                lock_registry=lock_registry,
+                scoring_compute_enabled=True,
+                scoring_public_exposure_enabled=False,
+                v36_scoring_engine_version="v2.0.0",
+            )
+            backfill = ScoringBackfillService(
+                session_factory=session_factory,
+                lookup_service=upgrade_lookup,
+            )
+            report = await backfill.run(
+                execute=True,
+                provisional_launch=True,
+                upgrade_v3_from_off=True,
+            )
+            assert report.scanned == 1
+            assert report.eligible_v3 == 1
+            assert report.upgraded_v3_to_v36 == 1
+            assert report.scored_point == 1
+            assert report.integrity_errors == 0
+            assert report.failures == 0
+
+            async with session_factory() as session:
+                src = await session.scalar(select(ProductSourceRecord))
+                rec = await session.scalar(select(ScoringResultRecord))
+                assert src is not None and src.source_api_version == "v3.6"
+                assert rec is not None and rec.engine_version == "v2.0.0"
+                assert rec.policy_status == "provisional_launch"
+                assert rec.category_id == "provisional_staple_solids_100g"
+        finally:
+            await seed_client.aclose()
+            await upgrade_client.aclose()
 
 
 async def test_scoring_backfill_isolates_integrity_errors_and_cli_gates(
@@ -451,3 +511,84 @@ async def test_scoring_backfill_respects_global_lock_order_without_deadlock(
             if not holder_task.done():
                 await holder_task
             await backfill.aclose()
+
+
+async def test_upgrade_scored_to_v2_preserves_legacy_history_and_advances_pointer() -> None:
+    """Opt-in --upgrade-scored-to-v2 transitions legacy v1.1.0 products to v2.0.0 cleanly."""
+    async with _isolated_backfill_db() as (session_factory, _db_url):
+        client = _make_off_client(
+            lambda _req: httpx.Response(200, content=_v36_scoreable_bytes("3017620422003")),
+            v36_enabled=True,
+        )
+        try:
+            svc_v11 = ProductLookupService(
+                session_factory=session_factory,
+                off_client=client,
+                lock_registry=KeyedLockRegistry(max_entries=16),
+                scoring_compute_enabled=True,
+                scoring_public_exposure_enabled=True,
+                v36_scoring_engine_version="v1.1.0",
+            )
+            legacy_res = await svc_v11.lookup("3017620422003")
+            assert legacy_res.scoring is not None
+            assert legacy_res.scoring.engine_version == "v1.1.0"
+        finally:
+            await client.aclose()
+
+        svc_v2 = ProductLookupService(
+            session_factory=session_factory,
+            off_client=_make_off_client(lambda _req: httpx.Response(404), v36_enabled=True),
+            lock_registry=KeyedLockRegistry(max_entries=16),
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=False,
+            v36_scoring_engine_version="v2.0.0",
+        )
+        backfill = ScoringBackfillService(
+            session_factory=session_factory,
+            lookup_service=svc_v2,
+        )
+        try:
+            # Default run still skips already-scored rows
+            default_rep = await backfill.run(execute=True, provisional_launch=True)
+            assert default_rep.skipped_already_scored == 1
+
+            # Opt-in transition appends v2.0.0 row while retaining v1.1.0 history
+            upgrade_rep = await backfill.run(
+                execute=True,
+                provisional_launch=True,
+                upgrade_scored_to_v2=True,
+            )
+            assert upgrade_rep.scanned == 1
+            assert upgrade_rep.eligible_v36 == 1
+            assert upgrade_rep.scored_point == 1
+            assert upgrade_rep.skipped_already_scored == 0
+
+            # Second run skips because pointer now references v2.0.0
+            repeat_rep = await backfill.run(
+                execute=True,
+                provisional_launch=True,
+                upgrade_scored_to_v2=True,
+            )
+            assert repeat_rep.skipped_already_scored == 1
+        finally:
+            await backfill.aclose()
+            await svc_v2._off_client.aclose()
+
+        async with session_factory() as session:
+            versions = list(
+                (
+                    await session.scalars(
+                        select(ScoringResultRecord.engine_version).order_by(
+                            ScoringResultRecord.computed_at.asc()
+                        )
+                    )
+                ).all()
+            )
+            assert versions == ["v1.1.0", "v2.0.0"]
+            prod = await session.scalar(
+                select(Product)
+                .where(Product.gtin14 == "03017620422003")
+                .options(selectinload(Product.current_scoring_result))
+            )
+            assert prod is not None and prod.current_scoring_result is not None
+            assert prod.current_scoring_result.engine_version == "v2.0.0"

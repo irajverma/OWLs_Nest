@@ -30,10 +30,28 @@ IngredientParseStatusLiteral = Literal[
 AllergenStatusLiteral = Literal["contains", "may_contain", "free_from", "unknown"]
 AllergenSourceLiteral = Literal["declared", "inferred", "off_tag"]
 SourceRecordStatusLiteral = Literal["active", "invalidated_not_found", "invalidated_non_food"]
-ScoringEngineVersionLiteral = Literal["v1.0.0", "v1.1.0"]
-ScoringProfileLiteral = Literal["general_solid_foods_100g", "non_dairy_beverages_100ml"]
+ScoringEngineVersionLiteral = Literal["v1.0.0", "v1.1.0", "v2.0.0"]
+ScoringProfileLiteral = Literal[
+    "general_solid_foods_100g",
+    "non_dairy_beverages_100ml",
+    "plain_drinking_water_100ml",
+]
 ScoringBasisLiteral = Literal["100g", "100ml"]
-SugarBasisLiteral = Literal["added_sugars"]
+SugarBasisLiteral = Literal["added_sugars", "bounded_total_sugars_interval", "water_zero_declared"]
+ClassificationDomainLiteral = Literal[
+    "human_edible",
+    "animal_pet_food",
+    "non_food",
+    "uncertain_unclassified",
+]
+PolicyStatusLiteral = Literal[
+    "draft",
+    "scientific_review",
+    "policy_excluded",
+    "provisional_launch",
+    "approved",
+    "deprecated",
+]
 GradeBandLiteral = Literal["A", "B", "C", "D", "E"]
 SourceRefreshStatusLiteral = Literal[
     "in_progress",
@@ -138,9 +156,10 @@ DEFAULT_LEGAL_DISCLAIMER = (
     "Unknown or conflicting nutrition and allergen entries must not be treated as safe or zero."
 )
 DEFAULT_SCORING_DISCLAIMER = (
-    "Provisional OWL's Nest nutrition score based on a limited subset of nutrients "
-    "and explicit source-provenance rules; not dietary, medical, or clinical advice "
-    "and not an official front-of-pack label."
+    "Provisional OWL's Nest launch nutrition score based on a limited subset of label nutrients "
+    "and explicit Open Food Facts provenance rules. It is OWL's own provisional metric "
+    "(not yet independently nutrition-expert approved), not dietary, medical, or clinical advice, "
+    "and not Nutri-Score or an official front-of-pack label."
 )
 
 
@@ -400,6 +419,9 @@ class ProductScoringResponse(_StrictResponseSchema):
     positive_points_min: int | None = Field(default=None, ge=0)
     positive_points_max: int | None = Field(default=None, ge=0)
     protein_capped: bool = False
+    classification_domain: ClassificationDomainLiteral | None = None
+    category_id: str | None = None
+    policy_status: PolicyStatusLiteral | None = None
     computed_at: datetime
     disclaimer: str = DEFAULT_SCORING_DISCLAIMER
 
@@ -595,6 +617,9 @@ class ProductResponse(_StrictResponseSchema):
                     positive_points_min=result.scoring.positive_points_min,
                     positive_points_max=result.scoring.positive_points_max,
                     protein_capped=result.scoring.protein_capped,
+                    classification_domain=result.scoring.classification_domain,
+                    category_id=result.scoring.category_id,
+                    policy_status=result.scoring.policy_status,
                     computed_at=result.scoring.computed_at,
                 )
             ),

@@ -1,12 +1,15 @@
 """Generic, strictly decoupled ScoreEngineV2 for OWL's Nest v2.0.0 architecture.
 
-Separates deterministic evaluation mechanics from scientific scoring decisions:
+Separates deterministic evaluation mechanics from category/profile governance:
 - Zero hardcoded nutrient thresholds, protein caps, or grade cutoffs live here.
-- Every scoring rule comes strictly from a scientifically approved ProfileThresholdSpec
-  inside an explicit CategoryRegistrySnapshot.
-- Production defaults (DEFAULT_CATEGORY_REGISTRY_V2) contain ZERO approved
-  profiles, guaranteeing production ScoreEngineV2 calls fail closed until
-  Phase 2B independent nutrition-expert sign-off.
+- Every scoring rule comes from an explicit ProfileThresholdSpec inside a
+  CategoryRegistrySnapshot (`DEFAULT_CATEGORY_REGISTRY_V2`).
+- `DEFAULT_CATEGORY_REGISTRY_V2.approved_categories()` remains EMPTY until
+  independent nutrition-expert sign-off; Wave-1 launch activates three explicit
+  `provisional_launch` categories (`provisional_staple_solids_100g`,
+  `provisional_non_dairy_beverages_100ml`, `provisional_plain_drinking_waters_100ml`)
+  disclosed as OWL's provisional launch metric, while keeping uncertain,
+  conflicting, excluded, and unreviewed categories fail-closed.
 """
 
 from __future__ import annotations
@@ -26,12 +29,14 @@ from app.services.scoring.registry_v2 import (
     CategoryRegistrySnapshot,
     ProfileThresholdSpec,
 )
+from app.services.scoring.taxonomy_v2 import contains_nns_evidence
 from app.services.scoring.types import (
     ENGINE_VERSION_V2,
     GATE_4D_NUTRIENT_ORDER,
     OPTIONAL_POSITIVE_KEYS_LEXICAL,
     REQUIRED_NEGATIVE_KEYS_LEXICAL,
     ActiveBasis,
+    RegistryEntryStatus,
     ScoringInputV2,
     ScoringNutrientSnapshot,
     ScoringObservationIntegrityError,
@@ -97,6 +102,7 @@ def scoring_input_v2_to_payload(scoring_input: ScoringInputV2) -> dict[str, Any]
         "gate1_substage_stopped": scoring_input.gate1_substage_stopped,
         "input_completeness_stage": scoring_input.input_completeness_stage,
         "input_schema_version": scoring_input.input_schema_version,
+        "normalized_additives_tags": list(scoring_input.normalized_additives_tags),
         "normalized_categories_tags": list(scoring_input.normalized_categories_tags),
         "nutrients": nutrients_dicts,
         "observation_hash_version": scoring_input.observation_hash_version,
@@ -226,6 +232,7 @@ class ScoreEngineV2:
             warnings: tuple[str, ...] = (),
             negative_points: int | None = None,
             protein_capped: bool = False,
+            policy_status: RegistryEntryStatus | None = None,
         ) -> ScoringResultV2:
             return ScoringResultV2(
                 engine_version=self.engine_version,
@@ -252,6 +259,7 @@ class ScoreEngineV2:
                 positive_points_min=None,
                 positive_points_max=None,
                 protein_capped=protein_capped,
+                policy_status=policy_status,
             )
 
         # Gate 0: Product Domain Safety Classification
@@ -299,27 +307,55 @@ class ScoreEngineV2:
 
         resolution = self._registry.resolve_category(scoring_input.tags_sources_canonical)
         if resolution.outcome == "pending_scientific_review":
-            return _withhold("category_pending_scientific_review")
+            return _withhold(
+                "category_pending_scientific_review",
+                policy_status="scientific_review",
+            )
         if resolution.outcome == "ambiguous_category":
             return _withhold("ambiguous_category")
-        if resolution.outcome != "resolved_approved" or resolution.category is None:
+        if (
+            resolution.outcome not in ("resolved_approved", "resolved_provisional")
+            or resolution.category is None
+        ):
             return _withhold("unsupported_category")
 
         category = resolution.category
         if (
-            category.status != "approved"
+            category.status not in ("approved", "provisional_launch")
             or category.profile_id is None
             or category.required_basis is None
         ):
-            return _withhold("category_pending_scientific_review")
+            return _withhold(
+                "category_pending_scientific_review",
+                policy_status="scientific_review",
+            )
 
         profile_spec = self._registry.profile_registry.get(category.profile_id)
-        if profile_spec is None or profile_spec.calibration_status != "approved":
-            return _withhold("category_pending_scientific_review")
+        if profile_spec is None or profile_spec.calibration_status not in (
+            "approved",
+            "provisional_launch",
+        ):
+            return _withhold(
+                "category_pending_scientific_review",
+                policy_status="scientific_review",
+            )
 
         active_cat_id = category.category_id
         active_profile = profile_spec.profile_id
         active_basis = category.required_basis
+        active_policy_status = category.status
+
+        if profile_spec.excludes_nns_beverages and contains_nns_evidence(
+            scoring_input.normalized_categories_tags,
+            scoring_input.normalized_additives_tags,
+        ):
+            return _withhold(
+                "non_nutritive_sweeteners_not_scored",
+                category_id=active_cat_id,
+                profile=active_profile,
+                basis=active_basis,
+                policy_status=active_policy_status,
+            )
 
         if scoring_input.serving_scaling_status == "blocked_conflict":
             return _withhold(
@@ -532,6 +568,7 @@ class ScoreEngineV2:
                 positive_points_min=0,
                 positive_points_max=0,
                 protein_capped=False,
+                policy_status=active_policy_status,
             )
 
         # Gate 4e: mandatory required negative nutrients
@@ -661,6 +698,7 @@ class ScoreEngineV2:
                 warnings=tuple(warnings),
                 negative_points=n_rep,
                 protein_capped=any_protein_capped,
+                policy_status=active_policy_status,
             )
 
         if raw_min == raw_max:
@@ -689,6 +727,7 @@ class ScoreEngineV2:
                 positive_points_min=p_min,
                 positive_points_max=p_max,
                 protein_capped=any_protein_capped,
+                policy_status=active_policy_status,
             )
 
         g_min = profile_spec.scale_spec.map_grade(raw_min)
@@ -718,4 +757,5 @@ class ScoreEngineV2:
             positive_points_min=p_min,
             positive_points_max=p_max,
             protein_capped=any_protein_capped,
+            policy_status=active_policy_status,
         )

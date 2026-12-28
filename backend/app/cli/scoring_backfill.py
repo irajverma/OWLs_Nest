@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from app.db.session import async_session_factory, engine
 from app.services.scoring_backfill import (
+    PROVISIONAL_LAUNCH_BACKFILL_ENABLED,
     STAGE5_SCIENTIFIC_APPROVAL_GRANTED,
     BackfillAuditReport,
     BackfillAuthorizationError,
@@ -48,8 +49,33 @@ def build_parser() -> argparse.ArgumentParser:
         "--confirm-stage5-approved",
         action="store_true",
         help=(
-            "Operator acknowledgement flag only (not proof of scientific approval); "
-            "writes remain blocked until Stage 5 validation is separately authorized."
+            "Operator acknowledgement flag for post-Stage-5 scientific runs; "
+            "blocked while STAGE5_SCIENTIFIC_APPROVAL_GRANTED is False."
+        ),
+    )
+    parser.add_argument(
+        "--confirm-provisional-launch",
+        action="store_true",
+        help=(
+            "Authorize Wave-1 provisional OWL launch backfill (v2.0.0 provisional categories "
+            "and/or controlled v3->v3.6 upgrades) under explicit provisional disclaimer."
+        ),
+    )
+    parser.add_argument(
+        "--upgrade-v3-from-off",
+        action="store_true",
+        help=(
+            "When executing backfill, fetch OFF v3.6 snapshots for legacy v3 products "
+            "(rate-limited at <=10 req/min) so they evaluate under v2.0.0."
+        ),
+    )
+    parser.add_argument(
+        "--upgrade-scored-to-v2",
+        action="store_true",
+        help=(
+            "Opt-in with --execute --confirm-provisional-launch: transition products "
+            "whose current score is v1.0.0/v1.1.0 to provisional v2.0.0 without altering "
+            "historical scoring_results rows (pair with --upgrade-v3-from-off for v3 rows)."
         ),
     )
     parser.add_argument(
@@ -87,6 +113,7 @@ def _format_text_report(report: BackfillAuditReport) -> str:
         f"  scanned:                    {report.scanned}",
         f"  eligible_v3:                {report.eligible_v3}",
         f"  eligible_v36:               {report.eligible_v36}",
+        f"  upgraded_v3_to_v36:         {report.upgraded_v3_to_v36}",
         f"  scored_point:               {report.scored_point}",
         f"  scored_interval:            {report.scored_interval}",
         f"  withheld:                   {report.withheld}",
@@ -113,27 +140,47 @@ async def run_cli_async(argv: Sequence[str] | None = None) -> int:
     """Parse arguments, execute dry-run or Stage-5-gated backfill, and emit report."""
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
-    if args.execute and not STAGE5_SCIENTIFIC_APPROVAL_GRANTED:
-        print(
-            "ERROR: --execute is blocked: M3 Stage 5 empirical validation and scientific "
-            "approval have not been granted (STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False). "
-            "--confirm-stage5-approved is an operator acknowledgement only.",
-            file=sys.stderr,
-        )
-        return 2
-    if args.execute and not args.confirm_stage5_approved:
-        print(
-            "ERROR: --execute requires --confirm-stage5-approved operator acknowledgement "
-            "after M3 Stage 5 validation approval.",
-            file=sys.stderr,
-        )
-        return 2
+    if args.execute:
+        if args.confirm_stage5_approved and args.confirm_provisional_launch:
+            print(
+                "ERROR: Pass either --confirm-stage5-approved or --confirm-provisional-launch, "
+                "not both.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.confirm_stage5_approved:
+            if not STAGE5_SCIENTIFIC_APPROVAL_GRANTED:
+                print(
+                    "ERROR: --execute is blocked: M3 Stage 5 empirical validation and scientific "
+                    "approval have not been granted (STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False). "
+                    "--confirm-stage5-approved is an operator acknowledgement only.",
+                    file=sys.stderr,
+                )
+                return 2
+        elif args.confirm_provisional_launch:
+            if not PROVISIONAL_LAUNCH_BACKFILL_ENABLED:
+                print(
+                    "ERROR: Provisional launch backfill is disabled "
+                    "(PROVISIONAL_LAUNCH_BACKFILL_ENABLED=False).",
+                    file=sys.stderr,
+                )
+                return 2
+        else:
+            print(
+                "ERROR: --execute requires --confirm-provisional-launch or "
+                "--confirm-stage5-approved (after Stage 5 approval).",
+                file=sys.stderr,
+            )
+            return 2
 
     service = ScoringBackfillService(session_factory=async_session_factory)
     try:
         report = await service.run(
             execute=bool(args.execute),
             stage5_approved=bool(args.confirm_stage5_approved),
+            provisional_launch=bool(args.confirm_provisional_launch),
+            upgrade_v3_from_off=bool(args.upgrade_v3_from_off),
+            upgrade_scored_to_v2=bool(args.upgrade_scored_to_v2),
             batch_size=args.batch_size,
             limit=args.limit,
             gtin14_filter=args.gtin14,

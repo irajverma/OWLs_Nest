@@ -727,3 +727,44 @@ async def test_product_lookup_exposes_scoring_when_present_and_hides_hashes(
     assert sb_scoring["grade"] == "B"
     assert sb_scoring["grade_min"] == "B"
     assert sb_scoring["grade_max"] == "B"
+
+    # v2.0.0 bounded total sugars interval exposes policy_status & domain cleanly without hashes
+    v2_exposed = _sample_lookup_result(
+        scoring=ProductLookupScoring(
+            engine_version="v2.0.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            sugar_basis="bounded_total_sugars_interval",
+            is_interval=True,
+            score=None,
+            score_min=Decimal("86.00"),
+            score_max=Decimal("88.00"),
+            grade="A",
+            grade_min="A",
+            grade_max="A",
+            withholding_reason=None,
+            missing_inputs=("100g:added_sugars",),
+            warnings=("added_sugars_bounded_by_total_sugars",),
+            negative_points=2,
+            positive_points_min=8,
+            positive_points_max=8,
+            protein_capped=False,
+            classification_domain="human_edible",
+            category_id="provisional_staple_solids_100g",
+            policy_status="provisional_launch",
+            computed_at=datetime(2026, 12, 22, 12, 0, 0, tzinfo=UTC),
+        )
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: _StubLookupService(
+        lambda _b: AsyncMock(return_value=v2_exposed)()
+    )
+    res_v2 = await api_client.get("/api/v1/products/3017620422003")
+    assert res_v2.status_code == 200
+    v2_json = res_v2.json()["scoring"]
+    assert v2_json["engine_version"] == "v2.0.0"
+    assert v2_json["sugar_basis"] == "bounded_total_sugars_interval"
+    assert v2_json["policy_status"] == "provisional_launch"
+    assert v2_json["category_id"] == "provisional_staple_solids_100g"
+    assert "registry_hash" not in v2_json
+    assert "classifier_rule_hash" not in v2_json

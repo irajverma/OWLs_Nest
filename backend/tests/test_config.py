@@ -54,7 +54,7 @@ def test_off_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.off_max_redirect_hops == 2
     assert s.off_max_retries == 1
     assert s.off_allow_staging is False
-    assert s.off_v36_enabled is False
+    assert s.off_v36_enabled is True
 
 
 def test_lookup_cache_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,9 +63,10 @@ def test_lookup_cache_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.refresh_lease_seconds == 45
     assert s.refresh_failure_cooldown_minutes == 15
     assert s.lookup_lock_max_entries == 1024
-    assert s.scoring_compute_enabled is False
-    assert s.scoring_public_exposure_enabled is False
-    assert s.effective_scoring_public_exposure is False
+    assert s.scoring_compute_enabled is True
+    assert s.scoring_public_exposure_enabled is True
+    assert s.scoring_v36_engine_version == "v2.0.0"
+    assert s.effective_scoring_public_exposure is True
 
 
 def test_scoring_public_exposure_fails_closed_when_compute_disabled(
@@ -210,6 +211,7 @@ def test_env_examples_and_dockerfile_deployment_hygiene(
         "OFF_V36_ENABLED",
         "SCORING_COMPUTE_ENABLED",
         "SCORING_PUBLIC_EXPOSURE_ENABLED",
+        "SCORING_V36_ENGINE_VERSION",
     ):
         assert required_key in parsed_env
 
@@ -218,10 +220,11 @@ def test_env_examples_and_dockerfile_deployment_hygiene(
     for k, v in parsed_env.items():
         monkeypatch.setenv(k, v)
     loaded = Settings(_env_file=None)
-    assert loaded.off_v36_enabled is False
-    assert loaded.scoring_compute_enabled is False
-    assert loaded.scoring_public_exposure_enabled is False
-    assert loaded.effective_scoring_public_exposure is False
+    assert loaded.off_v36_enabled is True
+    assert loaded.scoring_compute_enabled is True
+    assert loaded.scoring_public_exposure_enabled is True
+    assert loaded.scoring_v36_engine_version == "v2.0.0"
+    assert loaded.effective_scoring_public_exposure is True
 
     assert "NEXT_PUBLIC_API_URL=" in frontend_env
     assert "INTERNAL_API_URL=" in frontend_env

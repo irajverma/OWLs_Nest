@@ -284,15 +284,17 @@ def test_package_import_compatibility_flags_false_and_v1_dispatcher_unchanged() 
         "serialize_scoring_input",
     }
     assert expected_exports.issubset(set(scoring_pkg.__all__))
-    assert settings.off_v36_enabled is False
-    assert settings.scoring_compute_enabled is False
-    assert settings.scoring_public_exposure_enabled is False
+    assert settings.off_v36_enabled is True
+    assert settings.scoring_compute_enabled is True
+    assert settings.scoring_public_exposure_enabled is True
+    assert settings.scoring_v36_engine_version == "v2.0.0"
 
     assert get_engine(ENGINE_VERSION_V1).engine_version == ENGINE_VERSION_V1
     assert get_engine(ENGINE_VERSION_V1_1).engine_version == ENGINE_VERSION_V1_1
     v2_engine = get_engine(ENGINE_VERSION_V2)
     assert isinstance(v2_engine, ScoreEngineV2)
     assert v2_engine.registry.approved_categories() == ()
+    assert len(v2_engine.registry.provisional_categories()) == 3
 
     payload, norm = _make_v36_payload()
     default_v11 = evaluate_score_for_source(
@@ -301,16 +303,38 @@ def test_package_import_compatibility_flags_false_and_v1_dispatcher_unchanged() 
     assert default_v11.result.engine_version == ENGINE_VERSION_V1_1
     assert default_v11.result.scoreable is True
 
+    explicit_v2 = evaluate_score_for_source(
+        norm,
+        raw_payload=payload,
+        db_observations=norm.nutrition_observations,
+        v36_engine_version=ENGINE_VERSION_V2,
+    )
+    assert explicit_v2.result.engine_version == ENGINE_VERSION_V2
+    assert explicit_v2.result.policy_status == "provisional_launch"
+    assert explicit_v2.result.scoreable is True
 
-def test_production_default_v2_engine_cannot_score_any_product() -> None:
+
+def test_production_default_v2_engine_scores_provisional_wave1_and_withholds_unapproved() -> None:
     payload, norm = _make_v36_payload()
     ev = evaluate_v2_score(norm, raw_payload=payload, db_observations=norm.nutrition_observations)
     assert ev.result.engine_version == ENGINE_VERSION_V2
     assert ev.result.classification_domain == "human_edible"
-    assert ev.result.scoreable is False
-    assert ev.result.withholding_reason == "category_pending_scientific_review"
-    assert ev.result.category_id is None
+    assert ev.result.scoreable is True
+    assert ev.result.policy_status == "provisional_launch"
+    assert ev.result.category_id == "provisional_staple_solids_100g"
+    assert ev.result.profile == "general_solid_foods_100g"
     assert verify_input_snapshot_hash_v2(ev.input_snapshot, ev.result.input_hash)
+
+    # High-risk / unapproved categories remain strictly withheld in scientific_review
+    dairy_payload, dairy_norm = _make_v36_payload(
+        categories_tags=["en:yogurts"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:yogurts"]}}},
+    )
+    dairy_ev = evaluate_v2_score(
+        dairy_norm, raw_payload=dairy_payload, db_observations=dairy_norm.nutrition_observations
+    )
+    assert dairy_ev.result.scoreable is False
+    assert dairy_ev.result.withholding_reason == "category_pending_scientific_review"
 
 
 def test_89080795_maggi_masala_magic_trace_under_default_and_synthetic_registries() -> None:
@@ -654,7 +678,7 @@ def test_v2_gate_precedence_unknown_provenance_ambiguity_and_grade_interval() ->
     assert ev_prep.result.withholding_reason == "unsupported_nutrition_preparation"
 
 
-def test_all_20_phase3a_fixtures_withhold_under_default_v2_registry() -> None:
+def test_all_20_phase3a_fixtures_evaluate_cleanly_under_default_provisional_v2_registry() -> None:
     fixture_files = sorted(_FIXTURES_DIR.glob("*.json"))
     assert len(fixture_files) == 20
     for fpath in fixture_files:
@@ -672,9 +696,13 @@ def test_all_20_phase3a_fixtures_withhold_under_default_v2_registry() -> None:
         ev = evaluate_v2_score(
             norm, raw_payload=payload, db_observations=norm.nutrition_observations
         )
-        assert ev.result.scoreable is False
-        assert ev.result.score is None
-        assert ev.result.withholding_reason is not None
+        if ev.result.scoreable:
+            assert ev.result.withholding_reason is None
+            assert ev.result.policy_status == "provisional_launch"
+            assert ev.result.category_id is not None
+        else:
+            assert ev.result.score is None
+            assert ev.result.withholding_reason is not None
         assert verify_input_snapshot_hash_v2(ev.input_snapshot, ev.result.input_hash)
         # Verify canonical payload JSON serialization succeeds without nan/float leakage
         dumped = json.dumps(
@@ -948,13 +976,21 @@ def test_quaker_oats_fixture_serving_conversion_kcal_derivation_and_leaf_mapping
     )
     norm = normalize_product(fetched)
 
-    # 1. Production default registry still fails closed (zero approved v2 profiles)
+    # 1. Production default provisional registry now scores Wave-1 staples cleanly -> 90.00 / A
     ev_default = evaluate_v2_score(
         norm, raw_payload=payload, db_observations=norm.nutrition_observations
     )
     assert ev_default.result.classification_domain == "human_edible"
-    assert ev_default.result.scoreable is False
-    assert ev_default.result.withholding_reason == "category_pending_scientific_review"
+    assert ev_default.result.scoreable is True
+    assert ev_default.result.policy_status == "provisional_launch"
+    assert ev_default.result.category_id == "provisional_staple_solids_100g"
+    assert ev_default.result.profile == "general_solid_foods_100g"
+    assert ev_default.result.basis == "100g"
+    assert ev_default.result.score == Decimal("90.00")
+    assert ev_default.result.grade == "A"
+    assert ev_default.result.negative_points == 5
+    assert ev_default.result.positive_points_min == 10
+    assert ev_default.result.positive_points_max == 10
 
     # 2. Isolated synthetic registry proves en:rolled-oats + 40g serving + kcal->kJ derivation pass Gate 4d -> 90.00 / A
     syn_reg = _build_test_only_registry()
@@ -1057,3 +1093,172 @@ def test_compound_seasonings_remain_human_edible_and_pending_scientific_review()
     assert ev.result.classification_domain == "human_edible"
     assert ev.result.scoreable is False
     assert ev.result.withholding_reason == "category_pending_scientific_review"
+
+
+def test_provisional_launch_water_bounded_sugars_and_nns_policies() -> None:
+    # 1. Plain drinking water scores 80.00 / Grade A at N=0, P=0 (SCI-C)
+    water_payload, water_norm = _make_v36_payload(
+        categories_tags=["en:natural-mineral-waters"],
+        tags_sources={"categories": {"manufacturer": {"tags": ["en:natural-mineral-waters"]}}},
+        agg_per="100ml",
+        agg_nutrients={
+            "energy-kj": {"source": "packaging", "source_per": "100ml", "unit": "kJ", "value": "0"},
+            "saturated-fat": {
+                "source": "packaging",
+                "source_per": "100ml",
+                "unit": "g",
+                "value": "0",
+            },
+            "sugars": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0"},
+            "sodium": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0.005"},
+        },
+    )
+    water_ev = evaluate_v2_score(
+        water_norm, raw_payload=water_payload, db_observations=water_norm.nutrition_observations
+    )
+    assert water_ev.result.scoreable is True
+    assert water_ev.result.policy_status == "provisional_launch"
+    assert water_ev.result.profile == "plain_drinking_water_100ml"
+    assert water_ev.result.sugar_basis == "water_zero_declared"
+    assert water_ev.result.score == Decimal("80.00")
+    assert water_ev.result.grade == "A"
+
+    # High-sodium water (0.15g = 150mg/100ml -> 1 N-point -> 78.00 / B)
+    salty_water_payload, salty_water_norm = _make_v36_payload(
+        categories_tags=["en:mineral-waters"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:mineral-waters"]}}},
+        agg_per="100ml",
+        agg_nutrients={
+            "energy-kj": {"source": "packaging", "source_per": "100ml", "unit": "kJ", "value": "0"},
+            "sodium": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0.15"},
+        },
+    )
+    salty_ev = evaluate_v2_score(
+        salty_water_norm,
+        raw_payload=salty_water_payload,
+        db_observations=salty_water_norm.nutrition_observations,
+    )
+    assert salty_ev.result.scoreable is True
+    assert salty_ev.result.score == Decimal("78.00")
+    assert salty_ev.result.grade == "B"
+    assert salty_ev.result.negative_points == 1
+
+    # 2. Bounded total_sugars interval works when added_sugars absent & total_sugars low (<= 10.00 spread)
+    pasta_payload, pasta_norm = _make_v36_payload(
+        categories_tags=["en:durum-wheat-pasta"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:durum-wheat-pasta"]}}},
+        agg_nutrients={
+            "energy-kj": {
+                "source": "packaging",
+                "source_per": "100g",
+                "unit": "kJ",
+                "value": "1470",
+            },
+            "saturated-fat": {
+                "source": "packaging",
+                "source_per": "100g",
+                "unit": "g",
+                "value": "0.3",
+            },
+            "sodium": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "0.02"},
+            "sugars": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "3.5"},
+            "fiber": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "3.2"},
+            "proteins": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "12.5"},
+        },
+    )
+    pasta_ev = evaluate_v2_score(
+        pasta_norm, raw_payload=pasta_payload, db_observations=pasta_norm.nutrition_observations
+    )
+    assert pasta_ev.result.scoreable is True
+    assert pasta_ev.result.sugar_basis == "bounded_total_sugars_interval"
+    assert pasta_ev.result.is_interval is True
+    assert pasta_ev.result.score_min == Decimal("86.00")
+    assert pasta_ev.result.score_max == Decimal("88.00")
+    assert pasta_ev.result.grade == "A"
+
+    # Wide total-sugars uncertainty without added_sugars (> 10.00 width) fails closed
+    sweet_cereal_payload, sweet_cereal_norm = _make_v36_payload(
+        categories_tags=["en:breakfast-cereals"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:breakfast-cereals"]}}},
+        agg_nutrients={
+            "energy-kj": {
+                "source": "packaging",
+                "source_per": "100g",
+                "unit": "kJ",
+                "value": "1600",
+            },
+            "saturated-fat": {
+                "source": "packaging",
+                "source_per": "100g",
+                "unit": "g",
+                "value": "0.5",
+            },
+            "sodium": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "0.1"},
+            "sugars": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "24.0"},
+            "fiber": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "4.0"},
+            "proteins": {"source": "packaging", "source_per": "100g", "unit": "g", "value": "7.0"},
+        },
+    )
+    sweet_ev = evaluate_v2_score(
+        sweet_cereal_norm,
+        raw_payload=sweet_cereal_payload,
+        db_observations=sweet_cereal_norm.nutrition_observations,
+    )
+    assert sweet_ev.result.scoreable is False
+    assert sweet_ev.result.withholding_reason == "withheld_uncertainty_interval_too_wide"
+
+    # 3. Non-nutritive sweeteners (diet tags / E950-E969 additives_tags) withheld on beverages
+    soda_payload, soda_norm = _make_v36_payload(
+        categories_tags=["en:colas", "en:diet-sodas"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:colas", "en:diet-sodas"]}}},
+        agg_per="100ml",
+        agg_nutrients={
+            "energy-kj": {"source": "packaging", "source_per": "100ml", "unit": "kJ", "value": "0"},
+            "saturated-fat": {
+                "source": "packaging",
+                "source_per": "100ml",
+                "unit": "g",
+                "value": "0",
+            },
+            "sodium": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0.01"},
+            "sugars": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0"},
+        },
+    )
+    diet_ev = evaluate_v2_score(
+        soda_norm, raw_payload=soda_payload, db_observations=soda_norm.nutrition_observations
+    )
+    assert diet_ev.result.scoreable is False
+    assert diet_ev.result.withholding_reason == "non_nutritive_sweeteners_not_scored"
+
+    # Also withheld when only additives_tags reveals E950 / E951 (even without diet category tag)
+    stealth_diet_payload, _ = _make_v36_payload(
+        categories_tags=["en:colas"],
+        tags_sources={"categories": {"packaging": {"tags": ["en:colas"]}}},
+        agg_per="100ml",
+        agg_nutrients={
+            "energy-kj": {"source": "packaging", "source_per": "100ml", "unit": "kJ", "value": "0"},
+            "saturated-fat": {
+                "source": "packaging",
+                "source_per": "100ml",
+                "unit": "g",
+                "value": "0",
+            },
+            "sodium": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0.01"},
+            "sugars": {"source": "packaging", "source_per": "100ml", "unit": "g", "value": "0"},
+        },
+    )
+    stealth_diet_payload["product"]["additives_tags"] = ["en:e950", "en:e951"]
+    stealth_raw = json.dumps(stealth_diet_payload).encode("utf-8")
+    stealth_fetched = map_off_v36_product_response(
+        raw_body=stealth_raw,
+        http_status=200,
+        expected_gtin14="03017620422003",
+    )
+    stealth_norm = normalize_product(stealth_fetched)
+    stealth_ev = evaluate_v2_score(
+        stealth_norm,
+        raw_payload=stealth_diet_payload,
+        db_observations=stealth_norm.nutrition_observations,
+    )
+    assert stealth_ev.result.scoreable is False
+    assert stealth_ev.result.withholding_reason == "non_nutritive_sweeteners_not_scored"

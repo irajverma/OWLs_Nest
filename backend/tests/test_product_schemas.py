@@ -777,9 +777,46 @@ def test_scoring_response_point_interval_withheld_and_validation() -> None:
         "positive_points_min": 3,
         "positive_points_max": 3,
         "protein_capped": False,
+        "classification_domain": None,
+        "category_id": None,
+        "policy_status": None,
         "computed_at": "2026-12-22T12:30:00Z",
         "disclaimer": DEFAULT_SCORING_DISCLAIMER,
     }
+
+    # v2.0.0 provisional launch point score with classification metadata
+    v2_water_scoring = ProductLookupScoring(
+        engine_version="v2.0.0",
+        scoreable=True,
+        profile="plain_drinking_water_100ml",
+        basis="100ml",
+        sugar_basis="water_zero_declared",
+        is_interval=False,
+        score=Decimal("80.00"),
+        score_min=None,
+        score_max=None,
+        grade="A",
+        grade_min=None,
+        grade_max=None,
+        withholding_reason=None,
+        missing_inputs=(),
+        warnings=("plain_water_reference_profile",),
+        negative_points=0,
+        positive_points_min=0,
+        positive_points_max=0,
+        protein_capped=False,
+        classification_domain="human_edible",
+        category_id="provisional_plain_drinking_waters_100ml",
+        policy_status="provisional_launch",
+        computed_at=computed_at,
+    )
+    v2_water_dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=v2_water_scoring)
+    ).model_dump(mode="json")
+    assert v2_water_dumped["scoring"]["engine_version"] == "v2.0.0"
+    assert v2_water_dumped["scoring"]["profile"] == "plain_drinking_water_100ml"
+    assert v2_water_dumped["scoring"]["sugar_basis"] == "water_zero_declared"
+    assert v2_water_dumped["scoring"]["policy_status"] == "provisional_launch"
 
     # Interval score projection
     interval_scoring = ProductLookupScoring(

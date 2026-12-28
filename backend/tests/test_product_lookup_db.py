@@ -148,6 +148,7 @@ def _make_off_client(
         rate_limiter=rate_limiter,
         max_retries=max_retries,
         retry_jitter_max_seconds=0.0,
+        v36_enabled=False,
     )
 
 

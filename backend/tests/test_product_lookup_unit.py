@@ -1207,6 +1207,7 @@ async def test_p4_offline_renormalization_lifecycle_and_snapshot_fences() -> Non
         off_client=None,  # type: ignore[arg-type]
         now_fn=lambda: now,
         worker_contract_version="norm-propb-v1",
+        scoring_compute_enabled=False,
     )
 
     result = await service.renormalize_source_record_offline(sr.id)

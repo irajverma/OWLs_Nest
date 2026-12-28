@@ -503,6 +503,7 @@ class ScoringResult:
     positive_points_min: int | None
     positive_points_max: int | None
     protein_capped: bool
+    policy_status: RegistryEntryStatus | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -527,6 +528,7 @@ RegistryEntryStatus = Literal[
     "draft",
     "scientific_review",
     "policy_excluded",
+    "provisional_launch",
     "approved",
     "deprecated",
 ]
@@ -580,6 +582,7 @@ WithholdingReasonV2 = Literal[
     "missing_required_negative_nutrient",
     "missing_or_ineligible_added_sugars",
     "added_sugars_exceeds_total_sugars",
+    "non_nutritive_sweeteners_not_scored",
     "withheld_insufficient_positive_data",
     "withheld_uncertainty_interval_too_wide",
 ]
@@ -651,6 +654,7 @@ class ScoringInputV2:
     sugar_basis: SugarBasisV2 | None
     serving_scaling_status: ServingScalingStatusV2
     nutrients: tuple[ScoringNutrientSnapshot, ...]
+    normalized_additives_tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -718,3 +722,4 @@ class ScoringResultV2:
     positive_points_min: int | None
     positive_points_max: int | None
     protein_capped: bool
+    policy_status: RegistryEntryStatus | None = None

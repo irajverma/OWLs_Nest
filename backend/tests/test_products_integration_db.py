@@ -134,8 +134,13 @@ async def _public_dns(_host: str, _port: int) -> list[Any]:
 
 async def test_live_lifespan_http_to_postgres_cache_hit_and_shutdown(
     db_session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Real FastAPI lifespan initializes once, persists to Postgres, hits cache, and cleans up."""
+    monkeypatch.setattr("app.config.settings.off_v36_enabled", False)
+    monkeypatch.setattr("app.integrations.open_food_facts.client.settings.off_v36_enabled", False)
+    monkeypatch.setattr("app.config.settings.scoring_compute_enabled", False)
+    monkeypatch.setattr("app.services.product_lookup.settings.scoring_compute_enabled", False)
     off_requests: list[str] = []
 
     def off_handler(request: httpx.Request) -> httpx.Response:
@@ -307,6 +312,7 @@ async def test_live_http_to_postgres_stale_fallback_refresh_and_invalidation(
         dns_resolver=_public_dns,
         max_retries=0,
         retry_jitter_max_seconds=0.0,
+        v36_enabled=False,
     )
     service = ProductLookupService(
         session_factory=db_session_factory,

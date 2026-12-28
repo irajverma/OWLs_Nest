@@ -44,18 +44,27 @@ class ScoringResultRecord(Base):
         Index("ix_scoring_results_product_id", "product_id"),
         Index("ix_scoring_results_source_record_id", "source_record_id"),
         CheckConstraint(
-            "engine_version IN ('v1.0.0', 'v1.1.0')",
+            "engine_version IN ('v1.0.0', 'v1.1.0', 'v2.0.0')",
             name="ck_scoring_results_engine_version",
         ),
         CheckConstraint(
-            "taxonomy_hash ~ '^[0-9a-f]{64}$' "
-            "AND tag_source_rule_hash ~ '^[0-9a-f]{64}$' "
-            "AND input_hash ~ '^[0-9a-f]{64}$'",
+            "input_hash ~ '^[0-9a-f]{64}$' AND ("
+            "(engine_version IN ('v1.0.0', 'v1.1.0') "
+            "AND taxonomy_hash IS NOT NULL AND taxonomy_hash ~ '^[0-9a-f]{64}$' "
+            "AND tag_source_rule_hash IS NOT NULL AND tag_source_rule_hash ~ '^[0-9a-f]{64}$') "
+            "OR "
+            "(engine_version = 'v2.0.0' "
+            "AND registry_hash IS NOT NULL AND registry_hash ~ '^[0-9a-f]{64}$' "
+            "AND classifier_rule_hash IS NOT NULL AND classifier_rule_hash ~ '^[0-9a-f]{64}$' "
+            "AND classification_domain IN "
+            "('human_edible', 'animal_pet_food', 'non_food', 'uncertain_unclassified'))"
+            ")",
             name="ck_scoring_results_hash_formats",
         ),
         CheckConstraint(
             "profile IS NULL OR profile IN "
-            "('general_solid_foods_100g', 'non_dairy_beverages_100ml')",
+            "('general_solid_foods_100g', 'non_dairy_beverages_100ml', "
+            "'plain_drinking_water_100ml')",
             name="ck_scoring_results_profile",
         ),
         CheckConstraint(
@@ -63,8 +72,20 @@ class ScoringResultRecord(Base):
             name="ck_scoring_results_basis",
         ),
         CheckConstraint(
-            "sugar_basis IS NULL OR sugar_basis = 'added_sugars'",
+            "sugar_basis IS NULL OR sugar_basis IN "
+            "('added_sugars', 'bounded_total_sugars_interval', 'water_zero_declared')",
             name="ck_scoring_results_sugar_basis",
+        ),
+        CheckConstraint(
+            "classification_domain IS NULL OR classification_domain IN "
+            "('human_edible', 'animal_pet_food', 'non_food', 'uncertain_unclassified')",
+            name="ck_scoring_results_classification_domain",
+        ),
+        CheckConstraint(
+            "policy_status IS NULL OR policy_status IN "
+            "('draft', 'scientific_review', 'policy_excluded', "
+            "'provisional_launch', 'approved', 'deprecated')",
+            name="ck_scoring_results_policy_status",
         ),
         CheckConstraint(
             "score IS NULL OR (score >= 0 AND score <= 100)",
@@ -143,8 +164,13 @@ class ScoringResultRecord(Base):
         nullable=True,
     )
     engine_version: Mapped[str] = mapped_column(String(16), nullable=False)
-    taxonomy_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    tag_source_rule_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    taxonomy_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    tag_source_rule_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    classification_domain: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    category_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    policy_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    registry_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    classifier_rule_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
     input_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     profile: Mapped[str | None] = mapped_column(String(32), nullable=True)
     basis: Mapped[str | None] = mapped_column(String(16), nullable=True)

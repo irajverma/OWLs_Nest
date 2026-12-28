@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Defines Stage 4 public API scoring projection, fail-closed exposure gating, frontend provisional scoring display, static methodology documentation, and side-by-side product comparison for OWL's Nest.
+Defines public API scoring projection (`v1.0.0`, `v1.1.0`, and Wave-1 provisional `v2.0.0`), fail-closed exposure gating, frontend provisional scoring display, static methodology documentation, and side-by-side product comparison for OWL's Nest.
 
 ## Requirements
 
-### Requirement: Public scoring exposure flag defaults disabled and fails closed without computation
+### Requirement: Public scoring exposure fails closed without computation
 
-`Settings.scoring_public_exposure_enabled` MUST default to `False`. Whenever `scoring_compute_enabled` is `False`, public scoring exposure MUST fail closed (`effective_scoring_public_exposure == False`), `ProductLookupService` MUST return `scoring=None`, and `GET /api/v1/products/{barcode}` MUST serialize `"scoring": null` without persisting or returning computed scores.
+`Settings` enables Wave-1 provisional launch scoring by default (`off_v36_enabled=True`, `scoring_compute_enabled=True`, `scoring_public_exposure_enabled=True`, `scoring_v36_engine_version="v2.0.0"`). Whenever `scoring_compute_enabled` is `False`, public scoring exposure MUST fail closed (`effective_scoring_public_exposure == False`), `ProductLookupService` MUST return `scoring=None`, and `GET /api/v1/products/{barcode}` MUST serialize `"scoring": null` without persisting or returning computed scores.
 
 #### Scenario: Exposure enabled while computation disabled fails closed
 - **WHEN** `scoring_public_exposure_enabled` is `True` and `scoring_compute_enabled` is `False`
@@ -32,7 +32,7 @@ When an active cached record has `current_scoring_result_id IS NULL`, a `P2b` ca
 
 ### Requirement: Frontend distinguishes unavailable scores, withheld gates, and intervals accurately
 
-The product lookup UI MUST render `scoring === null` as an unavailable score without asserting that scoring is globally disabled, MUST display plain-language explanations for all `24` `v1.0.0`/`v1.1.0` withholding codes alongside the exact machine code when `scoreable === false`, MUST present intervals transparently when `is_interval === true`, and MUST display the provisional `D-015` disclaimer alongside a link to `/about/scoring`.
+The product lookup UI MUST render `scoring === null` as an unavailable score without asserting that scoring is globally disabled, MUST display plain-language explanations for all `v1.x` and `v2.0.0` withholding codes (including NNS exclusion and Gate 0 classification blocks) alongside the exact machine code when `scoreable === false`, MUST present intervals transparently when `is_interval === true` (including `bounded_total_sugars_interval` and `water_zero_declared`), and MUST display the provisional non-clinical OWL disclaimer alongside a link to `/about/scoring`.
 
 #### Scenario: Frontend renders withheld, interval, and unavailable states honestly
 - **WHEN** the frontend receives `scoring === null`, a `scoreable === false` withholding code, or an `is_interval === true` range

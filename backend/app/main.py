@@ -48,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         session_factory=async_session_factory,
         off_client=off_client,
         lock_registry=lock_registry,
+        v36_scoring_engine_version=settings.scoring_v36_engine_version,
     )
     app.state.rate_limiter = rate_limiter
     app.state.http_rate_limiter = http_rate_limiter

@@ -9,11 +9,17 @@ at the Category Registry layer pending Phase 2B scientific/policy approval.
 
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING
+
 from app.services.scoring.hashing import sha256_canonical
 from app.services.scoring.types import (
     CLASSIFIER_RULE_VERSION_V2,
     TAG_SOURCE_CLASSIFICATION_RULE_VERSION_V2,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 # Canonical case-folded taxonomy tags identifying animal / pet food products.
 PET_FOOD_VETO_TAGS: frozenset[str] = frozenset(
@@ -173,7 +179,6 @@ LEAF_TO_CANONICAL_PARENT_TAGS_V2: dict[str, tuple[str, ...]] = {
     "en:noodles": ("en:pastas",),
     "en:oat-flakes": ("en:breakfast-cereals",),
     "en:orange-sodas": ("en:sodas",),
-    "en:pasta-dishes": ("en:pastas",),
     "en:penne": ("en:pastas",),
     "en:porridge": ("en:breakfast-cereals",),
     "en:puffed-cereals": ("en:breakfast-cereals",),
@@ -193,3 +198,25 @@ LEAF_TO_CANONICAL_PARENT_TAGS_V2: dict[str, tuple[str, ...]] = {
     "en:whole-wheat-breads": ("en:breads",),
     "en:whole-wheat-pasta": ("en:pastas",),
 }
+
+# Canonical category & OFF additive identifiers indicating non-nutritive sweeteners
+# (INS / EU E950-E969, including sub-lettered variants such as E960a).
+NNS_CATEGORY_TAGS_V2: frozenset[str] = frozenset(
+    {
+        "en:artificially-sweetened-beverages",
+        "en:artificially-sweetened-sodas",
+        "en:diet-sodas",
+        "en:light-sodas",
+    }
+)
+_NNS_ADDITIVE_TAG_RE = re.compile(r"^(?:[a-z]{2}:)?e9[56][0-9](?:[a-z]{1,4})?$")
+
+
+def contains_nns_evidence(
+    normalized_categories_tags: Sequence[str],
+    normalized_additives_tags: Sequence[str],
+) -> bool:
+    """Return True when categories or OFF additives_tags identify non-nutritive sweeteners."""
+    if any(tag in NNS_CATEGORY_TAGS_V2 for tag in normalized_categories_tags):
+        return True
+    return any(_NNS_ADDITIVE_TAG_RE.fullmatch(tag) for tag in normalized_additives_tags)

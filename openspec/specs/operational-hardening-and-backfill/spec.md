@@ -22,13 +22,13 @@ When `Settings.app_env` is `"production"`, `Settings` MUST reject empty, wildcar
 - **WHEN** `app_env="production"` is configured with `*`, `null`, empty, or `http://` CORS origins
 - **THEN** `Settings` raises `ValueError` before serving requests
 
-### Requirement: Offline scoring backfill defaults to dry-run and fails closed without Stage 5 approval
+### Requirement: Offline scoring backfill defaults to dry-run and fails closed without explicit launch or Stage 5 authorization
 
-`ScoringBackfillService` and `python -m app.cli.scoring_backfill` MUST default to read-only `--dry-run` with zero database writes. Write execution (`--execute`) MUST fail closed until `STAGE5_SCIENTIFIC_APPROVAL_GRANTED` is enabled after separate Stage 5 approval AND `--confirm-stage5-approved` is supplied.
+`ScoringBackfillService` and `python -m app.cli.scoring_backfill` MUST default to read-only `--dry-run` with zero database writes. Write execution (`--execute`) with `--confirm-stage5-approved` MUST fail closed while `STAGE5_SCIENTIFIC_APPROVAL_GRANTED` is `False`, while Wave-1 provisional launch backfill requires explicit `--execute --confirm-provisional-launch` (and optional rate-limited `--upgrade-v3-from-off`).
 
-#### Scenario: Backfill execution fails closed unless Stage 5 approval and acknowledgement are both present
-- **WHEN** `run_cli_async(["--execute", "--confirm-stage5-approved"])` runs while `STAGE5_SCIENTIFIC_APPROVAL_GRANTED` is `False`, or `run_cli_async(["--execute"])` runs without `--confirm-stage5-approved`
-- **THEN** it exits with status `2` and persists zero `scoring_results` rows, whereas authorized post-Stage-5 `--execute --confirm-stage5-approved` runs use `Product.id` keyset pagination, skip already-scored rows, isolate `ObservationIntegrityError` failures, and follow global lock order
+#### Scenario: Backfill execution fails closed unless authorized and acknowledged
+- **WHEN** `run_cli_async(["--execute", "--confirm-stage5-approved"])` runs while `STAGE5_SCIENTIFIC_APPROVAL_GRANTED` is `False`, or `run_cli_async(["--execute"])` runs without confirmation
+- **THEN** it exits with status `2` and persists zero `scoring_results` rows, whereas authorized runs use `Product.id` keyset pagination, skip already-scored rows, isolate `ObservationIntegrityError` failures, and follow global lock order
 
 ### Requirement: Product and comparison pages expose shareable metadata, safe JSON-LD, and root error recovery
 

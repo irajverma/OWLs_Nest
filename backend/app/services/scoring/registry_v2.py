@@ -1,14 +1,15 @@
 """Controlled Category Registry and parameterized ProfileThresholdSpec infrastructure (v2.0.0).
 
-Maintains strict separation between generic scoring engine mechanics and
-scientific scoring decisions:
-- DEFAULT_PROFILE_REGISTRY_V2 and DEFAULT_CATEGORY_REGISTRY_V2 contain ZERO
-  scientifically approved v2 profiles until Phase 2B independent nutrition-expert
-  approval.
-- Unvalidated v1 nutrient thresholds are NEVER reused or promoted silently into
-  production v2 defaults.
+Maintains strict separation between generic scoring engine mechanics and governance status:
+- DEFAULT_CATEGORY_REGISTRY_V2.approved_categories() remains EMPTY until independent
+  external nutrition-expert sign-off.
+- Wave-1 launch categories and profiles use explicit `status="provisional_launch"` /
+  `calibration_status="provisional_launch"` with `provisional_policy_ref` (and
+  `scientific_approval_ref=None`) so provisional OWL launch rules are never
+  misrepresented as expert-approved.
+- Unvalidated v1 defaults are never promoted silently without explicit versioned rules.
 - Human-edible policy exclusions (infant formula, baby foods, medical foods,
-  alcoholic beverages, spices/herbs/seasonings, meal kits) reside here as explicit
+  alcoholic beverages, single spices/herbs/salt, meal kits) reside here as explicit
   registry policy entries—never mislabeled as `non_food` in Gate 0.
 """
 
@@ -136,12 +137,12 @@ class ScoreScaleSpec:
 
 @dataclass(frozen=True, slots=True)
 class ProfileThresholdSpec:
-    """Versioned, scientifically calibrated nutrient threshold configuration."""
+    """Versioned, parameterized nutrient threshold configuration."""
 
     profile_id: str
     profile_version: str
     basis: ActiveBasis
-    calibration_status: Literal["scientific_review", "approved"]
+    calibration_status: Literal["scientific_review", "provisional_launch", "approved"]
     scientific_approval_ref: str | None
     scale_spec: ScoreScaleSpec
     energy_kj_tiers: tuple[Decimal, ...]
@@ -158,6 +159,8 @@ class ProfileThresholdSpec:
     )
     requires_strict_zero_energy_macros: bool = False
     allows_bounded_total_sugars_interval: bool = False
+    excludes_nns_beverages: bool = False
+    provisional_policy_ref: str | None = None
 
     def __post_init__(self) -> None:
         if len(self.profile_id) == 0 or len(self.profile_id) > MAX_REGISTRY_IDENTIFIER_LEN:
@@ -168,6 +171,15 @@ class ProfileThresholdSpec:
             raise ValueError(
                 f"Approved profile {self.profile_id!r} requires non-empty scientific_approval_ref."
             )
+        if self.calibration_status == "provisional_launch":
+            if self.scientific_approval_ref is not None:
+                raise ValueError(
+                    f"Provisional profile {self.profile_id!r} cannot set scientific_approval_ref."
+                )
+            if self.provisional_policy_ref is None or not self.provisional_policy_ref.strip():
+                raise ValueError(
+                    f"Provisional profile {self.profile_id!r} requires non-empty provisional_policy_ref."
+                )
         if self.max_score_interval_width < Decimal("0"):
             raise ValueError("max_score_interval_width must be non-negative.")
         object.__setattr__(
@@ -189,6 +201,7 @@ class ProfileThresholdSpec:
                 k: v.to_hash_payload() for k, v in sorted(self.derived_target_specs.items())
             },
             "energy_kj_tiers": [str(x) for x in self.energy_kj_tiers],
+            "excludes_nns_beverages": self.excludes_nns_beverages,
             "expected_units": dict(sorted(self.expected_units.items())),
             "fiber_tiers": [str(x) for x in self.fiber_tiers],
             "max_score_interval_width": str(self.max_score_interval_width),
@@ -196,6 +209,7 @@ class ProfileThresholdSpec:
             "profile_version": self.profile_version,
             "protein_cap_min_negative_points": self.protein_cap_min_negative_points,
             "proteins_tiers": [str(x) for x in self.proteins_tiers],
+            "provisional_policy_ref": self.provisional_policy_ref,
             "requires_strict_zero_energy_macros": self.requires_strict_zero_energy_macros,
             "saturated_fat_tiers": [str(x) for x in self.saturated_fat_tiers],
             "scale_spec": self.scale_spec.to_hash_payload(),
@@ -246,6 +260,7 @@ class CategoryDefinition:
     allowed_tag_sources: frozenset[str] = field(default_factory=frozenset)
     policy_exclusion_reason: str | None = None
     scientific_approval_ref: str | None = None
+    provisional_policy_ref: str | None = None
     rationale: str = ""
 
     def __post_init__(self) -> None:
@@ -260,18 +275,29 @@ class CategoryDefinition:
                 )
         if not self.included_canonical_tags:
             raise ValueError(f"Category {self.category_id!r} must include at least one tag.")
-        if self.status == "approved":
+        if self.status in ("approved", "provisional_launch"):
             if self.profile_id is None or self.required_basis is None:
                 raise ValueError(
-                    f"Approved category {self.category_id!r} requires profile_id and required_basis."
+                    f"Active category {self.category_id!r} requires profile_id and required_basis."
                 )
             if not self.allowed_tag_sources:
                 raise ValueError(
-                    f"Approved category {self.category_id!r} requires allowed_tag_sources."
+                    f"Active category {self.category_id!r} requires allowed_tag_sources."
                 )
-            if self.scientific_approval_ref is None or not self.scientific_approval_ref.strip():
+        if self.status == "approved" and (
+            self.scientific_approval_ref is None or not self.scientific_approval_ref.strip()
+        ):
+            raise ValueError(
+                f"Approved category {self.category_id!r} requires scientific_approval_ref."
+            )
+        if self.status == "provisional_launch":
+            if self.scientific_approval_ref is not None:
                 raise ValueError(
-                    f"Approved category {self.category_id!r} requires scientific_approval_ref."
+                    f"Provisional category {self.category_id!r} cannot set scientific_approval_ref."
+                )
+            if self.provisional_policy_ref is None or not self.provisional_policy_ref.strip():
+                raise ValueError(
+                    f"Provisional category {self.category_id!r} requires provisional_policy_ref."
                 )
         if self.status == "policy_excluded" and (
             self.policy_exclusion_reason is None or not self.policy_exclusion_reason.strip()
@@ -290,6 +316,7 @@ class CategoryDefinition:
             "included_canonical_tags": sorted(self.included_canonical_tags),
             "policy_exclusion_reason": self.policy_exclusion_reason,
             "profile_id": self.profile_id,
+            "provisional_policy_ref": self.provisional_policy_ref,
             "rationale": self.rationale,
             "required_basis": self.required_basis,
             "scientific_approval_ref": self.scientific_approval_ref,
@@ -303,6 +330,7 @@ class CategoryResolutionResult:
 
     outcome: Literal[
         "resolved_approved",
+        "resolved_provisional",
         "pending_scientific_review",
         "unsupported_category",
         "ambiguous_category",
@@ -333,19 +361,27 @@ class CategoryRegistrySnapshot:
         for cat in self.categories:
             if cat.category_id in seen:
                 raise ValueError(f"Duplicate category_id in registry: {cat.category_id!r}")
-            if cat.status == "approved":
+            if cat.status in ("approved", "provisional_launch"):
                 if cat.profile_id is None:
-                    raise ValueError(f"Approved category {cat.category_id!r} missing profile_id.")
+                    raise ValueError(f"Active category {cat.category_id!r} missing profile_id.")
                 prof = self.profile_registry.get(cat.profile_id)
                 if prof is None:
                     raise ValueError(
-                        f"Approved category {cat.category_id!r} references missing "
+                        f"Active category {cat.category_id!r} references missing "
                         f"profile {cat.profile_id!r}."
                     )
-                if prof.calibration_status != "approved":
+                if cat.status == "approved" and prof.calibration_status != "approved":
                     raise ValueError(
                         f"Approved category {cat.category_id!r} cannot reference unapproved "
                         f"profile {cat.profile_id!r}."
+                    )
+                if cat.status == "provisional_launch" and prof.calibration_status not in (
+                    "provisional_launch",
+                    "approved",
+                ):
+                    raise ValueError(
+                        f"Provisional category {cat.category_id!r} cannot reference "
+                        f"uncalibrated profile {cat.profile_id!r}."
                     )
                 if prof.basis != cat.required_basis:
                     raise ValueError(
@@ -373,8 +409,16 @@ class CategoryRegistrySnapshot:
         object.__setattr__(self, "registry_hash", sha256_canonical(payload))
 
     def approved_categories(self) -> tuple[CategoryDefinition, ...]:
-        """Return only approved human-edible categories."""
+        """Return only independently expert-approved human-edible categories."""
         return tuple(c for c in self.categories if c.status == "approved")
+
+    def provisional_categories(self) -> tuple[CategoryDefinition, ...]:
+        """Return Wave-1 provisional launch categories active under OWL policy."""
+        return tuple(c for c in self.categories if c.status == "provisional_launch")
+
+    def active_categories(self) -> tuple[CategoryDefinition, ...]:
+        """Return all categories currently eligible for scoring (approved or provisional)."""
+        return tuple(c for c in self.categories if c.status in ("approved", "provisional_launch"))
 
     def find_policy_exclusions(
         self, normalized_tags: set[str] | tuple[str, ...]
@@ -387,11 +431,11 @@ class CategoryRegistrySnapshot:
         self,
         tags_sources_canonical: Mapping[str, tuple[str, ...]],
     ) -> CategoryResolutionResult:
-        """Resolve an attributed tag map deterministically without guessing unapproved entries."""
-        approved_matches: list[tuple[CategoryDefinition, str]] = []
+        """Resolve an attributed tag map deterministically without guessing unsupported entries."""
+        active_matches: list[tuple[CategoryDefinition, str]] = []
         pending_matches: list[tuple[CategoryDefinition, str]] = []
-        # Check approved entries against their own allowed_tag_sources first; check
-        # scientific_review / draft entries across any recognized contributor/label buckets.
+        # Check active entries against their own allowed_tag_sources; check
+        # scientific_review / draft entries across recognized contributor/label buckets.
         pending_sources = frozenset(
             {
                 "accepted_user",
@@ -418,7 +462,8 @@ class CategoryRegistrySnapshot:
                 continue
             if raw_tags_all & cat.excluded_child_tags:
                 continue
-            allowed = cat.allowed_tag_sources if cat.status == "approved" else pending_sources
+            is_active = cat.status in ("approved", "provisional_launch")
+            allowed = cat.allowed_tag_sources if is_active else pending_sources
             for tag, sources in sorted(effective_tags.items()):
                 if tag in IGNORED_BROAD_PARENTS_V2 or tag in cat.excluded_child_tags:
                     continue
@@ -426,26 +471,28 @@ class CategoryRegistrySnapshot:
                     continue
                 if not any(src in allowed for src in sources):
                     continue
-                if cat.status == "approved":
-                    approved_matches.append((cat, tag))
+                if is_active:
+                    active_matches.append((cat, tag))
                 else:
                     pending_matches.append((cat, tag))
 
-        if approved_matches:
-            distinct_profiles = {
-                (cat.profile_id, cat.required_basis) for cat, _ in approved_matches
-            }
-            matched_tags = tuple(sorted({tag for _, tag in approved_matches}))
+        if active_matches:
+            distinct_profiles = {(cat.profile_id, cat.required_basis) for cat, _ in active_matches}
+            matched_tags = tuple(sorted({tag for _, tag in active_matches}))
             if len(distinct_profiles) > 1:
                 return CategoryResolutionResult(
                     outcome="ambiguous_category",
                     category=None,
                     matched_tags=matched_tags,
                 )
-            # Pick deterministic primary approved category if tags map cleanly to one profile.
-            chosen = sorted((cat for cat, _ in approved_matches), key=lambda c: c.category_id)[0]
+            chosen = sorted((cat for cat, _ in active_matches), key=lambda c: c.category_id)[0]
+            outcome: Literal["resolved_approved", "resolved_provisional"] = (
+                "resolved_approved"
+                if all(c.status == "approved" for c, _ in active_matches)
+                else "resolved_provisional"
+            )
             return CategoryResolutionResult(
-                outcome="resolved_approved",
+                outcome=outcome,
                 category=chosen,
                 matched_tags=matched_tags,
             )
@@ -488,11 +535,170 @@ def validate_registry_identifier_limits(registry: CategoryRegistrySnapshot) -> N
             raise ValueError(f"profile_id exceeds 64 chars: {prof.profile_id!r}")
 
 
-# Production default registries MUST contain ZERO scientifically approved profiles
-# until Phase 2B independent nutrition-expert sign-off.
+_OWL_PROVISIONAL_SCALE_V2 = ScoreScaleSpec(
+    scale_id="owl_0_100_v2_provisional",
+    n_max=40,
+    p_max=10,
+    span=Decimal("50"),
+    min_score=Decimal("0.00"),
+    max_score=Decimal("100.00"),
+    quantize_step=Decimal("0.01"),
+    grade_bands=(
+        ("A", Decimal("80.00")),
+        ("B", Decimal("60.00")),
+        ("C", Decimal("40.00")),
+        ("D", Decimal("20.00")),
+        ("E", Decimal("0.00")),
+    ),
+)
+
+_PROVISIONAL_DERIVED_SPECS_V2: dict[str, DerivedTargetSpec] = {
+    "energy_kj": DerivedTargetSpec(
+        target_key="energy_kj",
+        expected_note="derived_from_energy_kcal",
+        expected_upstream_key="energy_kcal",
+        expected_upstream_unit="kcal",
+        operation="multiply",
+        factor=Decimal("4.184"),
+    ),
+    "sodium": DerivedTargetSpec(
+        target_key="sodium",
+        expected_note="derived_from_salt",
+        expected_upstream_key="salt",
+        expected_upstream_unit="g",
+        operation="divide",
+        factor=Decimal("2.5"),
+    ),
+}
+
+_PROVISIONAL_ALLOWED_SOURCES_V2: frozenset[str] = frozenset(
+    {
+        "accepted_user",
+        "accepted_packager",
+        "accepted_property",
+        "recognized_manufacturer",
+        "inferred_packaging",
+    }
+)
+
+# Production default registries contain ZERO independent-expert approved profiles (`approved_categories() == ()`),
+# while activating Wave-1 `provisional_launch` categories governed under explicit OWL provisional policies.
 DEFAULT_PROFILE_REGISTRY_V2 = ProfileRegistrySnapshot(
     registry_version=PROFILE_REGISTRY_VERSION_V2,
-    profiles=(),
+    profiles=(
+        ProfileThresholdSpec(
+            profile_id="general_solid_foods_100g",
+            profile_version="v2.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-ABDF",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=tuple(Decimal(335 * i) for i in range(1, 11)),
+            saturated_fat_tiers=tuple(Decimal(str(i)) for i in range(1, 11)),
+            sodium_mg_tiers=tuple(Decimal(90 * i) for i in range(1, 11)),
+            sugars_tiers=tuple(Decimal("2.5") * i for i in range(1, 11)),
+            fiber_tiers=(
+                Decimal("0.9"),
+                Decimal("1.8"),
+                Decimal("2.7"),
+                Decimal("3.6"),
+                Decimal("4.5"),
+            ),
+            proteins_tiers=(
+                Decimal("1.6"),
+                Decimal("3.2"),
+                Decimal("4.8"),
+                Decimal("6.4"),
+                Decimal("8.0"),
+            ),
+            protein_cap_min_negative_points=11,
+            max_score_interval_width=Decimal("10.00"),
+            expected_units={
+                "energy_kj": "kJ",
+                "saturated_fat": "g",
+                "added_sugars": "g",
+                "sugars": "g",
+                "sodium": "g",
+                "fiber": "g",
+                "proteins": "g",
+            },
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            requires_strict_zero_energy_macros=False,
+            allows_bounded_total_sugars_interval=True,
+            excludes_nns_beverages=False,
+        ),
+        ProfileThresholdSpec(
+            profile_id="non_dairy_beverages_100ml",
+            profile_version="v2.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-ABDF",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=tuple(Decimal(30 * i) for i in range(1, 11)),
+            saturated_fat_tiers=tuple(Decimal(str(i)) for i in range(1, 11)),
+            sodium_mg_tiers=tuple(Decimal(90 * i) for i in range(1, 11)),
+            sugars_tiers=tuple(Decimal(str(i)) for i in range(0, 10)),
+            fiber_tiers=(
+                Decimal("0.9"),
+                Decimal("1.8"),
+                Decimal("2.7"),
+                Decimal("3.6"),
+                Decimal("4.5"),
+            ),
+            proteins_tiers=(
+                Decimal("1.2"),
+                Decimal("1.6"),
+                Decimal("2.0"),
+                Decimal("2.4"),
+                Decimal("2.8"),
+            ),
+            protein_cap_min_negative_points=11,
+            max_score_interval_width=Decimal("10.00"),
+            expected_units={
+                "energy_kj": "kJ",
+                "saturated_fat": "g",
+                "added_sugars": "g",
+                "sugars": "g",
+                "sodium": "g",
+                "fiber": "g",
+                "proteins": "g",
+            },
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            requires_strict_zero_energy_macros=False,
+            allows_bounded_total_sugars_interval=True,
+            excludes_nns_beverages=True,
+        ),
+        ProfileThresholdSpec(
+            profile_id="plain_drinking_water_100ml",
+            profile_version="v2.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-C",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=(),
+            saturated_fat_tiers=(),
+            sodium_mg_tiers=tuple(Decimal(90 * i) for i in range(1, 11)),
+            sugars_tiers=(),
+            fiber_tiers=(),
+            proteins_tiers=(),
+            protein_cap_min_negative_points=None,
+            max_score_interval_width=Decimal("10.00"),
+            expected_units={
+                "energy_kj": "kJ",
+                "saturated_fat": "g",
+                "added_sugars": "g",
+                "sugars": "g",
+                "sodium": "g",
+            },
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            requires_strict_zero_energy_macros=True,
+            allows_bounded_total_sugars_interval=False,
+            excludes_nns_beverages=False,
+        ),
+    ),
 )
 
 DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
@@ -550,26 +756,12 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
             policy_exclusion_reason="multi_component_meal_kits_excluded",
             rationale="Composite multi-component kits lack single-matrix comparability.",
         ),
-        # Pending scientific review candidates (zero approved v2 profiles in defaults).
+        # Wave-1 provisional launch categories (`status="provisional_launch"`).
         CategoryDefinition(
-            category_id="candidate_bouillons_and_compound_seasonings",
+            category_id="provisional_staple_solids_100g",
             domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
-            included_canonical_tags=frozenset(
-                {"en:seasonings", "en:bouillons", "en:broths", "en:stocks"}
-            ),
-            rationale=(
-                "Composite seasoning mixes, bouillons, and stocks are not assumed legally exempt; "
-                "reconstitution vs dry-basis policy awaits Phase 2B expert decision."
-            ),
-        ),
-        CategoryDefinition(
-            category_id="candidate_staple_solids_100g",
-            domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
+            status="provisional_launch",
+            profile_id="general_solid_foods_100g",
             required_basis="100g",
             included_canonical_tags=frozenset(
                 {
@@ -583,24 +775,35 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
                     "en:flours",
                     "en:crackers",
                     "en:savory-snacks",
-                    "en:prepared-meals",
-                    "en:soups",
                     "en:canned-vegetables",
                     "en:legumes",
+                }
+            ),
+            excluded_child_tags=frozenset(
+                {
+                    "en:prepared-meals",
+                    "en:soups",
                     "en:meats",
                     "en:seafood",
                     "en:meat-alternatives",
                     "en:sauces",
                     "en:condiments",
+                    "en:pasta-sauces",
+                    "en:pasta-dishes",
                 }
             ),
-            rationale="Awaiting Phase 2B nutrition-expert sign-off on provenance & thresholds.",
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-DE",
+            rationale=(
+                "Provisional launch staple solid categories (SCI-A/B/D/E) excluding "
+                "high-risk meats, prepared meals, soups, sauces, and condiments."
+            ),
         ),
         CategoryDefinition(
-            category_id="candidate_non_dairy_beverages_100ml",
+            category_id="provisional_non_dairy_beverages_100ml",
             domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
+            status="provisional_launch",
+            profile_id="non_dairy_beverages_100ml",
             required_basis="100ml",
             included_canonical_tags=frozenset(
                 {
@@ -611,13 +814,18 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
                     "en:iced-teas",
                 }
             ),
-            rationale="Beverage eligibility & sugar thresholds await Phase 2B expert review.",
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-DE",
+            rationale=(
+                "Provisional launch non-dairy sugar-sweetened beverage categories; "
+                "diet/NNS beverages are explicitly withheld as non_nutritive_sweeteners_not_scored."
+            ),
         ),
         CategoryDefinition(
-            category_id="candidate_plain_drinking_waters_100ml",
+            category_id="provisional_plain_drinking_waters_100ml",
             domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
+            status="provisional_launch",
+            profile_id="plain_drinking_water_100ml",
             required_basis="100ml",
             included_canonical_tags=frozenset(
                 {
@@ -630,8 +838,58 @@ DEFAULT_CATEGORY_REGISTRY_V2 = CategoryRegistrySnapshot(
                     "en:carbonated-mineral-waters",
                 }
             ),
-            excluded_child_tags=frozenset({"en:flavored-waters"}),
-            rationale="Water anchor (80 vs 100) and mineral sodium policy await expert sign-off.",
+            excluded_child_tags=frozenset(
+                {
+                    "en:flavored-waters",
+                    "en:sweetened-beverages",
+                    "en:artificially-sweetened-beverages",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            provisional_policy_ref="OWL-LAUNCH-2026-SCI-C",
+            rationale=(
+                "Provisional launch plain drinking & mineral waters evaluated at OWL formula "
+                "80.00/A anchor with sodium deduction above 90 mg/100ml."
+            ),
+        ),
+        # Pending independent nutrition-expert scientific review (never scored in launch v2.0.0).
+        CategoryDefinition(
+            category_id="candidate_bouillons_and_compound_seasonings",
+            domain="human_edible",
+            status="scientific_review",
+            profile_id=None,
+            required_basis=None,
+            included_canonical_tags=frozenset(
+                {"en:seasonings", "en:bouillons", "en:broths", "en:stocks"}
+            ),
+            rationale=(
+                "Composite seasoning mixes, bouillons, and stocks require expert review for "
+                "reconstitution vs dry-basis comparability."
+            ),
+        ),
+        CategoryDefinition(
+            category_id="candidate_unapproved_solids_and_condiments",
+            domain="human_edible",
+            status="scientific_review",
+            profile_id=None,
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:prepared-meals",
+                    "en:soups",
+                    "en:meats",
+                    "en:seafood",
+                    "en:meat-alternatives",
+                    "en:sauces",
+                    "en:condiments",
+                    "en:pasta-sauces",
+                    "en:pasta-dishes",
+                }
+            ),
+            rationale=(
+                "Red/processed meats, prepared meals, soups, sauces, and condiments remain "
+                "withheld pending specialized expert calibration."
+            ),
         ),
         CategoryDefinition(
             category_id="candidate_dairy_milks_and_yogurts",

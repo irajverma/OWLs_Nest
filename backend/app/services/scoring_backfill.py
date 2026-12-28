@@ -41,6 +41,9 @@ _SUPPORTED_SOURCE_API_VERSIONS = frozenset({"v3", "v3.6"})
 # Hard build/code gate separating M3 Stage 5 scientific approval from operator CLI flags.
 # MUST stay False until M3 Stage 5 empirical validation & scientific approval are complete.
 STAGE5_SCIENTIFIC_APPROVAL_GRANTED: bool = False
+# Explicit launch policy flag authorizing Wave-1 provisional scoring backfill only when
+# operator confirms `--confirm-provisional-launch`.
+PROVISIONAL_LAUNCH_BACKFILL_ENABLED: bool = True
 
 
 class BackfillAuthorizationError(PermissionError):
@@ -61,12 +64,13 @@ class BackfillItemFailure:
 class BackfillAuditReport:
     """Summary counters and itemized failure diagnostics from a backfill run."""
 
-    mode: Literal["dry_run", "execute"]
+    mode: Literal["dry_run", "execute", "provisional_launch_execute"]
     started_at: str
     finished_at: str
     scanned: int = 0
     eligible_v3: int = 0
     eligible_v36: int = 0
+    upgraded_v3_to_v36: int = 0
     scored_point: int = 0
     scored_interval: int = 0
     withheld: int = 0
@@ -89,6 +93,7 @@ class BackfillAuditReport:
             "scanned": self.scanned,
             "eligible_v3": self.eligible_v3,
             "eligible_v36": self.eligible_v36,
+            "upgraded_v3_to_v36": self.upgraded_v3_to_v36,
             "scored_point": self.scored_point,
             "scored_interval": self.scored_interval,
             "withheld": self.withheld,
@@ -162,14 +167,15 @@ class ScoringBackfillService:
             self._lookup_service = lookup_service
             self._owns_off_client = False
         else:
-            rate_limiter = SlidingWindowRateLimiter(max_requests=60, window_seconds=60.0)
-            off_client = OFFClient(rate_limiter=rate_limiter)
+            rate_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=60.0)
+            off_client = OFFClient(rate_limiter=rate_limiter, v36_enabled=True)
             self._lookup_service = ProductLookupService(
                 session_factory=session_factory,
                 off_client=off_client,
                 lock_registry=KeyedLockRegistry(max_entries=128),
                 scoring_compute_enabled=True,
                 scoring_public_exposure_enabled=False,
+                v36_scoring_engine_version="v2.0.0",
             )
             self._owns_off_client = True
 
@@ -183,6 +189,9 @@ class ScoringBackfillService:
         *,
         execute: bool = False,
         stage5_approved: bool = False,
+        provisional_launch: bool = False,
+        upgrade_v3_from_off: bool = False,
+        upgrade_scored_to_v2: bool = False,
         batch_size: int = 100,
         limit: int | None = None,
         gtin14_filter: str | None = None,
@@ -192,20 +201,41 @@ class ScoringBackfillService:
             raise ValueError("batch_size must be between 1 and 1000.")
         if limit is not None and limit < 1:
             raise ValueError("limit must be >= 1 when provided.")
-        if execute and not STAGE5_SCIENTIFIC_APPROVAL_GRANTED:
+        if upgrade_scored_to_v2 and not (execute and provisional_launch):
             raise BackfillAuthorizationError(
-                "Scoring backfill write execution is disabled: M3 Stage 5 empirical validation "
-                "and scientific approval have not been granted "
-                "(STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False). CLI --confirm-stage5-approved is an "
-                "operator acknowledgement only and does not authorize writes."
+                "--upgrade-scored-to-v2 requires both --execute and --confirm-provisional-launch."
             )
-        if execute and not stage5_approved:
-            raise BackfillAuthorizationError(
-                "Scoring backfill write execution requires explicit operator acknowledgement "
-                "(--confirm-stage5-approved) after M3 Stage 5 validation approval."
-            )
+        if execute:
+            if stage5_approved and provisional_launch:
+                raise BackfillAuthorizationError(
+                    "Choose either Stage 5 approval or provisional launch confirmation, not both."
+                )
+            if stage5_approved:
+                if not STAGE5_SCIENTIFIC_APPROVAL_GRANTED:
+                    raise BackfillAuthorizationError(
+                        "Scoring backfill write execution is disabled: M3 Stage 5 empirical "
+                        "validation and scientific approval have not been granted "
+                        "(STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False). CLI "
+                        "--confirm-stage5-approved is an operator acknowledgement only and does "
+                        "not authorize writes."
+                    )
+            elif provisional_launch:
+                if not PROVISIONAL_LAUNCH_BACKFILL_ENABLED:
+                    raise BackfillAuthorizationError(
+                        "Provisional launch backfill is disabled "
+                        "(PROVISIONAL_LAUNCH_BACKFILL_ENABLED=False)."
+                    )
+            else:
+                raise BackfillAuthorizationError(
+                    "Scoring backfill write execution requires either --confirm-stage5-approved "
+                    "(when Stage 5 is approved) or --confirm-provisional-launch."
+                )
 
-        mode: Literal["dry_run", "execute"] = "execute" if execute else "dry_run"
+        mode: Literal["dry_run", "execute", "provisional_launch_execute"] = (
+            "provisional_launch_execute"
+            if (execute and provisional_launch)
+            else ("execute" if execute else "dry_run")
+        )
         report = BackfillAuditReport(
             mode=mode,
             started_at=datetime.now(UTC).isoformat(),
@@ -218,6 +248,7 @@ class ScoringBackfillService:
             batch_size=batch_size,
             limit=limit,
             filtered_gtin14=bool(gtin14_filter),
+            upgrade_v3_from_off=upgrade_v3_from_off,
         )
 
         last_product_id: uuid.UUID | None = None
@@ -240,6 +271,8 @@ class ScoringBackfillService:
                 await self._process_candidate(
                     product_id=candidate_id,
                     execute=execute,
+                    upgrade_v3_from_off=upgrade_v3_from_off,
+                    upgrade_scored_to_v2=upgrade_scored_to_v2,
                     report=report,
                 )
                 if limit is not None and report.scanned >= limit:
@@ -256,6 +289,7 @@ class ScoringBackfillService:
             scanned=report.scanned,
             eligible_v3=report.eligible_v3,
             eligible_v36=report.eligible_v36,
+            upgraded_v3_to_v36=report.upgraded_v3_to_v36,
             scored_point=report.scored_point,
             scored_interval=report.scored_interval,
             withheld=report.withheld,
@@ -285,6 +319,8 @@ class ScoringBackfillService:
         *,
         product_id: uuid.UUID,
         execute: bool,
+        upgrade_v3_from_off: bool,
+        upgrade_scored_to_v2: bool,
         report: BackfillAuditReport,
     ) -> None:
         report.scanned += 1
@@ -294,12 +330,61 @@ class ScoringBackfillService:
                 await self._process_dry_run_candidate(product_id=product_id, report=report)
                 return
 
+            upgrade_candidate_gtin14: str | None = None
+            async with self._session_factory() as session:
+                prod_preview = await session.scalar(
+                    select(Product)
+                    .where(Product.id == product_id)
+                    .options(
+                        selectinload(Product.source_records),
+                        selectinload(Product.current_scoring_result),
+                    )
+                    .execution_options(populate_existing=True)
+                )
+                if prod_preview is not None:
+                    src_preview = _select_open_food_facts_source(prod_preview)
+                    current_engine = (
+                        prod_preview.current_scoring_result.engine_version
+                        if prod_preview.current_scoring_result is not None
+                        else None
+                    )
+                    needs_v2_transition = prod_preview.current_scoring_result_id is None or (
+                        upgrade_scored_to_v2 and current_engine != "v2.0.0"
+                    )
+                    if (
+                        upgrade_v3_from_off
+                        and needs_v2_transition
+                        and src_preview is not None
+                        and src_preview.source_status == "active"
+                        and src_preview.source_api_version == "v3"
+                    ):
+                        upgrade_candidate_gtin14 = prod_preview.gtin14
+                        gtin14 = prod_preview.gtin14
+
+            if upgrade_candidate_gtin14 is not None:
+                upgraded_row = await self._lookup_service.upgrade_legacy_v3_product_from_off(
+                    gtin14=upgrade_candidate_gtin14,
+                    now_override=self._now_override,
+                )
+                if upgraded_row is not None:
+                    report.eligible_v3 += 1
+                    report.upgraded_v3_to_v36 += 1
+                    _record_outcome_metrics(
+                        report,
+                        scoreable=bool(upgraded_row.scoreable),
+                        is_interval=bool(upgraded_row.is_interval),
+                        grade=upgraded_row.grade,
+                        withholding_reason=upgraded_row.withholding_reason,
+                    )
+                    return
+
             async with self._session_factory() as session, session.begin():
                 # Accepted Proposal B Rev19 global lock order:
                 # 1. products FOR NO KEY UPDATE -> 2. product_source_records FOR UPDATE
                 locked_product = await session.scalar(
                     select(Product)
                     .where(Product.id == product_id)
+                    .options(selectinload(Product.current_scoring_result))
                     .with_for_update(key_share=True)
                     .execution_options(populate_existing=True)
                 )
@@ -320,6 +405,8 @@ class ScoringBackfillService:
                     product=locked_product,
                     source_record=locked_source,
                     report=report,
+                    upgrade_scored_to_v2=upgrade_scored_to_v2,
+                    upgrade_v3_from_off=upgrade_v3_from_off,
                 )
                 if skip_reason is not None:
                     return
@@ -435,10 +522,9 @@ class ScoringBackfillService:
         product: Product,
         source_record: ProductSourceRecord | None,
         report: BackfillAuditReport,
+        upgrade_scored_to_v2: bool = False,
+        upgrade_v3_from_off: bool = False,
     ) -> str | None:
-        if product.current_scoring_result_id is not None:
-            report.skipped_already_scored += 1
-            return "already_scored"
         if source_record is None:
             report.skipped_no_source += 1
             return "no_source"
@@ -448,4 +534,18 @@ class ScoringBackfillService:
         if source_record.source_api_version not in _SUPPORTED_SOURCE_API_VERSIONS:
             report.skipped_unsupported_source += 1
             return "unsupported_source"
+        if product.current_scoring_result_id is not None:
+            current_engine = (
+                product.current_scoring_result.engine_version
+                if product.current_scoring_result is not None
+                else None
+            )
+            eligible_for_v2_upgrade = (
+                upgrade_scored_to_v2
+                and current_engine != "v2.0.0"
+                and (source_record.source_api_version == "v3.6" or upgrade_v3_from_off)
+            )
+            if not eligible_for_v2_upgrade:
+                report.skipped_already_scored += 1
+                return "already_scored"
         return None

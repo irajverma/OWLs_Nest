@@ -29,10 +29,10 @@ def _alembic_config() -> Config:
 
 
 def test_alembic_has_single_head_revision() -> None:
-    """Verify migration graph has single head 0004 chained cleanly from 0001 -> 0002 -> 0003 -> 0004."""
+    """Verify migration graph has single head 0005 chained cleanly from 0001 -> ... -> 0005."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0004"]
+    assert heads == ["0005"]
     rev_0001 = script.get_revision("0001")
     assert rev_0001 is not None
     assert rev_0001.down_revision is None
@@ -52,6 +52,11 @@ def test_alembic_has_single_head_revision() -> None:
     assert rev_0004 is not None
     assert rev_0004.down_revision == "0003"
     assert Path(rev_0004.path).name == "0004_scoring_results.py"
+
+    rev_0005 = script.get_revision("0005")
+    assert rev_0005 is not None
+    assert rev_0005.down_revision == "0004"
+    assert Path(rev_0005.path).name == "0005_scoring_v2.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -82,12 +87,21 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "uq_scoring_results_product_engine_hash",
         "ck_scoring_results_engine_version",
         "ck_scoring_results_scoreable_consistency",
+        "ck_scoring_results_classification_domain",
+        "ck_scoring_results_policy_status",
         "fk_products_current_scoring_result_id",
     ):
         assert constraint_name in up_sql
 
     assert "ALTER COLUMN value_numeric TYPE NUMERIC" in up_sql
     assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
+    assert "ADD COLUMN classification_domain VARCHAR(32)" in up_sql
+    assert "ADD COLUMN registry_hash CHAR(64)" in up_sql
+
+    command.downgrade(_alembic_config(), "0005:0004", sql=True)
+    down_0005_sql = capsys.readouterr().out
+    assert "DROP COLUMN classifier_rule_hash" in down_0005_sql
+    assert "DROP CONSTRAINT ck_scoring_results_policy_status" in down_0005_sql
 
     command.downgrade(_alembic_config(), "0004:0003", sql=True)
     down_0004_sql = capsys.readouterr().out
@@ -106,7 +120,7 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
 
     command.downgrade(_alembic_config(), "0001:base", sql=True)
     down_sql = capsys.readouterr().out
-    combined_down_sql = down_0004_sql + down_0003_sql + down_sql
+    combined_down_sql = down_0005_sql + down_0004_sql + down_0003_sql + down_sql
     for table_name in Base.metadata.tables:
         assert f"DROP TABLE {table_name}" in combined_down_sql
 
@@ -141,8 +155,8 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables) or rev != "0004":
-        pytest.skip("Migration 0004 has not been applied to local PostgreSQL public schema yet.")
+    if not expected.issubset(tables) or rev != "0005":
+        pytest.skip("Migration 0005 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
 
@@ -453,7 +467,6 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
         )
 
         command.upgrade(cfg, "0004")
-        command.check(cfg)
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0004"
 
         sid = uuid.uuid4()
@@ -499,6 +512,44 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
         command.downgrade(cfg, "0003")
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0003"
         assert asyncio.run(_run_temp_sql("SELECT to_regclass('public.scoring_results')")) is None
+
+        # Verify 0004 -> 0005 upgrade, v2.0.0 persistence, fail-closed 0005 -> 0004 downgrade, and roundtrip
+        command.upgrade(cfg, "0004")
+        v1_sid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, taxonomy_hash, tag_source_rule_hash, input_hash, "
+                "profile, basis, sugar_basis, scoreable, is_interval, score, grade, input_snapshot) "
+                "VALUES (:sid, :pid, 'v1.1.0', :h1, :h2, :h3, "
+                "'general_solid_foods_100g', '100g', 'added_sugars', true, false, 80.00, 'A', '{}'::jsonb)",
+                {"sid": v1_sid, "pid": pid, "h1": hex64, "h2": hex64, "h3": hex64},
+            )
+        )
+        command.upgrade(cfg, "0005")
+        command.check(cfg)
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0005"
+
+        v2_sid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, classification_domain, category_id, policy_status, "
+                "registry_hash, classifier_rule_hash, input_hash, profile, basis, sugar_basis, "
+                "scoreable, is_interval, score, grade, input_snapshot) "
+                "VALUES (:sid, :pid, 'v2.0.0', 'human_edible', 'provisional_plain_drinking_waters_100ml', "
+                "'provisional_launch', :h1, :h2, :h3, 'plain_drinking_water_100ml', '100ml', "
+                "'water_zero_declared', true, false, 80.00, 'A', '{}'::jsonb)",
+                {"sid": v2_sid, "pid": pid, "h1": hex64, "h2": "b" * 64, "h3": "c" * 64},
+            )
+        )
+        with pytest.raises(RuntimeError, match="Refusing lossy downgrade from 0005 to 0004"):
+            command.downgrade(cfg, "0004")
+
+        # Deleting v2.0.0 rows allows safe non-lossy 0005 -> 0004 -> 0005 roundtrip preserving v1.1.0
+        asyncio.run(_run_temp_sql("DELETE FROM scoring_results WHERE id = :sid", {"sid": v2_sid}))
+        command.downgrade(cfg, "0004")
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0004"
         command.upgrade(cfg, "head")
         command.check(cfg)
     finally:

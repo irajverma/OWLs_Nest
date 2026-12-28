@@ -504,6 +504,19 @@ def build_scoring_input_v2(
         source_host=source_host,
     )
 
+    raw_additives = product_mapping.get("additives_tags")
+    normalized_additives_tags: tuple[str, ...] = ()
+    if isinstance(raw_additives, (list, tuple)):
+        normalized_additives_tags = tuple(
+            sorted(
+                {
+                    item.strip().casefold()
+                    for item in raw_additives
+                    if type(item) is str and item.strip()
+                }
+            )
+        )
+
     completeness_stage: InputCompletenessStageV2 = "withheld_gate0"
     gate1_stop: Gate1SubstageStopped = "none"
     categories_tags_state: CategoryTagsState = cats_state
@@ -560,7 +573,7 @@ def build_scoring_input_v2(
                         resolution = registry.resolve_category(ts_canonical)
                         if resolution.outcome == "pending_scientific_review":
                             category_status = "scientific_review"
-                        elif resolution.outcome == "resolved_approved":
+                        elif resolution.outcome in ("resolved_approved", "resolved_provisional"):
                             cat = resolution.category
                             assert cat is not None
                             assert cat.required_basis is not None
@@ -679,6 +692,7 @@ def build_scoring_input_v2(
         sugar_basis=sugar_basis,
         serving_scaling_status=serving_scaling_status,
         nutrients=nutrients,
+        normalized_additives_tags=normalized_additives_tags,
     )
 
 

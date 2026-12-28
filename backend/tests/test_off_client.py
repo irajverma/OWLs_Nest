@@ -63,6 +63,7 @@ def _make_client(
         http_client=async_client,
         dns_resolver=kwargs.pop("dns_resolver", _public_dns_resolver),
         retry_jitter_max_seconds=kwargs.pop("retry_jitter_max_seconds", 0.0),
+        v36_enabled=kwargs.pop("v36_enabled", False),
         **kwargs,
     )
     return client, async_client

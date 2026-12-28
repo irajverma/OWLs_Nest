@@ -7,7 +7,7 @@ Production: values come from the hosting provider's environment.
 """
 
 import ipaddress
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import model_validator
@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     off_max_retries: int = 1
     off_retry_jitter_max_seconds: float = 0.5
     off_allow_staging: bool = False
-    off_v36_enabled: bool = False
+    off_v36_enabled: bool = True
 
     # ------------------------------------------------------------------
     # Cache, Concurrency & Refresh Lease Orchestration (M1-D)
@@ -72,11 +72,12 @@ class Settings(BaseSettings):
     lookup_lock_max_entries: int = 1024
 
     # ------------------------------------------------------------------
-    # Scoring Engine Persistence (M3 Stage 3B — default disabled)
+    # Scoring Engine Persistence & Public Launch Defaults
     # ------------------------------------------------------------------
-    scoring_compute_enabled: bool = False
-    # Stage 4 public API scoring projection (default disabled; fails closed if compute=False)
-    scoring_public_exposure_enabled: bool = False
+    scoring_compute_enabled: bool = True
+    # Stage 4 public API scoring projection (fails closed if compute=False)
+    scoring_public_exposure_enabled: bool = True
+    scoring_v36_engine_version: Literal["v1.1.0", "v2.0.0"] = "v2.0.0"
 
     # ------------------------------------------------------------------
     # M4 Stage A HTTP Ingress Rate Limiting & Reverse-Proxy Trust

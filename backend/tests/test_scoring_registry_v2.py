@@ -83,8 +83,13 @@ def _synthetic_profile(
 
 
 def test_production_default_registries_have_zero_approved_profiles_or_categories() -> None:
-    assert len(DEFAULT_PROFILE_REGISTRY_V2.profiles) == 0
     assert DEFAULT_CATEGORY_REGISTRY_V2.approved_categories() == ()
+    assert len(DEFAULT_PROFILE_REGISTRY_V2.profiles) == 3
+    for prof in DEFAULT_PROFILE_REGISTRY_V2.profiles:
+        assert prof.calibration_status == "provisional_launch"
+        assert prof.scientific_approval_ref is None
+        assert prof.provisional_policy_ref is not None
+    assert len(DEFAULT_CATEGORY_REGISTRY_V2.provisional_categories()) == 3
     validate_registry_identifier_limits(DEFAULT_CATEGORY_REGISTRY_V2)
 
     policy_hits = DEFAULT_CATEGORY_REGISTRY_V2.find_policy_exclusions(
@@ -92,10 +97,63 @@ def test_production_default_registries_have_zero_approved_profiles_or_categories
     )
     assert policy_hits == ("en:alcoholic-beverages", "en:baby-foods", "en:spices")
 
-    pending = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
-        {"en:breads": ("inferred_packaging",), "en:waters": ("accepted_user",)}
+    provisional_solid = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
+        {"en:breads": ("inferred_packaging",)}
     )
-    assert pending.outcome == "pending_scientific_review"
+    assert provisional_solid.outcome == "resolved_provisional"
+    assert provisional_solid.category is not None
+    assert provisional_solid.category.category_id == "provisional_staple_solids_100g"
+
+    provisional_water = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
+        {"en:waters": ("accepted_user",)}
+    )
+    assert provisional_water.outcome == "resolved_provisional"
+    assert provisional_water.category is not None
+    assert provisional_water.category.category_id == "provisional_plain_drinking_waters_100ml"
+
+    # Excluded child high-risk solids remain withheld in scientific_review even alongside en:pastas
+    mixed_prepared = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
+        {"en:pastas": ("inferred_packaging",), "en:prepared-meals": ("inferred_packaging",)}
+    )
+    assert mixed_prepared.outcome == "pending_scientific_review"
+
+    dairy = DEFAULT_CATEGORY_REGISTRY_V2.resolve_category(
+        {"en:yogurts": ("recognized_manufacturer",)}
+    )
+    assert dairy.outcome == "pending_scientific_review"
+
+    # Provisional governance strictly forbids setting scientific_approval_ref or omitting provisional_policy_ref
+    with pytest.raises(ValueError, match="cannot set scientific_approval_ref"):
+        _synthetic_profile("bad_prov", calibration_status="approved").__class__(
+            profile_id="bad_prov",
+            profile_version="v2.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref="FAKE-EXPERT-REF",
+            provisional_policy_ref="OWL-LAUNCH-2026",
+            scale_spec=_synthetic_scale(),
+            energy_kj_tiers=(),
+            saturated_fat_tiers=(),
+            sodium_mg_tiers=(),
+            sugars_tiers=(),
+            fiber_tiers=(),
+            proteins_tiers=(),
+            protein_cap_min_negative_points=None,
+            max_score_interval_width=Decimal("10.00"),
+            expected_units={},
+        )
+
+    with pytest.raises(ValueError, match="provisional_policy_ref"):
+        CategoryDefinition(
+            category_id="bad_prov_cat",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="general_solid_foods_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset({"en:breads"}),
+            allowed_tag_sources=frozenset({"accepted_user"}),
+            provisional_policy_ref=" ",
+        )
 
 
 def test_registry_governance_guards_reject_unsafe_definitions() -> None:

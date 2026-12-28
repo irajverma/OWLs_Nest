@@ -35,7 +35,7 @@ from app.services.product_lookup import (
     ProductLookupService,
     ProductNotFoundError,
 )
-from app.services.scoring.dispatcher import verify_input_snapshot_hash
+from app.services.scoring.dispatcher import verify_persisted_scoring_snapshot
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -205,15 +205,20 @@ async def _isolated_stage3b_db() -> AsyncIterator[tuple[async_sessionmaker[Async
             await drop_engine.dispose()
 
 
-async def test_live_db_scoring_compute_disabled_by_default_and_api_unexposed() -> None:
-    """With scoring_compute_enabled=False default, zero scoring rows or pointer updates occur."""
+async def test_live_db_scoring_compute_disabled_blocks_scoring_and_api_exposure() -> None:
+    """With scoring_compute_enabled=False, zero scoring rows or pointer updates occur."""
     async with _isolated_stage3b_db() as (session_factory, _):
         body = _v36_scoreable_bytes()
         off_client = _make_off_client(
             lambda req: httpx.Response(200, content=body),
             v36_enabled=True,
         )
-        svc = ProductLookupService(session_factory=session_factory, off_client=off_client)
+        svc = ProductLookupService(
+            session_factory=session_factory,
+            off_client=off_client,
+            scoring_compute_enabled=False,
+            scoring_public_exposure_enabled=False,
+        )
         res = await svc.lookup("3017620422003")
         assert res.cache_status == "cache_miss_fetched"
 
@@ -257,6 +262,7 @@ async def test_live_db_v36_scoring_lifecycle_pointer_jsonb_parity_and_api_isolat
             off_client=v36_client,
             now_fn=_clock,
             scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=False,
         )
 
         # 1. P2a cache miss -> v1.1.0 scoreable persisted + current_scoring_result_id set
@@ -269,7 +275,8 @@ async def test_live_db_v36_scoring_lifecycle_pointer_jsonb_parity_and_api_isolat
                 select(ScoringResultRecord).where(ScoringResultRecord.id == first_score_id)
             )
             assert rec1 is not None
-            assert rec1.engine_version == "v1.1.0"
+            assert rec1.engine_version == "v2.0.0"
+            assert rec1.policy_status == "provisional_launch"
             assert rec1.scoreable is True
             assert rec1.score == Decimal("80.00")
             assert rec1.grade == "A"
@@ -411,10 +418,11 @@ async def test_live_db_v3_to_v36_source_transition_updates_pointer_and_preserves
             assert prod is not None and prod.current_scoring_result_id is not None
             v36_score_id = prod.current_scoring_result_id
             assert v36_score_id != v3_score_id
-            rec_v11 = await s.scalar(
+            rec_v2 = await s.scalar(
                 select(ScoringResultRecord).where(ScoringResultRecord.id == v36_score_id)
             )
-            assert rec_v11 is not None and rec_v11.engine_version == "v1.1.0"
+            assert rec_v2 is not None and rec_v2.engine_version == "v2.0.0"
+            assert rec_v2.policy_status == "provisional_launch"
             assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 2
 
         await v3_client.aclose()
@@ -518,7 +526,12 @@ async def test_live_db_scoring_results_check_constraints_and_jsonb_key_reorder_c
                 )
             )
             assert rec is not None
-            assert verify_input_snapshot_hash(rec.input_snapshot, rec.input_hash) is True
+            assert (
+                verify_persisted_scoring_snapshot(
+                    rec.engine_version, rec.input_snapshot, rec.input_hash
+                )
+                is True
+            )
 
             # Verify CHECK constraint rejects scoreable=False with non-null score
             with pytest.raises(IntegrityError):
@@ -1014,4 +1027,117 @@ async def test_live_db_stage3b_branch_d_invalidated_non_food_clears_pointer() ->
             assert prod is not None and prod.current_scoring_result_id is None
             assert sr is not None and sr.source_status == "invalidated_non_food"
             assert await s.scalar(select(func.count()).select_from(ScoringResultRecord)) == 1
+        await off_client.aclose()
+
+
+async def test_live_db_v2_water_bounded_sugars_and_nns_exposure() -> None:
+    """Verify v2.0.0 plain water, bounded total sugars, and NNS diet beverage withholding end-to-end."""
+    async with _isolated_stage3b_db() as (session_factory, _):
+        water_bytes = dumps_exact_json(
+            {
+                "status": "success",
+                "product": {
+                    "code": "3179732333995",
+                    "product_type": "food",
+                    "schema_version": 1004,
+                    "product_name": "Natural Spring Water",
+                    "categories_tags": ["en:spring-waters"],
+                    "tags_sources": {"categories": {"packaging": {"tags": ["en:spring-waters"]}}},
+                    "nutrition": {
+                        "aggregated_set": {
+                            "preparation": "as_sold",
+                            "nutrients": {
+                                "energy-kj": {
+                                    "value": Decimal("0"),
+                                    "unit": "kJ",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                                "sodium": {
+                                    "value": Decimal("0.002"),
+                                    "unit": "g",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                            },
+                        }
+                    },
+                },
+            }
+        ).encode("utf-8")
+        nns_bytes = dumps_exact_json(
+            {
+                "status": "success",
+                "product": {
+                    "code": "5449000000996",
+                    "product_type": "food",
+                    "schema_version": 1004,
+                    "product_name": "Zero Sugar Cola",
+                    "categories_tags": ["en:colas"],
+                    "additives_tags": ["en:e950", "en:e951"],
+                    "tags_sources": {"categories": {"packaging": {"tags": ["en:colas"]}}},
+                    "nutrition": {
+                        "aggregated_set": {
+                            "preparation": "as_sold",
+                            "nutrients": {
+                                "energy-kj": {
+                                    "value": Decimal("1"),
+                                    "unit": "kJ",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                                "saturated-fat": {
+                                    "value": Decimal("0"),
+                                    "unit": "g",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                                "sodium": {
+                                    "value": Decimal("0.01"),
+                                    "unit": "g",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                                "sugars": {
+                                    "value": Decimal("0"),
+                                    "unit": "g",
+                                    "source_per": "100ml",
+                                    "source": "packaging",
+                                },
+                            },
+                        }
+                    },
+                },
+            }
+        ).encode("utf-8")
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            if "3179732333995" in str(req.url):
+                return httpx.Response(200, content=water_bytes)
+            return httpx.Response(200, content=nns_bytes)
+
+        off_client = _make_off_client(handler, v36_enabled=True)
+        svc = ProductLookupService(
+            session_factory=session_factory,
+            off_client=off_client,
+            scoring_compute_enabled=True,
+            scoring_public_exposure_enabled=True,
+            v36_scoring_engine_version="v2.0.0",
+        )
+        water_res = await svc.lookup("3179732333995")
+        nns_res = await svc.lookup("5449000000996")
+
+        assert water_res.scoring is not None
+        assert water_res.scoring.engine_version == "v2.0.0"
+        assert water_res.scoring.profile == "plain_drinking_water_100ml"
+        assert water_res.scoring.sugar_basis == "water_zero_declared"
+        assert water_res.scoring.score == Decimal("80.00")
+        assert water_res.scoring.grade == "A"
+        assert water_res.scoring.policy_status == "provisional_launch"
+
+        assert nns_res.scoring is not None
+        assert nns_res.scoring.engine_version == "v2.0.0"
+        assert nns_res.scoring.scoreable is False
+        assert nns_res.scoring.withholding_reason == "non_nutritive_sweeteners_not_scored"
+
         await off_client.aclose()

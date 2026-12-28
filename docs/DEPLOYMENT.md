@@ -3,7 +3,7 @@
 This runbook documents production deployment preparation for **OWL's Nest** (FastAPI + PostgreSQL 16/Supabase + Next.js 16 on Vercel).
 
 > [!IMPORTANT]
-> Rollout flags **`OFF_V36_ENABLED=false`**, **`SCORING_COMPUTE_ENABLED=false`**, **`SCORING_PUBLIC_EXPOSURE_ENABLED=false`**, and `STAGE5_SCIENTIFIC_APPROVAL_GRANTED=False` MUST remain disabled until M3 Stage 5 scientific validation is explicitly completed and approved.
+> Production launch enables OWL's own Wave-1 provisional scoring (`OFF_V36_ENABLED=true`, `SCORING_COMPUTE_ENABLED=true`, `SCORING_PUBLIC_EXPOSURE_ENABLED=true`, `SCORING_V36_ENGINE_VERSION=v2.0.0`). `STAGE5_SCIENTIFIC_APPROVAL_GRANTED` remains `False` until independent nutrition-expert review completes after launch.
 
 ---
 
@@ -42,10 +42,17 @@ alembic check
 ```
 
 Expected state:
-- `alembic current` reports **`0004 (head)`** (`0001_m1_product_foundation` -> `0002_product_nutrition_precision` -> `0003_proposal_b_source_snapshots_and_observations` -> `0004_scoring_results`).
+- `alembic current` reports **`0005 (head)`** (`0001_m1_product_foundation` -> `0002_product_nutrition_precision` -> `0003_proposal_b_source_snapshots_and_observations` -> `0004_scoring_results` -> `0005_scoring_v2`).
 - `alembic check` reports `No new upgrade operations detected.`
+- **Note on `0005` downgrade:** Downgrading from `0005` to `0004` fails closed if any `v2.0.0` row (or `plain_drinking_water_100ml` / `bounded_total_sugars_interval` / nullable legacy hash) exists in `scoring_results`. Always keep a pre-migration snapshot.
 
-Do not run `app.cli.scoring_backfill --execute` prior to M3 Stage 5 scientific approval (`--dry-run` is read-only and safe for diagnostics).
+### Legacy `v1.0.0` / `v1.1.0` -> Provisional `v2.0.0` Transition Strategy
+- Previously cached products with `current_scoring_result_id IS NOT NULL` (`v1.0.0` or `v1.1.0`) remain cached until their 30-day TTL expires (`ProductLookupService.lookup` does not force-recompute active unexpired cache hits).
+- Unexpired `v3` or `v3.6` legacy rows transition without mutating or deleting historical `scoring_results` rows:
+  1. **Natural TTL refresh:** As records expire (`expires_at <= now`), `OFF_V36_ENABLED=true` refreshes them to `v3.6` + `v2.0.0` and advances `products.current_scoring_result_id`.
+  2. **Controlled offline backfill (recommended post-`0005` deploy):** Run `--dry-run` first, then run `--execute --confirm-provisional-launch --upgrade-v3-from-off --upgrade-scored-to-v2` (rate-limited at `<= 10 req/min` to Open Food Facts). Historical `v1.x` rows stay append-only in `scoring_results`; `products.current_scoring_result_id` advances only to the newly computed `v2.0.0` row.
+
+Do not run `app.cli.scoring_backfill --execute --confirm-stage5-approved` prior to independent Stage 5 scientific approval (`--dry-run` is read-only).
 
 ---
 
@@ -66,12 +73,15 @@ Required production environment variables:
 - `HTTP_RATE_LIMIT_PER_MINUTE=60`
 - `HTTP_RATE_LIMIT_MAX_CLIENTS=10000`
 - `TRUSTED_PROXY_CIDRS_RAW=<comma-separated-proxy-cidrs>` (configure the exact CIDR(s) of your reverse proxy/load balancer so `X-Forwarded-For` is honored safely; leave empty if no trusted proxy sits in front)
-- `OFF_V36_ENABLED=false`
-- `SCORING_COMPUTE_ENABLED=false`
-- `SCORING_PUBLIC_EXPOSURE_ENABLED=false`
+- `OFF_V36_ENABLED=true`
+- `SCORING_COMPUTE_ENABLED=true`
+- `SCORING_PUBLIC_EXPOSURE_ENABLED=true`
+- `SCORING_V36_ENGINE_VERSION=v2.0.0`
 
 > [!NOTE]
-> `PerIpSlidingWindowLimiter` maintains per-worker memory (`Single-process scope`). Deploy either with 1 Uvicorn worker behind edge/CDN rate limiting or configure global rate limits at your reverse proxy/API gateway when scaling across multiple workers.
+> **Production Rate Limiting & Proxy CIDRs (`PerIpSlidingWindowLimiter`):**
+> - `PerIpSlidingWindowLimiter` enforces per-IP windows (`60 req/min`) in **process-local memory** (`Single-process scope`). For multi-worker deployments behind Render/Cloudflare/load balancers, either run **1 Uvicorn worker** or enforce global rate limits at your **edge proxy / CDN / API gateway**.
+> - `resolve_client_ip` **ignores `X-Forwarded-For` completely** when `TRUSTED_PROXY_CIDRS_RAW` is empty or when the direct TCP peer IP is outside the configured CIDRs. When sitting behind Render or Cloudflare proxies, set `TRUSTED_PROXY_CIDRS_RAW` strictly to your edge/reverse-proxy IPv4/IPv6 CIDR blocks so per-client limits do not collapse all traffic onto one proxy IP. Never trust arbitrary client `X-Forwarded-For` headers directly (`0.0.0.0/0` must never be configured).
 
 ---
 
@@ -95,7 +105,7 @@ Required production environment variables:
 Verify immediately after deploy:
 1. **Liveness:** `GET https://<backend>/health` returns HTTP `200` with `{"status":"ok","service":"owls-nest-backend","version":"0.1.0"}`.
 2. **Readiness:** `GET https://<backend>/health/ready` returns HTTP `200` with `{"status":"ready","service":"owls-nest-backend","version":"0.1.0","database":"reachable"}` (returns HTTP `503` when PostgreSQL is unreachable or times out).
-3. **Database & Lookup:** `GET https://<backend>/api/v1/products/8901058003017` returns HTTP `200`, valid normalized product payload, and `"scoring": null` while rollout flags are `False`.
+3. **Database & Lookup:** `GET https://<backend>/api/v1/products/8901058003017` returns HTTP `200`, valid normalized product payload, and `scoring` carrying OWL's provisional `v2.0.0` evaluation (`scoreable` or explicit `withholding_reason`) without internal hashes.
 4. **CORS Enforcement:** Requests from `https://<frontend>` succeed; disallowed/non-HTTPS origins do not receive `Access-Control-Allow-Origin`.
 5. **Error & Rate-Limit Boundaries:** Invalid barcode (`123`) returns `422 INVALID_BARCODE`; exceeding ingress burst returns `429 HTTP_RATE_LIMITED` with `Retry-After`.
 6. **Frontend Routes & Hardware Camera QA:** Confirm `/`, `/about/scoring`, `/compare`, `/product/8901058003017`, and `/scan` load without console errors, with physical HTTPS camera scanning verified on mobile/desktop hardware.

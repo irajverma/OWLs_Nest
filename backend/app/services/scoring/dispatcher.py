@@ -1,9 +1,9 @@
-"""Strict source-version scoring dispatcher (v3 -> v1.0.0, v3.6 -> v1.1.0)."""
+"""Strict source-version scoring dispatcher (v3 -> v1.0.0, v3.6 -> v2.0.0 or v1.1.0)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from app.services.scoring.adapter import build_scoring_input
 from app.services.scoring.adapter_v1_1 import (
@@ -68,10 +68,15 @@ class RegisteredScoringEngine(Protocol):
 class SourceScoringEvaluation:
     """Evaluated score/withholding paired with canonical snapshot and rule hashes."""
 
-    result: ScoringResult
-    taxonomy_hash: str
-    tag_source_rule_hash: str
+    result: ScoringResult | ScoringResultV2
+    taxonomy_hash: str | None
+    tag_source_rule_hash: str | None
     input_snapshot: dict[str, Any]
+    classification_domain: str | None = None
+    category_id: str | None = None
+    policy_status: str | None = None
+    registry_hash: str | None = None
+    classifier_rule_hash: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,8 +109,9 @@ def evaluate_score_for_source(
     *,
     raw_payload: Mapping[str, Any],
     db_observations: Sequence[Any] | None = None,
+    v36_engine_version: Literal["v1.1.0", "v2.0.0"] = ENGINE_VERSION_V1_1,
 ) -> SourceScoringEvaluation:
-    """Strictly route OFF v3 -> v1.0.0 and OFF v3.6 -> v1.1.0; fail closed otherwise."""
+    """Strictly route OFF v3 -> v1.0.0 and OFF v3.6 -> v1.1.0 or v2.0.0; fail closed otherwise."""
     source_api = normalized_product.source_api_version
     if source_api == "v3":
         scoring_input: ScoringInput = build_scoring_input(
@@ -124,24 +130,54 @@ def evaluate_score_for_source(
         )
 
     if source_api == "v3.6":
-        scoring_input_v11: ScoringInputV1_1 = build_scoring_input_v1_1(
-            normalized_product,
-            raw_payload=raw_payload,
-            db_observations=db_observations,
-        )
-        v11_engine = get_engine(ENGINE_VERSION_V1_1)
-        result = v11_engine.evaluate_score(scoring_input_v11)
-        snapshot = _canonicalize_for_hash(scoring_input_v1_1_to_payload(scoring_input_v11))
-        return SourceScoringEvaluation(
-            result=result,
-            taxonomy_hash=TAXONOMY_HASH_V1_1,
-            tag_source_rule_hash=TAG_SOURCE_RULE_HASH_V1_1,
-            input_snapshot=snapshot,
-        )
+        if v36_engine_version == ENGINE_VERSION_V2:
+            v2_eval = evaluate_v2_score(
+                normalized_product,
+                raw_payload=raw_payload,
+                db_observations=db_observations,
+            )
+            return SourceScoringEvaluation(
+                result=v2_eval.result,
+                taxonomy_hash=None,
+                tag_source_rule_hash=None,
+                input_snapshot=v2_eval.input_snapshot,
+                classification_domain=v2_eval.result.classification_domain,
+                category_id=v2_eval.result.category_id,
+                policy_status=v2_eval.result.policy_status,
+                registry_hash=v2_eval.registry_hash,
+                classifier_rule_hash=v2_eval.classifier_rule_hash,
+            )
+        if v36_engine_version == ENGINE_VERSION_V1_1:
+            scoring_input_v11: ScoringInputV1_1 = build_scoring_input_v1_1(
+                normalized_product,
+                raw_payload=raw_payload,
+                db_observations=db_observations,
+            )
+            v11_engine = get_engine(ENGINE_VERSION_V1_1)
+            result = v11_engine.evaluate_score(scoring_input_v11)
+            snapshot = _canonicalize_for_hash(scoring_input_v1_1_to_payload(scoring_input_v11))
+            return SourceScoringEvaluation(
+                result=result,
+                taxonomy_hash=TAXONOMY_HASH_V1_1,
+                tag_source_rule_hash=TAG_SOURCE_RULE_HASH_V1_1,
+                input_snapshot=snapshot,
+            )
+        raise ValueError(f"Unsupported v3.6 scoring engine version: {v36_engine_version!r}")
 
     raise UnsupportedScoringSourceError(
         f"Unsupported source_api_version for scoring dispatch: {source_api!r}."
     )
+
+
+def verify_persisted_scoring_snapshot(
+    engine_version: str,
+    input_snapshot: Mapping[str, Any],
+    expected_input_hash: str,
+) -> bool:
+    """Verify persisted scoring_results JSONB snapshot hash across v1.x and v2.0.0."""
+    if engine_version == ENGINE_VERSION_V2:
+        return verify_input_snapshot_hash_v2(input_snapshot, expected_input_hash)
+    return verify_input_snapshot_hash(input_snapshot, expected_input_hash)
 
 
 def evaluate_v2_score(
@@ -189,5 +225,6 @@ __all__ = [
     "normalized_from_persisted_models",
     "verify_input_snapshot_hash",
     "verify_input_snapshot_hash_v2",
+    "verify_persisted_scoring_snapshot",
     "verify_v36_observation_integrity",
 ]
