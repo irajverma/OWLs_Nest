@@ -235,5 +235,16 @@ def test_env_examples_and_dockerfile_deployment_hygiene(
     assert "USER appuser" in dockerfile
     assert "HEALTHCHECK " in dockerfile
     assert "127.0.0.1:8000/health" in dockerfile
+    assert "${PORT:-8000}" in dockerfile
     assert ".venv/" in dockerignore
     assert ".env" in dockerignore
+
+
+def test_production_forbids_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="DEBUG=true"):
+        _isolated_settings(
+            monkeypatch,
+            app_env="production",
+            debug=True,
+            cors_origins_raw="https://app.owlsnest.example",
+        )

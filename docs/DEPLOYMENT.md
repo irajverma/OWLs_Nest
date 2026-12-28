@@ -117,4 +117,4 @@ Verify immediately after deploy:
 1. **Frontend:** Re-promote the previous immutable deployment in Vercel.
 2. **Backend:** Roll back the container/service deployment to the last known-good image tag while keeping `OFF_V36_ENABLED`, `SCORING_COMPUTE_ENABLED`, and `SCORING_PUBLIC_EXPOSURE_ENABLED` set to `false`.
 3. **Database:**
-   - Migrations `0001`–`0004` are additive. Only run `alembic downgrade <target>` if a schema rollback is strictly required **and** you have verified data compatibility (note `0003` downgrade fails closed if `product_nutrition_observations` rows exist). Prefer restoring from the pre-migration PostgreSQL snapshot on severe schema failures.
+   - Migrations `0001`–`0005` are additive at schema level, though downgrading `0005 -> 0004` or `0003 -> 0002` fails closed if newer rows exist. Only run `alembic downgrade <target>` if a schema rollback is strictly required **and** you have verified data compatibility. Prefer restoring from the pre-migration PostgreSQL snapshot on severe schema failures.

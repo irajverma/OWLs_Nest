@@ -214,10 +214,19 @@ test("ProductErrorView renders an h1 heading and next.config.ts defines baseline
   assert.match(errorView, /presentation\.title/);
 
   const nextConfig = readFrontendSource("next.config.ts");
+  assert.match(nextConfig, /Content-Security-Policy/);
+  assert.match(nextConfig, /frame-ancestors 'none'/);
+  assert.match(nextConfig, /object-src 'none'/);
   assert.match(nextConfig, /X-Content-Type-Options/);
   assert.match(nextConfig, /X-Frame-Options/);
   assert.match(nextConfig, /Referrer-Policy/);
+  assert.match(nextConfig, /X-Permitted-Cross-Domain-Policies/);
   assert.match(nextConfig, /camera=\(self\)/);
+
+  const layoutSrc = readFrontendSource("app/layout.tsx");
+  assert.match(layoutSrc, /metadataBase:\s*resolveSiteBaseUrl\(\)/);
+  assert.ok(fs.existsSync(path.join(FRONTEND_ROOT, "app/robots.ts")));
+  assert.ok(fs.existsSync(path.join(FRONTEND_ROOT, "app/sitemap.ts")));
 });
 
 test("UI redesign preserves safety visibility, mobile nutrition cards, and footer-scoped telemetry", () => {

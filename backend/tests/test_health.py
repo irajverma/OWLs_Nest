@@ -179,6 +179,8 @@ async def test_baseline_security_headers_present_and_docs_disabled_in_production
     assert dev_resp.headers["x-content-type-options"] == "nosniff"
     assert dev_resp.headers["x-frame-options"] == "DENY"
     assert dev_resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert dev_resp.headers["x-permitted-cross-domain-policies"] == "none"
+    assert dev_resp.headers["cache-control"] == "no-store"
     assert "camera=()" in dev_resp.headers["permissions-policy"]
 
     prod_app = create_app(app_env="production")
@@ -190,7 +192,26 @@ async def test_baseline_security_headers_present_and_docs_disabled_in_production
         assert health_resp.status_code == 200
         assert health_resp.headers["x-content-type-options"] == "nosniff"
         assert health_resp.headers["x-frame-options"] == "DENY"
+        assert health_resp.headers["x-permitted-cross-domain-policies"] == "none"
+        assert health_resp.headers["cache-control"] == "no-store"
 
         for doc_path in ("/docs", "/redoc", "/openapi.json"):
             doc_resp = await prod_client.get(doc_path)
             assert doc_resp.status_code == 404, f"{doc_path} must be disabled in production"
+            assert doc_resp.headers["cache-control"] == "no-store"
+            assert doc_resp.json()["error"]["code"] == "NOT_FOUND"
+
+        method_resp = await prod_client.post("/health")
+        assert method_resp.status_code == 405
+        assert method_resp.headers["cache-control"] == "no-store"
+        assert method_resp.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+
+        cors_post = await prod_client.options(
+            "/api/v1/products/3017620422003",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert cors_post.status_code == 400
+        assert "POST" not in cors_post.headers.get("access-control-allow-methods", "")

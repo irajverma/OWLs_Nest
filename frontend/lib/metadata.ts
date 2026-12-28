@@ -20,6 +20,38 @@ const JSON_LD_NUTRIENT_MAP: Readonly<Record<string, string>> = {
   sodium: "sodiumContent",
 };
 
+function normalizeSiteOrigin(raw: string | undefined, defaultScheme: "https" | "http"): URL | null {
+  if (typeof raw !== "string" || raw.trim() === "") {
+    return null;
+  }
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  const withScheme = /^[a-z]+:\/\//i.test(trimmed)
+    ? trimmed
+    : `${defaultScheme}://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return new URL(parsed.origin);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the canonical public website base URL for `metadataBase`, `robots.txt`,
+ * and `sitemap.xml` without exposing internal backend URLs.
+ */
+export function resolveSiteBaseUrl(): URL {
+  return (
+    normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL, "https") ??
+    normalizeSiteOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL, "https") ??
+    normalizeSiteOrigin(process.env.VERCEL_URL, "https") ??
+    new URL("http://localhost:3000")
+  );
+}
+
 function sanitizeText(value: string | null | undefined): string | null {
   if (typeof value !== "string") {
     return null;

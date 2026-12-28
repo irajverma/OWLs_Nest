@@ -1291,10 +1291,20 @@ export function mapHttpErrorKind(
   return "internal_error";
 }
 
+const DEFAULT_PRODUCT_FETCH_TIMEOUT_MS = 30_000;
+
 export interface FetchProductOptions {
   fetchImpl?: typeof fetch;
   baseUrl?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+function isTimeoutOrAbortError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    (err.name === "TimeoutError" || err.name === "AbortError")
+  );
 }
 
 export async function fetchProductByBarcode(
@@ -1307,6 +1317,21 @@ export async function fetchProductByBarcode(
   const pathBarcode = trimmed === "" ? rawBarcode : trimmed;
   const url = `${apiBaseUrl}/api/v1/products/${encodeURIComponent(pathBarcode)}`;
 
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PRODUCT_FETCH_TIMEOUT_MS;
+  let internalController: AbortController | null = null;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let requestSignal = options.signal;
+
+  if (!requestSignal && timeoutMs > 0) {
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      requestSignal = AbortSignal.timeout(timeoutMs);
+    } else if (typeof AbortController !== "undefined") {
+      internalController = new AbortController();
+      requestSignal = internalController.signal;
+      timeoutId = setTimeout(() => internalController?.abort(), timeoutMs);
+    }
+  }
+
   let res: Response;
   try {
     res = await fetchImpl(url, {
@@ -1315,23 +1340,29 @@ export async function fetchProductByBarcode(
         Accept: "application/json",
       },
       cache: "no-store",
-      signal: options.signal,
+      signal: requestSignal,
     });
   } catch (err: unknown) {
+    const timedOut = isTimeoutOrAbortError(err);
     return {
       ok: false,
       status: null,
       kind: "network_error",
       error: {
-        code: "NETWORK_ERROR",
-        message:
-          err instanceof Error && err.message.trim() !== ""
+        code: timedOut ? "REQUEST_TIMEOUT" : "NETWORK_ERROR",
+        message: timedOut
+          ? "The product lookup request timed out. Please try again in a moment."
+          : err instanceof Error && err.message.trim() !== ""
             ? err.message
             : "Unable to reach the product lookup service.",
         details: null,
       },
       retryAfterSeconds: null,
     };
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
   }
 
   let data: unknown;

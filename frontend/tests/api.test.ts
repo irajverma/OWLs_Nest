@@ -1046,3 +1046,21 @@ test("parseProxyHealthResponse and checkProxyHealth distinguish backend liveness
     /timed out/
   );
 });
+
+test("fetchProductByBarcode handles AbortError/TimeoutError cleanly with REQUEST_TIMEOUT", async () => {
+  const timeoutResult = await fetchProductByBarcode("8901058003017", {
+    timeoutMs: 10,
+    fetchImpl: async () => {
+      const err = new Error("Request aborted due to timeout");
+      err.name = "TimeoutError";
+      throw err;
+    },
+  });
+
+  assert.equal(timeoutResult.ok, false);
+  if (!timeoutResult.ok) {
+    assert.equal(timeoutResult.kind, "network_error");
+    assert.equal(timeoutResult.error.code, "REQUEST_TIMEOUT");
+    assert.match(timeoutResult.error.message, /timed out/i);
+  }
+});

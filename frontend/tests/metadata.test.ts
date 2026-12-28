@@ -5,8 +5,11 @@ import {
   buildComparePageMetadata,
   buildProductJsonLd,
   buildProductPageMetadata,
+  resolveSiteBaseUrl,
   serializeJsonLdSafe,
 } from "../lib/metadata";
+import robots from "../app/robots";
+import sitemap from "../app/sitemap";
 import type { ProductRouteViewModel } from "../lib/product-view";
 import type { ProductResponse, ProductScoringResponse } from "../lib/types";
 
@@ -273,4 +276,49 @@ test("buildComparePageMetadata adapts cleanly to empty, single, and paired queri
     buildComparePageMetadata({ barcodeA: "3017620422003", barcodeB: "3228857000166" }).title,
     "Compare 3017620422003 vs 3228857000166"
   );
+});
+
+test("resolveSiteBaseUrl, robots, and sitemap follow safe production origin precedence", () => {
+  const prevSite = process.env.NEXT_PUBLIC_SITE_URL;
+  const prevProd = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const prevVercel = process.env.VERCEL_URL;
+  try {
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    delete process.env.VERCEL_URL;
+    assert.equal(resolveSiteBaseUrl().origin, "http://localhost:3000");
+
+    process.env.VERCEL_URL = "preview-owls.vercel.app";
+    assert.equal(resolveSiteBaseUrl().origin, "https://preview-owls.vercel.app");
+
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "owls-nest-web.vercel.app";
+    assert.equal(resolveSiteBaseUrl().origin, "https://owls-nest-web.vercel.app");
+
+    process.env.NEXT_PUBLIC_SITE_URL = "https://owlsnest.example/path-ignored";
+    assert.equal(resolveSiteBaseUrl().origin, "https://owlsnest.example");
+
+    const robotsConfig = robots();
+    assert.equal(robotsConfig.sitemap, "https://owlsnest.example/sitemap.xml");
+    assert.deepEqual(robotsConfig.rules, [
+      {
+        userAgent: "*",
+        allow: ["/", "/scan", "/compare", "/about/scoring", "/product/"],
+        disallow: ["/api/"],
+      },
+    ]);
+
+    const entries = sitemap();
+    assert.ok(entries.some((e) => e.url === "https://owlsnest.example/"));
+    assert.ok(entries.some((e) => e.url === "https://owlsnest.example/scan"));
+    assert.ok(entries.some((e) => e.url === "https://owlsnest.example/compare"));
+    assert.ok(entries.some((e) => e.url === "https://owlsnest.example/about/scoring"));
+    assert.ok(entries.some((e) => e.url === "https://owlsnest.example/product/8901058003017"));
+  } finally {
+    if (prevSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
+    if (prevProd === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    else process.env.VERCEL_PROJECT_PRODUCTION_URL = prevProd;
+    if (prevVercel === undefined) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = prevVercel;
+  }
 });

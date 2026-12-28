@@ -117,6 +117,8 @@ class Settings(BaseSettings):
             )
 
         if self.app_env.strip().lower() == "production":
+            if self.debug:
+                raise ValueError("Production configuration forbids DEBUG=true.")
             if parsed_db_url.scheme.lower() != "postgresql+asyncpg":
                 raise ValueError(
                     "Production DATABASE_URL must use the 'postgresql+asyncpg' driver scheme."

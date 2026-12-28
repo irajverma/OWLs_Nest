@@ -9,8 +9,8 @@ import { safeValidateBarcode } from "@/lib/barcode";
 
 const SAMPLE_BARCODES: readonly { code: string; name: string }[] = [
   { code: "8901058003017", name: "Maggi Pazzta Masala Penne" },
-  { code: "89080795", name: "Maggi masala magic" },
-  { code: "8901414000056", name: "Aloo bhujia" },
+  { code: "89080795", name: "Maggi Masala Magic" },
+  { code: "8901414000056", name: "Aloo Bhujia" },
 ];
 
 interface BarcodeEntryFormProps {

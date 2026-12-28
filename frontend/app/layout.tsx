@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { resolveSiteBaseUrl } from "@/lib/metadata";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -32,12 +33,29 @@ const THEME_INIT_SCRIPT = `(() => {
 })();`;
 
 export const metadata: Metadata = {
+  metadataBase: resolveSiteBaseUrl(),
   title: {
     default: "OWL's Nest — Packaged Food Nutrition & Allergen Lookup",
     template: "%s | OWL's Nest",
   },
   description:
     "Look up packaged food barcodes to inspect nutrition facts, ingredients, allergens, data freshness, and source provenance.",
+  openGraph: {
+    type: "website",
+    siteName: "OWL's Nest",
+    locale: "en_US",
+    title: "OWL's Nest — Packaged Food Nutrition & Allergen Lookup",
+    description:
+      "Scan or search packaged food barcodes for a clear 0–10 nutrition rating, warnings, ingredients, and allergens.",
+    images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "OWL's Nest" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "OWL's Nest — Packaged Food Nutrition & Allergen Lookup",
+    description:
+      "Scan or search packaged food barcodes for a clear 0–10 nutrition rating, warnings, ingredients, and allergens.",
+    images: ["/brand/icon-512.png"],
+  },
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

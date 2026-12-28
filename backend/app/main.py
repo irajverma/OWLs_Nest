@@ -9,10 +9,12 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import router as v1_router
 from app.config import settings
@@ -124,6 +126,9 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
         response.headers.setdefault(
             "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
         )
+        response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+        if request.url.path in {"/health", "/health/ready"} or response.status_code >= 400:
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     # ---------------------------------------------------------------------------
@@ -134,9 +139,47 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET"],
         allow_headers=["Content-Type"],
     )
+
+    @application.exception_handler(StarletteHTTPException)
+    async def _handle_http_exception(
+        _request: Request,
+        exc: StarletteHTTPException,
+    ) -> JSONResponse:
+        status_code = exc.status_code
+        if status_code == 404:
+            code = "NOT_FOUND"
+            message = "The requested endpoint was not found."
+        elif status_code == 405:
+            code = "METHOD_NOT_ALLOWED"
+            message = "HTTP method not allowed for this endpoint."
+        else:
+            code = f"HTTP_{status_code}"
+            message = "Request could not be completed."
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code=code,
+                message=message,
+                details=None,
+            )
+        )
+        return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
+
+    @application.exception_handler(RequestValidationError)
+    async def _handle_validation_error(
+        _request: Request,
+        _exc: RequestValidationError,
+    ) -> JSONResponse:
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="VALIDATION_ERROR",
+                message="Invalid request parameters.",
+                details=None,
+            )
+        )
+        return JSONResponse(status_code=422, content=payload.model_dump(mode="json"))
 
     @application.exception_handler(HttpRateLimitExceededError)
     async def _handle_http_rate_limit(
