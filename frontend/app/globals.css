@@ -40,6 +40,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-surface-subtle: var(--surface-subtle);
+  --color-highlight-warm: var(--highlight-warm);
   --color-success-bg: var(--status-success-bg);
   --color-success-border: var(--status-success-border);
   --color-success-fg: var(--status-success-fg);
@@ -59,100 +60,102 @@
 }
 
 :root {
-  /* Clinical Botanical Intelligence — Light Palette */
-  --background: oklch(0.982 0.004 125);
-  --foreground: oklch(0.195 0.015 162);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.195 0.015 162);
-  --surface-subtle: oklch(0.966 0.005 130);
+  /* Sunlit Pantry & Forest Botanical — Light-First Default */
+  --background: oklch(0.968 0.011 95);        /* #F7F5EE Sunlit Warm Cream */
+  --foreground: oklch(0.215 0.025 152);       /* #14221B Forest Charcoal Ink */
+  --card: oklch(1 0 0);                       /* #FFFFFF Crisp Card */
+  --card-foreground: oklch(0.215 0.025 152);
+  --surface-subtle: oklch(0.946 0.014 90);    /* #F1EDE2 Warm Pantry Well */
+  --highlight-warm: oklch(0.89 0.105 86);     /* #F7D98C Warm Golden Honey */
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.195 0.015 162);
-  --primary: oklch(0.365 0.075 168);
-  --primary-foreground: oklch(0.985 0.004 140);
-  --secondary: oklch(0.946 0.011 150);
-  --secondary-foreground: oklch(0.24 0.025 165);
-  --muted: oklch(0.955 0.007 130);
-  --muted-foreground: oklch(0.46 0.015 165);
-  --accent: oklch(0.942 0.025 163);
-  --accent-foreground: oklch(0.25 0.055 168);
-  --destructive: oklch(0.535 0.21 25);
-  --border: oklch(0.914 0.008 135);
-  --input: oklch(0.89 0.009 135);
-  --ring: oklch(0.42 0.08 168);
+  --popover-foreground: oklch(0.215 0.025 152);
+  --primary: oklch(0.365 0.088 152);          /* #144D2F Deep Forest Green */
+  --primary-foreground: oklch(0.99 0.004 120);
+  --secondary: oklch(0.94 0.018 130);         /* Soft Botanical Neutral */
+  --secondary-foreground: oklch(0.24 0.035 152);
+  --muted: oklch(0.938 0.014 95);
+  --muted-foreground: oklch(0.46 0.018 155);  /* #52635A Readable Sage Slate */
+  --accent: oklch(0.935 0.026 135);           /* #E6EFE1 Botanical Leaf Tint */
+  --accent-foreground: oklch(0.26 0.068 152);
+  --destructive: oklch(0.54 0.21 25);
+  --border: oklch(0.902 0.014 92);            /* #E5E0D4 Warm Sand Hairline */
+  --input: oklch(0.88 0.016 92);
+  --ring: oklch(0.42 0.09 152);
 
-  --status-success-bg: oklch(0.962 0.026 160);
-  --status-success-border: oklch(0.82 0.065 160);
-  --status-success-fg: oklch(0.36 0.095 160);
-  --status-warning-bg: oklch(0.968 0.032 82);
-  --status-warning-border: oklch(0.83 0.095 76);
-  --status-warning-fg: oklch(0.43 0.115 62);
-  --status-danger-bg: oklch(0.962 0.024 24);
-  --status-danger-border: oklch(0.82 0.085 24);
+  --status-success-bg: oklch(0.955 0.032 148);
+  --status-success-border: oklch(0.81 0.075 148);
+  --status-success-fg: oklch(0.35 0.105 148);
+  --status-warning-bg: oklch(0.968 0.038 84);
+  --status-warning-border: oklch(0.83 0.105 78);
+  --status-warning-fg: oklch(0.42 0.12 62);
+  --status-danger-bg: oklch(0.962 0.026 24);
+  --status-danger-border: oklch(0.82 0.088 24);
   --status-danger-fg: oklch(0.45 0.175 24);
 
-  --chart-1: oklch(0.365 0.075 168);
-  --chart-2: oklch(0.62 0.135 160);
-  --chart-3: oklch(0.68 0.155 72);
-  --chart-4: oklch(0.64 0.165 44);
-  --chart-5: oklch(0.56 0.195 25);
+  --chart-1: oklch(0.48 0.13 148);  /* Grade A */
+  --chart-2: oklch(0.64 0.155 128); /* Grade B */
+  --chart-3: oklch(0.74 0.16 78);   /* Grade C */
+  --chart-4: oklch(0.66 0.18 44);   /* Grade D */
+  --chart-5: oklch(0.56 0.205 26);  /* Grade E */
 
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.004 125);
-  --sidebar-foreground: oklch(0.195 0.015 162);
-  --sidebar-primary: oklch(0.365 0.075 168);
-  --sidebar-primary-foreground: oklch(0.985 0.004 140);
-  --sidebar-accent: oklch(0.942 0.025 163);
-  --sidebar-accent-foreground: oklch(0.25 0.055 168);
-  --sidebar-border: oklch(0.914 0.008 135);
-  --sidebar-ring: oklch(0.42 0.08 168);
+  --sidebar: oklch(0.968 0.011 95);
+  --sidebar-foreground: oklch(0.215 0.025 152);
+  --sidebar-primary: oklch(0.365 0.088 152);
+  --sidebar-primary-foreground: oklch(0.99 0.004 120);
+  --sidebar-accent: oklch(0.935 0.026 135);
+  --sidebar-accent-foreground: oklch(0.26 0.068 152);
+  --sidebar-border: oklch(0.902 0.014 92);
+  --sidebar-ring: oklch(0.42 0.09 152);
 }
 
 .dark {
-  /* Clinical Botanical Intelligence — Dark Palette */
-  --background: oklch(0.16 0.009 165);
-  --foreground: oklch(0.955 0.006 150);
-  --card: oklch(0.202 0.011 165);
-  --card-foreground: oklch(0.955 0.006 150);
-  --surface-subtle: oklch(0.235 0.012 165);
-  --popover: oklch(0.202 0.011 165);
-  --popover-foreground: oklch(0.955 0.006 150);
-  --primary: oklch(0.76 0.135 164);
-  --primary-foreground: oklch(0.165 0.035 166);
-  --secondary: oklch(0.258 0.014 165);
-  --secondary-foreground: oklch(0.92 0.008 155);
-  --muted: oklch(0.245 0.012 165);
-  --muted-foreground: oklch(0.72 0.014 160);
-  --accent: oklch(0.275 0.042 166);
-  --accent-foreground: oklch(0.91 0.045 163);
+  /* Opt-in Botanical Night Mode */
+  --background: oklch(0.165 0.012 155);
+  --foreground: oklch(0.955 0.008 130);
+  --card: oklch(0.205 0.013 155);
+  --card-foreground: oklch(0.955 0.008 130);
+  --surface-subtle: oklch(0.238 0.014 155);
+  --highlight-warm: oklch(0.52 0.09 82);
+  --popover: oklch(0.205 0.013 155);
+  --popover-foreground: oklch(0.955 0.008 130);
+  --primary: oklch(0.73 0.138 148);
+  --primary-foreground: oklch(0.16 0.038 155);
+  --secondary: oklch(0.26 0.016 155);
+  --secondary-foreground: oklch(0.92 0.009 135);
+  --muted: oklch(0.248 0.014 155);
+  --muted-foreground: oklch(0.73 0.014 145);
+  --accent: oklch(0.275 0.044 152);
+  --accent-foreground: oklch(0.91 0.045 148);
   --destructive: oklch(0.68 0.185 24);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.7 0.12 164);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 17%);
+  --ring: oklch(0.68 0.125 148);
 
-  --status-success-bg: oklch(0.245 0.048 162);
-  --status-success-border: oklch(0.42 0.09 162);
-  --status-success-fg: oklch(0.83 0.12 160);
-  --status-warning-bg: oklch(0.255 0.045 72);
+  --status-success-bg: oklch(0.245 0.05 148);
+  --status-success-border: oklch(0.42 0.095 148);
+  --status-success-fg: oklch(0.84 0.125 148);
+  --status-warning-bg: oklch(0.258 0.048 72);
   --status-warning-border: oklch(0.46 0.105 70);
-  --status-warning-fg: oklch(0.86 0.115 78);
-  --status-danger-bg: oklch(0.245 0.055 24);
+  --status-warning-fg: oklch(0.87 0.115 78);
+  --status-danger-bg: oklch(0.248 0.055 24);
   --status-danger-border: oklch(0.46 0.125 24);
-  --status-danger-fg: oklch(0.84 0.125 24);
+  --status-danger-fg: oklch(0.85 0.125 24);
 
-  --chart-1: oklch(0.76 0.135 164);
-  --chart-2: oklch(0.72 0.135 150);
-  --chart-3: oklch(0.78 0.135 76);
-  --chart-4: oklch(0.74 0.145 45);
-  --chart-5: oklch(0.7 0.165 25);
+  --chart-1: oklch(0.72 0.145 148);
+  --chart-2: oklch(0.75 0.15 126);
+  --chart-3: oklch(0.8 0.14 78);
+  --chart-4: oklch(0.74 0.15 45);
+  --chart-5: oklch(0.7 0.17 25);
 
-  --sidebar: oklch(0.202 0.011 165);
-  --sidebar-foreground: oklch(0.955 0.006 150);
-  --sidebar-primary: oklch(0.76 0.135 164);
-  --sidebar-primary-foreground: oklch(0.165 0.035 166);
-  --sidebar-accent: oklch(0.275 0.042 166);
-  --sidebar-accent-foreground: oklch(0.91 0.045 163);
-  --sidebar-border: oklch(1 0 0 / 11%);
-  --sidebar-ring: oklch(0.7 0.12 164);
+  --sidebar: oklch(0.205 0.013 155);
+  --sidebar-foreground: oklch(0.955 0.008 130);
+  --sidebar-primary: oklch(0.73 0.138 148);
+  --sidebar-primary-foreground: oklch(0.16 0.038 155);
+  --sidebar-accent: oklch(0.275 0.044 152);
+  --sidebar-accent-foreground: oklch(0.91 0.045 148);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.68 0.125 148);
 }
 
 @layer base {

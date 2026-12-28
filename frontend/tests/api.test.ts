@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 
 import {
   checkBackendHealth,
+  checkProxyHealth,
   fetchProductByBarcode,
   getHealthConnectionState,
   parseHealthResponse,
   parseProductResponse,
+  parseProxyHealthResponse,
   parseRetryAfterHeader,
   resolveApiBaseUrl,
 } from "../lib/api";
@@ -958,5 +960,54 @@ test("parseProductResponse accepts additive quantity and is_in_taxonomy on ingre
         },
       ],
     })
+  );
+});
+
+test("parseProxyHealthResponse and checkProxyHealth distinguish backend liveness from DB readiness", async () => {
+  const okPayload = parseProxyHealthResponse({
+    status: "ok",
+    backend: "reachable",
+    database: "not_checked",
+    service: "owls-nest-backend",
+    version: "0.1.0",
+    note: "Liveness only",
+  });
+  assert.equal(okPayload.backend, "reachable");
+  assert.equal(okPayload.database, "not_checked");
+
+  assert.throws(
+    () =>
+      parseProxyHealthResponse({
+        status: "ok",
+        backend: "reachable",
+        database: "reachable",
+        service: "owls-nest-backend",
+        version: "0.1.0",
+      }),
+    /not_checked/
+  );
+
+  let calledUrl = "";
+  const fetched = await checkProxyHealth(async (input) => {
+    calledUrl = String(input);
+    return makeResponse(okPayload);
+  });
+  assert.equal(calledUrl, "/api/health");
+  assert.equal(fetched.database, "not_checked");
+
+  await assert.rejects(
+    () =>
+      checkProxyHealth(async () =>
+        makeResponse(
+          {
+            status: "unavailable",
+            backend: "timeout",
+            database: "not_checked",
+            error: "Backend health check timed out",
+          },
+          { status: 504 }
+        )
+      ),
+    /timed out/
   );
 });

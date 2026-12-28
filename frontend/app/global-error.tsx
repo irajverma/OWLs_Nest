@@ -17,8 +17,8 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#F8F9F7",
-          color: "#111815",
+          backgroundColor: "#F7F5EE",
+          color: "#14221B",
           fontFamily:
             'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
           padding: "1.5rem",
@@ -30,7 +30,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
             width: "100%",
             maxWidth: "32rem",
             backgroundColor: "#ffffff",
-            border: "1px solid #E3E7E2",
+            border: "1px solid #E5E0D4",
             borderRadius: "1rem",
             padding: "1.75rem",
             boxShadow: "0 1px 2px rgba(17, 24, 21, 0.05)",
@@ -43,7 +43,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               fontWeight: 700,
               letterSpacing: "0.08em",
               textTransform: "uppercase",
-              color: "#0F4C3A",
+              color: "#144D2F",
             }}
           >
             OWL&apos;s Nest
@@ -76,7 +76,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 cursor: "pointer",
                 borderRadius: "0.5rem",
                 border: "none",
-                backgroundColor: "#0F4C3A",
+                backgroundColor: "#144D2F",
                 color: "#ffffff",
                 padding: "0.55rem 1rem",
                 fontSize: "0.875rem",
@@ -91,7 +91,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 display: "inline-flex",
                 alignItems: "center",
                 borderRadius: "0.5rem",
-                border: "1px solid #E3E7E2",
+                border: "1px solid #E5E0D4",
                 backgroundColor: "#ffffff",
                 color: "#111815",
                 padding: "0.55rem 1rem",

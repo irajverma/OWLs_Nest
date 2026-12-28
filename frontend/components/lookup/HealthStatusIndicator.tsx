@@ -5,10 +5,10 @@ import { RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  checkBackendHealth,
+  checkProxyHealth,
   getHealthConnectionState,
   type HealthBadgeKind,
-  type HealthResponse,
+  type ProxyHealthResponse,
 } from "@/lib/api";
 
 const BADGE_VARIANTS: Record<
@@ -22,7 +22,7 @@ const BADGE_VARIANTS: Record<
 
 const DOT_CLASSES: Record<HealthBadgeKind, string> = {
   loading: "bg-amber-500 animate-pulse",
-  connected: "bg-emerald-500",
+  connected: "bg-emerald-600 dark:bg-emerald-400",
   disconnected: "bg-destructive",
 };
 
@@ -33,20 +33,20 @@ interface HealthStatusIndicatorProps {
 export function HealthStatusIndicator({
   compact = false,
 }: HealthStatusIndicatorProps) {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [health, setHealth] = useState<ProxyHealthResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const recheckHealth = () => {
     setLoading(true);
     setError(null);
-    checkBackendHealth()
+    checkProxyHealth()
       .then((data) => {
         setHealth(data);
       })
       .catch((err: unknown) => {
         setError(
-          err instanceof Error ? err.message : "Failed to connect to backend"
+          err instanceof Error ? err.message : "Lookup service check failed"
         );
         setHealth(null);
       })
@@ -57,7 +57,7 @@ export function HealthStatusIndicator({
 
   useEffect(() => {
     let ignore = false;
-    checkBackendHealth()
+    checkProxyHealth()
       .then((data) => {
         if (!ignore) {
           setHealth(data);
@@ -67,7 +67,7 @@ export function HealthStatusIndicator({
       .catch((err: unknown) => {
         if (!ignore) {
           setError(
-            err instanceof Error ? err.message : "Failed to connect to backend"
+            err instanceof Error ? err.message : "Lookup service check failed"
           );
           setHealth(null);
           setLoading(false);
@@ -80,34 +80,45 @@ export function HealthStatusIndicator({
   }, []);
 
   const connection = getHealthConnectionState(health, error, loading);
+  const displayLabel =
+    connection.badge === "connected"
+      ? "Service online"
+      : connection.badge === "loading"
+        ? "Checking status..."
+        : "Service unavailable";
+
+  const statusTooltip =
+    connection.badge === "connected"
+      ? "Product lookup service is available."
+      : connection.badge === "loading"
+        ? "Checking lookup service availability."
+        : "Product lookup service is currently unavailable.";
 
   if (compact) {
     return (
       <div
         role="status"
-        aria-label="Backend API service status"
+        aria-label="Lookup service status"
         className="flex flex-wrap items-center gap-2 text-xs"
       >
-        <span className="text-muted-foreground">System status:</span>
-        <Badge variant={BADGE_VARIANTS[connection.badge]} className="h-6 px-2 text-[11px]">
+        <Badge
+          variant={BADGE_VARIANTS[connection.badge]}
+          className="h-6 px-2.5 text-[11px]"
+          title={statusTooltip}
+        >
           <span
             aria-hidden="true"
             className={`size-1.5 rounded-full ${DOT_CLASSES[connection.badge]}`}
           />
-          {connection.label}
+          {displayLabel}
         </Badge>
-        {health && (
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {health.service} v{health.version}
-          </span>
-        )}
         <Button
           type="button"
           variant="ghost"
           size="xs"
           onClick={recheckHealth}
           disabled={loading}
-          aria-label="Recheck backend API health"
+          aria-label="Recheck lookup service status"
           className="h-6 px-2 text-[11px] text-muted-foreground"
         >
           <RefreshCw
@@ -116,35 +127,25 @@ export function HealthStatusIndicator({
           />
           <span>{loading ? "Checking" : "Recheck"}</span>
         </Button>
-        {error && (
-          <span className="font-mono text-[11px] text-danger-fg wrap-anywhere">
-            ({error})
-          </span>
-        )}
       </div>
     );
   }
 
   return (
     <section
-      aria-label="Backend API service status"
+      aria-label="Lookup service status"
       className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-medium text-foreground">API status</span>
-          <Badge variant={BADGE_VARIANTS[connection.badge]}>
+          <span className="font-medium text-foreground">Lookup service</span>
+          <Badge variant={BADGE_VARIANTS[connection.badge]} title={statusTooltip}>
             <span
               aria-hidden="true"
               className={`size-1.5 rounded-full ${DOT_CLASSES[connection.badge]}`}
             />
-            {connection.label}
+            {displayLabel}
           </Badge>
-          {health && (
-            <span className="font-mono text-muted-foreground">
-              {health.service} v{health.version}
-            </span>
-          )}
         </div>
 
         <Button
@@ -158,18 +159,9 @@ export function HealthStatusIndicator({
             className={loading ? "animate-spin" : undefined}
             aria-hidden="true"
           />
-          <span>{loading ? "Checking..." : "Check /health"}</span>
+          <span>{loading ? "Checking..." : "Recheck"}</span>
         </Button>
       </div>
-
-      {error && (
-        <p
-          role="status"
-          className="mt-2 font-mono text-danger-fg wrap-anywhere"
-        >
-          {error}
-        </p>
-      )}
     </section>
   );
 }

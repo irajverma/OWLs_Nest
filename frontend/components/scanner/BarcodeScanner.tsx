@@ -278,7 +278,7 @@ export function BarcodeScanner() {
               </div>
             )}
 
-            <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface-subtle sm:aspect-video">
+            <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-[#121C16] text-white sm:aspect-video">
               <video
                 ref={videoRef}
                 playsInline
@@ -295,27 +295,30 @@ export function BarcodeScanner() {
               {isScanning && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/15 p-6"
+                  className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/15 p-6"
                 >
-                  <div className="relative h-32 w-full max-w-sm rounded-2xl border border-white/30 bg-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]">
-                    <span className="absolute -top-0.5 -left-0.5 size-5 rounded-tl-xl border-t-3 border-l-3 border-emerald-400" />
-                    <span className="absolute -top-0.5 -right-0.5 size-5 rounded-tr-xl border-t-3 border-r-3 border-emerald-400" />
-                    <span className="absolute -bottom-0.5 -left-0.5 size-5 rounded-bl-xl border-b-3 border-l-3 border-emerald-400" />
-                    <span className="absolute -right-0.5 -bottom-0.5 size-5 rounded-br-xl border-r-3 border-b-3 border-emerald-400" />
+                  <div className="relative h-32 w-full max-w-sm rounded-2xl border border-white/25 bg-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]">
+                    <span className="absolute -top-0.5 -left-0.5 size-6 rounded-tl-xl border-t-3 border-l-3 border-emerald-400" />
+                    <span className="absolute -top-0.5 -right-0.5 size-6 rounded-tr-xl border-t-3 border-r-3 border-emerald-400" />
+                    <span className="absolute -bottom-0.5 -left-0.5 size-6 rounded-bl-xl border-b-3 border-l-3 border-emerald-400" />
+                    <span className="absolute -right-0.5 -bottom-0.5 size-6 rounded-br-xl border-r-3 border-b-3 border-emerald-400" />
                   </div>
+                  <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white/95 backdrop-blur-xs">
+                    Point your camera at the barcode
+                  </span>
                 </div>
               )}
 
               {status === "idle" && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                  <div className="inline-flex size-12 items-center justify-center rounded-2xl border border-primary/20 bg-accent text-primary shadow-2xs">
-                    <Camera className="size-5" aria-hidden="true" />
+                  <div className="relative inline-flex size-16 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 shadow-2xs">
+                    <Camera className="size-7" aria-hidden="true" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-sm font-semibold text-foreground">
-                      Camera is ready
+                    <p className="text-sm font-bold text-white">
+                      Point your camera at the barcode
                     </p>
-                    <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+                    <p className="max-w-sm text-xs leading-relaxed text-white/75">
                       {preferredFacingMode === "environment"
                         ? "Defaults to your rear-facing camera for packaged food labels."
                         : "Defaults to your user-facing webcam and verifies camera direction."}
@@ -362,7 +365,7 @@ export function BarcodeScanner() {
               )}
 
               {errorInfo !== null && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-background/95 p-6 text-center">
                   <div className="inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-muted-foreground shadow-2xs">
                     {status === "camera_api_unavailable" || status === "no_camera" ? (
                       <VideoOff className="size-5" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, HelpCircle, Info, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertTriangle, HelpCircle, ShieldAlert, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -16,13 +16,15 @@ interface NutritionScoreSectionProps {
   scoring: ProductScoringResponse | null;
 }
 
-const GRADE_BADGE_CLASSES: Readonly<Record<GradeBand, string>> = {
-  A: "border-success-border bg-success-bg text-success-fg",
-  B: "border-lime-600/35 bg-lime-600/15 text-lime-800 dark:text-lime-300",
-  C: "border-warning-border bg-warning-bg text-warning-fg",
-  D: "border-orange-500/35 bg-orange-500/15 text-orange-800 dark:text-orange-300",
-  E: "border-danger-border bg-danger-bg text-danger-fg",
+const GRADE_MEDALLION_CLASSES: Readonly<Record<GradeBand, string>> = {
+  A: "bg-[#15803D] ring-[#15803D]/25",
+  B: "bg-[#65A30D] ring-[#65A30D]/25",
+  C: "bg-[#D97706] ring-[#D97706]/25",
+  D: "bg-[#EA580C] ring-[#EA580C]/25",
+  E: "bg-[#DC2626] ring-[#DC2626]/25",
 };
+
+const REFERENCE_BANDS = ["A", "B", "C", "D", "E"] as const;
 
 const WARNING_LABELS: Readonly<Record<string, string>> = {
   sodium_derived_from_salt: "Sodium derived from reported salt (salt ÷ 2.5).",
@@ -107,7 +109,7 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
           </div>
           <Link
             href="/about/scoring"
-            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
           >
             <HelpCircle className="size-3.5" aria-hidden="true" />
             Scoring methodology
@@ -118,24 +120,47 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
           {summary.status === "unavailable" && (
             <div
               role="status"
-              className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle p-4 text-sm"
+              className="flex flex-col gap-4 rounded-2xl border border-border bg-surface-subtle/75 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="font-semibold text-foreground">{summary.scoreHeadline}</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {summary.unavailableReasonNotice}
-                </p>
+              <div className="flex items-start gap-3">
+                <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card font-heading text-sm font-bold text-muted-foreground">
+                  —
+                </span>
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-foreground">
+                    {summary.scoreHeadline}
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {summary.unavailableReasonNotice}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5 self-start rounded-full border border-border bg-card px-3 py-1.5 sm:self-center">
+                <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+                  Scale:
+                </span>
+                {REFERENCE_BANDS.map((letter) => (
+                  <span
+                    key={letter}
+                    aria-hidden="true"
+                    className="inline-flex size-5 items-center justify-center rounded-full bg-muted font-heading text-[10px] font-bold text-muted-foreground"
+                  >
+                    {letter}
+                  </span>
+                ))}
               </div>
             </div>
           )}
 
           {summary.status === "withheld" && summary.withholding && (
-            <div className="space-y-3 rounded-xl border border-warning-border bg-warning-bg p-4">
+            <div className="space-y-3 rounded-2xl border border-warning-border bg-warning-bg p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="size-4 shrink-0 text-warning-fg" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-foreground">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-card text-warning-fg shadow-2xs">
+                    <ShieldAlert className="size-4.5" aria-hidden="true" />
+                  </span>
+                  <p className="text-sm font-bold text-foreground">
                     {summary.withholding.title}
                   </p>
                 </div>
@@ -167,31 +192,36 @@ export function NutritionScoreSection({ scoring }: NutritionScoreSectionProps) {
 
           {(summary.status === "point" || summary.status === "interval") && (
             <div className="space-y-4">
-              <div className="flex flex-col gap-4 rounded-xl border border-border bg-surface-subtle/80 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
-                      {summary.scoreHeadline}
+              <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface-subtle/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-4">
+                  {summary.status === "point" && summary.grade ? (
+                    <span
+                      className={`inline-flex size-14 shrink-0 items-center justify-center rounded-full font-heading text-2xl font-extrabold text-white shadow-sm ring-4 ${GRADE_MEDALLION_CLASSES[summary.grade]}`}
+                    >
+                      {summary.grade}
                     </span>
-                    {summary.status === "point" && summary.grade && (
-                      <span
-                        className={`inline-flex items-center rounded-full border px-3 py-0.5 text-sm font-bold ${GRADE_BADGE_CLASSES[summary.grade]}`}
-                      >
-                        {summary.gradeHeadline}
+                  ) : (
+                    <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-primary font-heading text-sm font-extrabold text-primary-foreground shadow-sm">
+                      {summary.gradeMin ?? "?"}–{summary.gradeMax ?? "?"}
+                    </span>
+                  )}
+
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
+                        {summary.scoreHeadline}
                       </span>
-                    )}
-                    {summary.status === "interval" && (
                       <Badge variant="secondary">{summary.gradeHeadline}</Badge>
-                    )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {summary.profileLabel ?? "Active scoring profile"}
+                      {summary.engineLabel ? ` · ${summary.engineLabel}` : ""}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {summary.profileLabel ?? "Active scoring profile"}
-                    {summary.engineLabel ? ` · ${summary.engineLabel}` : ""}
-                  </p>
                 </div>
 
                 <div className="w-full max-w-xs space-y-2">
-                  <div className="flex justify-between text-[11px] font-mono text-muted-foreground tabular-nums">
+                  <div className="flex justify-between font-mono text-[11px] text-muted-foreground tabular-nums">
                     <span>0 (E)</span>
                     <span>Quality scale</span>
                     <span>100 (A)</span>

@@ -20,31 +20,31 @@ const GRADE_BANDS = [
   {
     grade: "A",
     range: "80.00 – 100.00",
-    barClass: "bg-emerald-600 dark:bg-emerald-500",
+    barClass: "bg-[#15803D]",
     tone: "border-success-border bg-success-bg text-success-fg",
   },
   {
     grade: "B",
     range: "60.00 – 79.99",
-    barClass: "bg-lime-600 dark:bg-lime-500",
+    barClass: "bg-[#65A30D]",
     tone: "border-lime-600/30 bg-lime-600/10 text-lime-800 dark:text-lime-300",
   },
   {
     grade: "C",
     range: "40.00 – 59.99",
-    barClass: "bg-amber-500",
+    barClass: "bg-[#D97706]",
     tone: "border-warning-border bg-warning-bg text-warning-fg",
   },
   {
     grade: "D",
     range: "20.00 – 39.99",
-    barClass: "bg-orange-500",
+    barClass: "bg-[#EA580C]",
     tone: "border-orange-500/30 bg-orange-500/10 text-orange-800 dark:text-orange-300",
   },
   {
     grade: "E",
     range: "0.00 – 19.99",
-    barClass: "bg-red-600 dark:bg-red-500",
+    barClass: "bg-[#DC2626]",
     tone: "border-danger-border bg-danger-bg text-danger-fg",
   },
 ] as const;
@@ -205,7 +205,15 @@ export default function ScoringMethodologyPage() {
                     key={band.grade}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-medium ${band.tone}`}
                   >
-                    <span className="font-bold">Grade {band.grade}</span>
+                    <span className="inline-flex items-center gap-2 font-bold">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex size-5 items-center justify-center rounded-full font-heading text-[11px] font-extrabold text-white ${band.barClass}`}
+                      >
+                        {band.grade}
+                      </span>
+                      Grade {band.grade}
+                    </span>
                     <span className="font-mono tabular-nums">{band.range}</span>
                   </div>
                 ))}

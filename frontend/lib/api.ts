@@ -37,6 +37,15 @@ export interface HealthResponse {
   version: string;
 }
 
+export interface ProxyHealthResponse {
+  status: "ok";
+  backend: "reachable";
+  database: "not_checked";
+  service: string;
+  version: string;
+  note: string;
+}
+
 export type HealthBadgeKind = "loading" | "connected" | "disconnected";
 
 export interface HealthConnectionState {
@@ -421,6 +430,63 @@ export async function checkBackendHealth(
   }
 
   return parseHealthResponse(data);
+}
+
+/**
+ * Strictly validates the same-origin GET /api/health proxy envelope,
+ * ensuring backend HTTP liveness remains distinct from database readiness.
+ */
+export function parseProxyHealthResponse(payload: unknown): ProxyHealthResponse {
+  const base = parseHealthResponse(payload);
+  const record = payload as Record<string, unknown>;
+  if (record.backend !== "reachable") {
+    throw new Error("Unexpected proxy health response: backend is not reachable");
+  }
+  if (record.database !== "not_checked") {
+    throw new Error(
+      "Unexpected proxy health response: database readiness must remain distinct ('not_checked')"
+    );
+  }
+  const note =
+    typeof record.note === "string" && record.note.trim() !== ""
+      ? record.note
+      : "Backend HTTP liveness verified; database readiness checked separately.";
+  return {
+    status: "ok",
+    backend: "reachable",
+    database: "not_checked",
+    service: base.service,
+    version: base.version,
+    note,
+  };
+}
+
+export async function checkProxyHealth(
+  fetchImpl: typeof fetch = fetch
+): Promise<ProxyHealthResponse> {
+  const res = await fetchImpl("/api/health", {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  });
+
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(`Health check failed with status ${res.status}`);
+  }
+
+  if (!res.ok) {
+    if (isPlainObject(data) && typeof data.error === "string" && data.error.trim() !== "") {
+      throw new Error(data.error);
+    }
+    throw new Error(`Health check failed with status: ${res.status}`);
+  }
+
+  return parseProxyHealthResponse(data);
 }
 
 function parseNutritionValue(raw: unknown, idx: number): NutritionValueResponse {

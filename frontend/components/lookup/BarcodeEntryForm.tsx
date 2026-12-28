@@ -7,13 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { safeValidateBarcode } from "@/lib/barcode";
 
-const SAMPLE_BARCODES: readonly { code: string; name: string; format: string }[] = [
-  { code: "8901058003017", name: "Maggi Pazzta Masala Penne", format: "EAN-13" },
-  { code: "3017620422003", name: "Nutella Hazelnut Spread", format: "EAN-13" },
-  { code: "89080795", name: "Maggi Masala Magic", format: "EAN-8" },
+const SAMPLE_BARCODES: readonly { code: string; name: string }[] = [
+  { code: "8901058003017", name: "Maggi Pazzta Masala Penne" },
+  { code: "89080795", name: "Maggi masala magic" },
+  { code: "8901414000056", name: "Aloo bhujia" },
 ];
 
-export function BarcodeEntryForm() {
+interface BarcodeEntryFormProps {
+  compactHero?: boolean;
+}
+
+export function BarcodeEntryForm({ compactHero = false }: BarcodeEntryFormProps) {
   const router = useRouter();
   const inputId = useId();
   const helpId = useId();
@@ -91,19 +95,23 @@ export function BarcodeEntryForm() {
       onSubmit={handleSubmit}
       noValidate
       aria-busy={isBusy}
-      className="space-y-4"
+      className={compactHero ? "space-y-2.5" : "space-y-4"}
       aria-label="Product barcode lookup form"
     >
       <div className="space-y-2">
         <label
           htmlFor={inputId}
-          className="block text-sm font-medium text-foreground"
+          className={
+            compactHero
+              ? "sr-only"
+              : "block text-sm font-medium text-foreground"
+          }
         >
           Barcode number
         </label>
 
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <div className="relative flex-1">
+        <div className="flex flex-col gap-2 rounded-2xl border border-input bg-card p-1.5 shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25 sm:flex-row sm:items-center sm:rounded-full">
+          <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -117,20 +125,22 @@ export function BarcodeEntryForm() {
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="Enter 8, 12, 13, or 14 digit barcode (e.g. 8901058003017)"
+              placeholder="Enter barcode number"
               value={rawBarcode}
               onChange={(event) => handleChange(event.target.value)}
               disabled={isBusy}
               aria-invalid={validationError !== null}
               aria-describedby={describedBy}
-              className="pr-10 pl-10 font-mono tracking-wide tabular-nums"
+              className={`h-10 border-0 bg-transparent pl-10 font-mono text-sm tracking-wide tabular-nums shadow-none placeholder:font-sans placeholder:tracking-normal focus-visible:ring-0 sm:h-9 ${
+                rawBarcode.length > 0 && !isBusy ? "pr-9" : "pr-3"
+              }`}
             />
             {rawBarcode.length > 0 && !isBusy && (
               <button
                 type="button"
                 onClick={handleClear}
                 aria-label="Clear barcode input"
-                className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -141,25 +151,26 @@ export function BarcodeEntryForm() {
             type="submit"
             disabled={isBusy}
             size="lg"
-            className="h-11 w-full shrink-0 px-5 sm:w-auto"
+            aria-label={isBusy ? "Looking up product" : "Look up barcode"}
+            className="h-10 w-full shrink-0 rounded-xl px-4 sm:h-9 sm:w-auto sm:rounded-full"
           >
             {isBusy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                <span>Looking up...</span>
+                <span className="hidden sm:inline">Looking up...</span>
               </>
             ) : (
               <>
-                <span>Inspect product</span>
+                <span>Inspect</span>
                 <ArrowRight className="size-4" aria-hidden="true" />
               </>
             )}
           </Button>
         </div>
 
-        <p id={helpId} className="text-xs text-muted-foreground leading-relaxed">
-          Supports GS1 EAN-8, UPC-A, EAN-13, and GTIN-14 barcodes. Verified locally
-          before querying the product cache and Open Food Facts v3.
+        <p id={helpId} className="px-2 text-xs text-muted-foreground leading-relaxed">
+          Validates EAN-8, UPC-A, EAN-13, and GTIN-14 barcodes locally before
+          querying the backend cache and Open Food Facts.
         </p>
 
         {validationError !== null && (
@@ -167,7 +178,7 @@ export function BarcodeEntryForm() {
             id={errorId}
             role="alert"
             aria-live="polite"
-            className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-fg"
+            className="flex items-start gap-2 rounded-2xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-sm text-danger-fg"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>{validationError}</span>
@@ -175,27 +186,29 @@ export function BarcodeEntryForm() {
         )}
       </div>
 
-      <div className="space-y-1.5 pt-1">
-        <p className="text-xs font-medium text-muted-foreground">
-          Try a sample product:
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          {SAMPLE_BARCODES.map((sample) => (
-            <button
-              key={sample.code}
-              type="button"
-              disabled={isBusy}
-              onClick={() => handleSampleSelect(sample.code)}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
-            >
-              <span className="font-medium text-foreground">{sample.name}</span>
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                {sample.code}
-              </span>
-            </button>
-          ))}
+      {!compactHero && (
+        <div className="space-y-1.5 pt-1">
+          <p className="text-xs font-medium text-muted-foreground">
+            Quick-fill example barcodes:
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {SAMPLE_BARCODES.map((sample) => (
+              <button
+                key={sample.code}
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleSampleSelect(sample.code)}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs transition-colors hover:border-primary/40 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+              >
+                <span className="font-medium text-foreground">{sample.name}</span>
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {sample.code}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </form>
   );
 }

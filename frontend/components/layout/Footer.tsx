@@ -3,7 +3,7 @@ import { HealthStatusIndicator } from "@/components/lookup/HealthStatusIndicator
 
 export function Footer() {
   return (
-    <footer className="mt-auto border-t border-border bg-surface-subtle/80">
+    <footer className="mt-auto border-t border-border bg-surface-subtle/90">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted-foreground sm:px-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-medium text-foreground/90">
@@ -20,7 +20,7 @@ export function Footer() {
           deployment and provisional where enabled; read the{" "}
           <Link
             href="/about/scoring"
-            className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+            className="font-semibold text-foreground underline underline-offset-4 hover:text-primary"
           >
             scoring methodology &amp; limitations
           </Link>

@@ -76,11 +76,11 @@ function getMicroBarPercent(
   if (!Number.isFinite(n) || n <= 0) {
     return null;
   }
-  if (row.unit === "g" && n <= 100) {
-    return Math.min(100, Math.max(3, Math.round(n)));
+  if (row.unit === "g" && n >= 3 && n <= 100) {
+    return Math.min(100, Math.round(n));
   }
-  if (row.unit === "kcal" && n <= 900) {
-    return Math.min(100, Math.max(3, Math.round((n / 900) * 100)));
+  if (row.unit === "kcal" && n >= 27 && n <= 900) {
+    return Math.min(100, Math.round((n / 900) * 100));
   }
   return null;
 }

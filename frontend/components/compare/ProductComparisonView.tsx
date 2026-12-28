@@ -23,15 +23,25 @@ import {
 } from "@/lib/compare";
 import {
   formatDisplayDecimal,
+  formatScoringSummary,
   type FormattedNutritionRow,
   type FormattedScoringSummary,
 } from "@/lib/formatters";
 import type { ProductRouteViewModel } from "@/lib/product-view";
+import type { GradeBand } from "@/lib/types";
 
 interface ProductComparisonViewProps {
   left: ProductRouteViewModel | null;
   right: ProductRouteViewModel | null;
 }
+
+const GRADE_CIRCLE_BG: Readonly<Record<GradeBand, string>> = {
+  A: "bg-[#15803D]",
+  B: "bg-[#65A30D]",
+  C: "bg-[#D97706]",
+  D: "bg-[#EA580C]",
+  E: "bg-[#DC2626]",
+};
 
 function renderCellDisplay(row: FormattedNutritionRow | null): {
   text: string;
@@ -40,10 +50,11 @@ function renderCellDisplay(row: FormattedNutritionRow | null): {
   if (!row) {
     return { text: "Not reported", tone: "missing" };
   }
+  const nbUnit = row.unit ? `\u00A0${row.unit}` : "";
   if (row.isAvailable && row.value !== null) {
     const clean = formatDisplayDecimal(row.value) ?? row.value;
     return {
-      text: row.unit ? `${clean} ${row.unit}` : clean,
+      text: `${clean}${nbUnit}`,
       tone: "available",
     };
   }
@@ -53,7 +64,7 @@ function renderCellDisplay(row: FormattedNutritionRow | null): {
       : null;
     return {
       text: reported
-        ? `Conflicting (${reported}${row.unit ? ` ${row.unit}` : ""})`
+        ? `Conflicting (${reported}${nbUnit})`
         : "Conflicting",
       tone: "conflicting",
     };
@@ -94,8 +105,8 @@ function getRelativePairWidths(
     return null;
   }
   return {
-    leftPct: Math.round((lv / max) * 100),
-    rightPct: Math.round((rv / max) * 100),
+    leftPct: lv === 0 ? 0 : Math.max(4, Math.round((lv / max) * 100)),
+    rightPct: rv === 0 ? 0 : Math.max(4, Math.round((rv / max) * 100)),
   };
 }
 
@@ -115,6 +126,24 @@ function ScoringPillSummary({ scoring }: { scoring: FormattedScoringSummary }) {
       {scoring.scoreHeadline} · {scoring.gradeHeadline}
     </Badge>
   );
+}
+
+function ScoringMedallionBadge({ scoring }: { scoring: FormattedScoringSummary }) {
+  if (scoring.status === "point" && scoring.grade) {
+    return (
+      <div className="inline-flex items-center gap-2">
+        <span
+          className={`inline-flex size-8 items-center justify-center rounded-full font-heading text-sm font-extrabold text-white ${GRADE_CIRCLE_BG[scoring.grade]}`}
+        >
+          {scoring.grade}
+        </span>
+        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+          {scoring.scoreHeadline}
+        </span>
+      </div>
+    );
+  }
+  return <ScoringPillSummary scoring={scoring} />;
 }
 
 function SideSummarySlot({
@@ -163,21 +192,25 @@ function SideSummarySlot({
   const { product } = view;
   const displayName = product.identity.name?.trim() || "Unnamed food product";
   const displayBrand = product.identity.brand?.trim() || "Brand not reported";
+  const scoringSummary = formatScoringSummary(product.scoring);
 
   return (
     <Card className="min-w-0">
       <CardHeader className="min-w-0 pb-3">
-        <div className="flex items-start gap-3.5">
-          <ProductImage
-            imageUrl={product.identity.image_url}
-            thumbUrl={product.identity.image_thumb_url}
-            alt={displayName}
-            size="sm"
-            priority
-          />
+        <div className="flex items-start gap-4">
+          <div className="shrink-0 rounded-2xl border border-border bg-surface-subtle p-1.5">
+            <ProductImage
+              imageUrl={product.identity.image_url}
+              thumbUrl={product.identity.image_thumb_url}
+              alt={displayName}
+              size="sm"
+              priority
+              className="size-20 border-0 bg-card shadow-none"
+            />
+          </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold tracking-wide text-primary uppercase">
+              <span className="text-[11px] font-bold tracking-wide text-primary uppercase">
                 {slotLabel}
               </span>
               <Badge variant="outline" className="font-mono text-[11px] wrap-anywhere tabular-nums">
@@ -195,15 +228,19 @@ function SideSummarySlot({
         </div>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {product.provenance.freshness_warning && (
             <Badge variant="warning">Stale cache</Badge>
           )}
-          <ScoringPillSummary scoring={buildPairwiseSideScoring(product)} />
+          <ScoringMedallionBadge scoring={scoringSummary} />
         </div>
         <Link
           href={`/product/${encodeURIComponent(product.barcode)}`}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({
+            variant: "outline",
+            size: "sm",
+            className: "rounded-full",
+          })}
         >
           Full report
           <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -211,15 +248,6 @@ function SideSummarySlot({
       </CardContent>
     </Card>
   );
-}
-
-function buildPairwiseSideScoring(
-  product: Extract<ProductRouteViewModel, { kind: "ok" }>["product"]
-): FormattedScoringSummary {
-  return buildPairwiseComparison(
-    { kind: "ok", submittedBarcode: product.barcode, product },
-    { kind: "ok", submittedBarcode: product.barcode, product }
-  )!.left.scoring;
 }
 
 function AllergenSnapshotCard({
@@ -230,9 +258,9 @@ function AllergenSnapshotCard({
   side: SideComparisonSnapshot;
 }) {
   return (
-    <div className="min-w-0 space-y-3 rounded-xl border border-border bg-surface-subtle/70 p-4 text-xs">
+    <div className="min-w-0 space-y-3 rounded-2xl border border-border bg-surface-subtle/75 p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-foreground">{label}</p>
+        <p className="text-sm font-bold text-foreground">{label}</p>
         <Badge variant="outline" className="font-mono tabular-nums">
           {side.dataQuality.sourceCompletenessPercentLabel ?? "Completeness N/A"}
         </Badge>
@@ -299,15 +327,23 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
 
   return (
     <div className="min-w-0 space-y-6">
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr] md:items-center">
         <SideSummarySlot slotLabel="Product A" view={left} />
+        <div className="flex justify-center">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-10 items-center justify-center rounded-full border border-border bg-accent font-heading text-xs font-extrabold tracking-wider text-accent-foreground shadow-2xs"
+          >
+            VS
+          </span>
+        </div>
         <SideSummarySlot slotLabel="Product B" view={right} />
       </div>
 
       {comparison === null && (left !== null || right !== null) && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs text-muted-foreground"
+          className="flex items-start gap-2.5 rounded-2xl border border-border bg-surface-subtle px-4 py-3 text-xs text-muted-foreground"
         >
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p>
@@ -322,7 +358,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
           {comparison.sameProduct && (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground"
+              className="flex items-start gap-2.5 rounded-2xl border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground"
             >
               <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <p>
@@ -335,7 +371,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
           {comparison.hasBasisMismatch && comparison.basisMismatchReason && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+              className="flex items-start gap-2.5 rounded-2xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <div>
@@ -359,7 +395,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
               </div>
               <Link
                 href="/about/scoring"
-                className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
               >
                 <HelpCircle className="size-3.5" aria-hidden="true" />
                 Methodology
@@ -463,7 +499,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                             <td key={colIdx} className={`${pad} py-3 align-top`}>
                               <div className="space-y-1.5">
                                 {cell.tone === "conflicting" || cell.tone === "invalid" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-warning-border bg-warning-bg px-2 py-0.5 font-mono text-xs font-medium text-warning-fg tabular-nums">
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-bg px-2.5 py-0.5 font-mono text-xs font-medium text-warning-fg tabular-nums">
                                     <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
                                     {cell.text}
                                   </span>
@@ -483,7 +519,7 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                                   >
                                     <div
                                       className="h-full rounded-full bg-primary/75"
-                                      style={{ width: `${Math.max(4, pct)}%` }}
+                                      style={{ width: `${pct}%` }}
                                     />
                                   </div>
                                 )}
@@ -503,41 +539,46 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                   const leftCell = renderCellDisplay(row.left);
                   const rightCell = renderCellDisplay(row.right);
                   return (
-                    <div key={row.nutrientKey} className="space-y-2 px-4 py-3 text-xs">
-                      <p className="font-semibold text-foreground">{row.label}</p>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="min-w-0 space-y-0.5">
-                          <span className="block text-[11px] text-muted-foreground">
-                            A ({comparison.left.primaryBasis ?? "N/A"})
-                          </span>
-                          <span
-                            className={`font-mono wrap-anywhere tabular-nums ${
-                              leftCell.tone === "conflicting" || leftCell.tone === "invalid"
-                                ? "font-semibold text-warning-fg"
-                                : leftCell.tone === "missing"
-                                  ? "font-sans italic text-muted-foreground"
-                                  : "font-semibold text-foreground"
-                            }`}
+                    <div key={row.nutrientKey} className="space-y-2.5 px-4 py-3.5 text-xs">
+                      <p className="text-[13px] font-semibold text-foreground">{row.label}</p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {(
+                          [
+                            [
+                              "Product A",
+                              comparison.left.primaryBasisLabel ?? "N/A",
+                              leftCell,
+                            ],
+                            [
+                              "Product B",
+                              comparison.right.primaryBasisLabel ?? "N/A",
+                              rightCell,
+                            ],
+                          ] as const
+                        ).map(([sideLabel, basisText, cell]) => (
+                          <div
+                            key={sideLabel}
+                            className="min-w-0 space-y-1 rounded-xl bg-surface-subtle/75 px-3 py-2"
                           >
-                            {leftCell.text}
-                          </span>
-                        </div>
-                        <div className="min-w-0 space-y-0.5">
-                          <span className="block text-[11px] text-muted-foreground">
-                            B ({comparison.right.primaryBasis ?? "N/A"})
-                          </span>
-                          <span
-                            className={`font-mono wrap-anywhere tabular-nums ${
-                              rightCell.tone === "conflicting" || rightCell.tone === "invalid"
-                                ? "font-semibold text-warning-fg"
-                                : rightCell.tone === "missing"
-                                  ? "font-sans italic text-muted-foreground"
-                                  : "font-semibold text-foreground"
-                            }`}
-                          >
-                            {rightCell.text}
-                          </span>
-                        </div>
+                            <span className="block text-[11px] font-medium text-muted-foreground">
+                              {sideLabel} · {basisText}
+                            </span>
+                            {cell.tone === "conflicting" || cell.tone === "invalid" ? (
+                              <span className="inline-flex max-w-full items-start gap-1.5 rounded-md border border-warning-border bg-warning-bg px-2 py-1 font-mono text-[11px] font-semibold text-warning-fg wrap-anywhere tabular-nums">
+                                <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                                <span>{cell.text}</span>
+                              </span>
+                            ) : cell.tone === "missing" ? (
+                              <span className="block text-xs italic text-muted-foreground wrap-anywhere">
+                                {cell.text}
+                              </span>
+                            ) : (
+                              <span className="block font-mono text-xs font-semibold text-foreground wrap-anywhere tabular-nums">
+                                {cell.text}
+                              </span>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );

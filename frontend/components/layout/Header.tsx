@@ -17,7 +17,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   {
     href: "/",
-    label: "Lookup",
+    label: "Home",
     isActive: (p) => p === "/" || p.startsWith("/product"),
   },
   {
@@ -42,7 +42,7 @@ function NavLinkList({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Primary navigation"
-      className="flex items-center gap-0.5 sm:gap-1"
+      className="flex items-center gap-0.5 sm:gap-1.5"
     >
       {NAV_ITEMS.map((item) => {
         const active = pathname !== null && item.isActive(pathname);
@@ -52,10 +52,10 @@ function NavLinkList({ pathname }: { pathname: string | null }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "whitespace-nowrap rounded-lg px-1.5 py-1 text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:py-1.5 sm:text-sm",
+              "whitespace-nowrap rounded-full px-1.5 py-1 text-[11px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5 sm:py-1.5 sm:text-sm",
               active
-                ? "bg-accent text-accent-foreground font-semibold"
-                : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-card/80 hover:text-foreground"
             )}
           >
             {item.shortLabel ? (
@@ -80,24 +80,24 @@ function ActiveNavLinks() {
 
 export function Header() {
   return (
-    <header className="sticky top-0 z-30 border-b border-border/90 bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:h-16 sm:gap-4 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/92 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-1 px-2.5 sm:h-16 sm:gap-4 sm:px-6">
         <Link
           href="/"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2"
         >
           <span
             aria-hidden="true"
-            className="inline-flex size-7 items-center justify-center rounded-lg border border-primary/20 bg-accent text-primary shadow-2xs sm:size-9"
+            className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs sm:size-9"
           >
-            <OwlMark className="size-4 sm:size-5" />
+            <OwlMark className="size-3.5 sm:size-5" />
           </span>
           <div className="flex flex-col leading-none">
-            <span className="font-heading text-[13px] font-bold tracking-tight text-foreground sm:text-base">
+            <span className="font-heading text-[13px] font-extrabold tracking-tight text-foreground sm:text-base">
               OWL&apos;s Nest
             </span>
-            <span className="hidden text-[11px] text-muted-foreground sm:block">
-              Nutrition &amp; Label Intelligence
+            <span className="hidden text-[11px] font-medium text-muted-foreground sm:block">
+              Food Label Intelligence
             </span>
           </div>
         </Link>
@@ -107,7 +107,7 @@ export function Header() {
             <ActiveNavLinks />
           </Suspense>
 
-          <ThemeToggle className="ml-0.5" />
+          <ThemeToggle className="ml-0.5 rounded-full" />
         </div>
       </div>
     </header>

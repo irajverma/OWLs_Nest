@@ -23,8 +23,7 @@ const geistMono = Geist_Mono({
 const THEME_INIT_SCRIPT = `(() => {
   try {
     const saved = localStorage.getItem('owls-nest-theme');
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (saved === 'dark' || (!saved && prefersDark)) {
+    if (saved === 'dark') {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');

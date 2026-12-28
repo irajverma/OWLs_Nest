@@ -239,3 +239,46 @@ test("UI redesign preserves safety visibility, mobile nutrition cards, and foote
   assert.match(dataQualitySection, /splitDataQualityWarnings/);
   assert.match(dataQualitySection, /Data quality alerts/);
 });
+
+test("V2 design keeps light-first default, /api/health SSRF lock, and honest ungraded homepage samples", () => {
+  const layout = readFrontendSource("app/layout.tsx");
+  assert.doesNotMatch(
+    layout,
+    /prefers-color-scheme:\s*dark/,
+    "First-load theme must default to sunlit light mode unless explicitly saved as dark"
+  );
+
+  const healthProxy = readFrontendSource("app/api/health/route.ts");
+  assert.match(healthProxy, /const targetUrl = `\$\{apiBaseUrl\}\/health`;/);
+  assert.doesNotMatch(healthProxy, /fetch\(\s*[^t][^a][^r][^g][^e][^t]/);
+  assert.match(healthProxy, /database:\s*["']not_checked["']/);
+  assert.match(healthProxy, /AbortSignal\.timeout/);
+
+  const homePage = readFrontendSource("app/page.tsx");
+  assert.match(homePage, /href="\/scan"/);
+  assert.match(homePage, /Scan with Camera/);
+  assert.match(homePage, /NutritionScoringGuide/);
+  assert.match(homePage, /SampleProductCards/);
+
+  const sampleCards = readFrontendSource(
+    "components/home/SampleProductCards.tsx"
+  );
+  assert.match(sampleCards, /8901058003017/);
+  assert.match(sampleCards, /89080795/);
+  assert.match(sampleCards, /8901414000056/);
+  assert.doesNotMatch(sampleCards, /Excellent Choice|Good source of vitamins/i);
+
+  const healthIndicator = readFrontendSource(
+    "components/lookup/HealthStatusIndicator.tsx"
+  );
+  assert.match(healthIndicator, /checkProxyHealth/);
+  assert.match(healthIndicator, /Service online/);
+  assert.doesNotMatch(healthIndicator, /200 OK|API liveness|DB readiness|DB not checked/);
+
+  const compareForm = readFrontendSource(
+    "components/compare/CompareClientForm.tsx"
+  );
+  assert.match(compareForm, /Try Pazzta vs\. Nutella/);
+  assert.match(compareForm, /setBarcodeA\("8901058003017"\)/);
+  assert.match(compareForm, /setBarcodeB\("3017620422003"\)/);
+});
