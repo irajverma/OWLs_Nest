@@ -162,23 +162,121 @@ _PLAIN_DAIRY_TAGS: frozenset[str] = frozenset(
         "en:plain-greek-yogurts",
         "en:unsweetened-yogurts",
         "en:unsweetened-milks",
+        "en:fat-free-plain-yogurts",
+        "en:greek-style-yogurts-plain",
+        "en:plain-cow-milk-yogurts",
+        "en:plain-goat-yogurts",
+        "en:plain-low-fat-yogurts",
+        "en:plain-low-fat-yogurts-with-uht-milk",
+        "en:plain-sheep-milk-yogurts",
+        "en:plain-stirred-yogurts",
+        "en:plain-yogurts-with-uht-milk",
+        "en:thermised-milk-plain-yogurts",
     }
 )
 _FLAVORED_OR_SWEETENED_DAIRY_TAGS: frozenset[str] = frozenset(
     {
         "en:flavored-milks",
+        "en:flavoured-milks",
         "en:chocolate-milks",
         "en:sweetened-milks",
+        "en:flavoured-buttermilks",
+        "en:strawberry-milks",
+        "en:vanilla-milks",
+        "en:evaporated-milks-with-sugar",
+        "en:whole-condensed-milk-with-sugar",
+        "en:plain-fermented-milk-drinks-with-sugar",
+        "en:sweetened-fermented-milk-drinks-with-l-casei",
         "en:flavored-yogurts",
+        "en:flavoured-yogurts",
+        "en:flavoured-yogurts-with-uht-milk",
+        "en:low-fat-flavoured-yogurts-with-uht-milk",
+        "en:thermised-milk-flavoured-yogurts",
         "en:fruit-yogurts",
+        "en:fruit-stirred-yogurts",
+        "en:fruit-yogurts-with-fruit-chunks",
         "en:sweetened-yogurts",
+        "en:plain-yogurt-with-sugar",
+        "en:plain-yogurt-drinks-with-sugar",
         "en:drinking-yogurts",
-        "en:dairy-desserts",
+        "en:yogurt-drinks",
+        "en:yogurt-drinks-with-sugar",
+        "en:flavoured-yogurt-drinks",
+        "en:flavoured-yogurt-drinks-with-sugar",
+        "en:fruit-flavoured-yogurt-drinks",
+        "en:raspberry-yogurt-drinks",
+        "en:strawberry-yogurt-drinks",
+        "en:vanilla-yogurt-drinks",
+        "en:yogurt-with-fruits-and-sugar",
+        "en:yogurts-with-fruits-and-sugar",
+        "en:yogurt-with-fruits-no-0-fat",
+        "en:yogurts-with-fruits-and-sugar-no-0-fat",
+        "en:yogurt-fruit-flavoured-with-sugar-no-0-fat",
+        "en:yogurts-high-in-protein-on-a-fruit-layer",
+        "en:greek-style-yogurts-on-a-bed-of-fruits",
+        "en:apple-yogurts",
+        "en:apricot-yogurts",
+        "en:banana-yogurts",
+        "en:blackberry-yogurts",
+        "en:blueberry-yogurts",
+        "en:caramel-yogurts",
+        "en:cherry-yogurts",
+        "en:chestnut-yogurts",
+        "en:chocolate-chunks-yogurts",
+        "en:coconut-yogurts",
+        "en:fig-yogurts",
+        "en:grapefruit-yogurts",
+        "en:hazelnut-yogurts",
+        "en:honey-yogurts",
+        "en:kiwifruit-yogurts",
+        "en:lemon-yogurts",
+        "en:mango-yogurts",
+        "en:multifruit-yoghurts",
+        "en:peach-yogurts",
+        "en:pear-yogurts",
+        "en:pineapple-yogurts",
+        "en:plum-yogurts",
+        "en:prune-yogurts",
+        "en:raspberry-yogurts",
+        "en:red-fruit-yoghurts",
+        "en:rhubarb-yogurts",
+        "en:stirred-vanilla-yogurt",
+        "en:strawberry-yogurts",
+        "en:vanilla-yogurt",
+        "en:fat-free-fermented-yogurt-with-cereals",
+        "en:fermented-milk-yogurt-with-cereals",
+        "en:yogurts-with-cereals",
+        "en:twin-pot-yogurts",
+        "fr:yaourts-a-la-confiture-de-lait",
+        "fr:yaourts-sucres-au-sucre-de-canne",
+        "ru:биойогурт-фруктово-ягодный",
+        "ru:йогурт-фруктово-ягодный",
+        "en:dairy-drinks",
+        "en:fermented-dairy-desserts",
+        "en:fermented-dairy-desserts-with-fruits",
+        "en:fermented-dairy-desserts-with-fruits-and-sweeteners",
+        "en:flavoured-fermented-dairy-desserts",
+        "en:sweetened-plain-bifidus-yogurts",
+        "en:flavoured-bifidus-yogurts",
+        "en:fruit-bifidus-yogurts",
+        "en:dairy-mousses",
+        "en:dairy-chocolate-desserts",
+        "en:creamy-puddings",
+        "en:custard-puddings",
+        "en:creme-brulee",
+        "en:crema-catalana",
         "en:ice-creams",
         "en:ice-creams-and-sorbets",
         "en:milkshakes",
+        "en:non-dairy-yogurts",
+        "en:plant-based-milk-alternatives",
+        "en:milk-substitutes",
     }
 )
+# In OFF taxonomy, en:yogurts inherits en:dairy-desserts as a structural ancestor.
+# Only veto en:dairy-desserts on non-yogurt dairy profiles (actual dairy desserts already
+# route to general_solid_foods_100g where applies_plain_dairy_lactose_attenuation is False).
+_NON_YOGURT_DESSERT_PARENT_VETO_TAGS: frozenset[str] = frozenset({"en:dairy-desserts"})
 
 
 def expand_canonical_tags_v3(raw_tags: Sequence[str]) -> frozenset[str]:
@@ -226,11 +324,17 @@ def resolve_effective_dairy_sugars_g(
         return raw_sugars_g, False, False
     if raw_sugars_g <= Decimal("0"):
         return raw_sugars_g, False, False
+    if s_in.has_disqualifying_sweetened_dairy_ingredients:
+        return raw_sugars_g, False, False
 
     expanded = expand_canonical_tags_v3(s_in.normalized_categories_tags)
     if not (expanded & _PLAIN_DAIRY_TAGS):
         return raw_sugars_g, False, False
     if expanded & _FLAVORED_OR_SWEETENED_DAIRY_TAGS:
+        return raw_sugars_g, False, False
+    if profile_spec.profile_id != "dairy_yogurts_100g" and (
+        expanded & _NON_YOGURT_DESSERT_PARENT_VETO_TAGS
+    ):
         return raw_sugars_g, False, False
     if contains_nns_evidence(tuple(sorted(expanded)), s_in.normalized_additives_tags):
         return raw_sugars_g, False, False
@@ -576,7 +680,9 @@ def evaluate_canonical_matrix(
 
     incomplete_neg = w_avail < w_cat_max
     active_caps: list[Decimal] = []
-    partial_ceiling_applies = profile_spec.forbid_grade_a_when_partial_negative and incomplete_neg
+    partial_ceiling_applies = profile_spec.forbid_grade_a_when_partial_negative and (
+        incomplete_neg or lactose_proxy_derived
+    )
     if partial_ceiling_applies:
         active_caps.append(profile_spec.partial_negative_max_score)
     if nns_applied:

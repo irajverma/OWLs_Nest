@@ -31,6 +31,49 @@ const BAND_TONE_CLASSES: Readonly<Record<GradeBand, string>> = {
   E: "border-danger-border bg-danger-bg text-danger-fg",
 };
 
+const CATEGORY_ENGINE_FAMILIES = [
+  {
+    family: "Everyday Solid Foods & Yogurts",
+    summary:
+      "Evaluates packaged snacks, cereals, pastas, sweets, ice cream (strictly per 100 g), fruit solids (excluding intrinsic fruit sugars), and dairy yogurts using calories, saturated fat, sugars, sodium, and applicable fiber/protein.",
+  },
+  {
+    family: "Drinks, Juices, Waters & NNS Beverages",
+    summary:
+      "Scores soft drinks and juices per declared 100 ml or 100 g. Plain drinking water gets an 8.0 / 10 clean-hydration baseline (with sodium deducted). Drinks with non-nutritive sweeteners receive a penalty and stay capped below the top tier.",
+  },
+  {
+    family: "Dairy & Plant-Based Milks",
+    summary:
+      "Evaluates dairy milks and plant milk alternatives on their declared 100 ml or 100 g label basis without guessing densities. Verified plain unsweetened dairy accounts for intrinsic milk lactose only when evidenced, without assuming missing numbers.",
+  },
+  {
+    family: "Cheeses",
+    summary:
+      "Evaluates hard, soft, and fresh cheeses per 100 g across applicable nutrients without treating naturally absent fiber as a missing warning.",
+  },
+  {
+    family: "Oils, Fats, Nuts & Seeds",
+    summary:
+      "Evaluates cooking oils and butter/ghee strictly per 100 g on saturated-fat energy and saturates-to-fat ratio (maximum score 8.0 / 10 under OWL's provisional lipid policy). Whole nuts, seeds, and nut butters reward fiber and protein.",
+  },
+  {
+    family: "Meat, Fish, Eggs & Plant Proteins",
+    summary:
+      "Rates unprocessed meats, poultry, seafood, eggs, and tofu/tempeh; processed and cured meats do not earn protein bonus points.",
+  },
+  {
+    family: "Prepared Meals, Sauces & Dehydrated Mixes",
+    summary:
+      "Covers ready meals, soups, and sauces. Dry mixes and bouillons are scored only when verified as-prepared label facts are provided; dry-only listings stay unrated.",
+  },
+  {
+    family: "Culinary Sugars, Honey & Syrups",
+    summary:
+      "Applies a culinary reference ceiling (capped at 3.9 / 10 or below) for table sugars, honey, syrups, and molasses.",
+  },
+] as const;
+
 const QUALITY_GATES = [
   {
     step: 1,
@@ -42,7 +85,7 @@ const QUALITY_GATES = [
     step: 2,
     gate: "Category Eligibility",
     summary:
-      "Evaluates packaged food and beverage categories — including grains, snacks, biscuits, sweets, yogurts, cheeses, dairy & plant milks, oils, nuts & seeds, meats & fish, prepared meals, soups & sauces, culinary sweeteners, NNS-penalized drinks, and verified as-prepared mixes — while keeping baby food, medical nutrition, alcohol, and dry unprepared mixes unrated.",
+      "Evaluates packaged food and beverage categories across 8 provisional category-aware engine families — including general solids, beverages/NNS drinks & water, dairy & plant milks, cheeses, oils/fats/nuts & seeds, meats/fish/plant proteins, prepared meals/sauces/rehydrated mixes, and culinary sweeteners — while keeping baby food, medical nutrition, alcohol, single herbs/spices, meal kits, and dry unprepared mixes unrated.",
   },
   {
     step: 3,
@@ -245,23 +288,60 @@ export default function ScoringMethodologyPage() {
           </Card>
         </div>
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Category-Aware Ratings Across 8 Food Groups
+            </CardTitle>
+            <CardDescription>
+              Provisional OWL engineering rules tailor nutrient checks to each type
+              of food or drink without independent clinical validation.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            {CATEGORY_ENGINE_FAMILIES.map((item) => (
+              <div
+                key={item.family}
+                className="space-y-1 rounded-xl border border-border bg-surface-subtle/60 p-3 text-xs leading-relaxed text-muted-foreground"
+              >
+                <p className="font-semibold text-foreground">{item.family}</p>
+                <p>{item.summary}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
         <DisclosureSection
           title="View technical scoring details & formula"
-          subtitle="Formula, quality gates, and engine version (OWL v2.0.0)"
+          subtitle="Provisional formula, category adaptations, and quality gates (not clinically or independently validated)"
           defaultOpen={false}
         >
           <div className="space-y-3 pt-1">
             <div className="space-y-2 rounded-xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
-              <p className="font-semibold text-foreground">Formula</p>
+              <p className="font-semibold text-foreground">
+                Universal Score Equation &amp; Provisional Engine Rules
+              </p>
               <div className="rounded-lg border border-border bg-surface-subtle p-2.5 font-mono text-foreground">
-                internal_100 = clamp(100 × (40 − (N − P)) / 50, 0, 100)
+                internal_100 = clamp(100 × (n_max − (N − P)) / span, 0, 100)
                 <br />
                 display_10 = internal_100 ÷ 10
               </div>
               <p>
-                Negative points (N): 0–40 across energy (kJ), saturated fat,
-                added sugars, and sodium. Positive points (P): 0–10 across fiber
-                and protein (protein capped when N ≥ 11).
+                Standard profiles use{" "}
+                <span className="font-mono text-foreground">n_max = 40, span = 50</span>{" "}
+                (up to 40 negative points across energy, saturated fat, sugars, and
+                sodium; up to 10 positive points across fiber and protein, with protein
+                capped when observed negative risk density meets 11/40 or for cured
+                meats). Oils &amp; fats use{" "}
+                <span className="font-mono text-foreground">n_max = 24, p_max = 0, span = 30</span>{" "}
+                (maximum score 80.00 / 8.0 out of 10). Missing negative weight uses
+                conservative shrinkage without assuming zero, and incomplete negative
+                labels, carb-estimated dairy lactose proxies, or NNS drinks are capped
+                below the top tier (&le; 79.99 / 8.0 out of 10).
+              </p>
+              <p>
+                Existing cached ratings computed under prior OWL v2.0.0 launch rules
+                remain clearly labeled until refreshed or recomputed under v3.0.0.
               </p>
             </div>
             {QUALITY_GATES.map((item) => (

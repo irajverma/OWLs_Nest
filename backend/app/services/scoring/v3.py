@@ -129,6 +129,9 @@ def scoring_input_v3_to_payload(scoring_input: ScoringInputV3) -> dict[str, Any]
         "engine_version": scoring_input.engine_version,
         "gate1_substage_stopped": scoring_input.gate1_substage_stopped,
         "has_any_v36_nutrition_entries": scoring_input.has_any_v36_nutrition_entries,
+        "has_disqualifying_sweetened_dairy_ingredients": (
+            scoring_input.has_disqualifying_sweetened_dairy_ingredients
+        ),
         "has_unreliable_estimate_only_nutrition": (
             scoring_input.has_unreliable_estimate_only_nutrition
         ),

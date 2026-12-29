@@ -1502,6 +1502,9 @@ def build_scoring_input_v3(
         has_verified_plain_dairy_ingredients=_has_verified_plain_dairy_ingredients_v3(
             product_mapping, normalized_product
         ),
+        has_disqualifying_sweetened_dairy_ingredients=_has_disqualifying_sweetened_dairy_ingredients_v3(
+            product_mapping, normalized_product
+        ),
     )
 
 
@@ -1515,11 +1518,10 @@ _PLAIN_DAIRY_DISQUALIFYING_INGREDIENT_RE = re.compile(
 )
 
 
-def _has_verified_plain_dairy_ingredients_v3(
+def _collect_ingredient_text_v3(
     product_mapping: Mapping[str, Any],
     normalized_product: Any,
-) -> bool:
-    """Confirm non-empty ingredient text describes plain unflavored dairy without sweeteners/flavorings."""
+) -> str | None:
     candidates: list[str] = []
     raw_text = product_mapping.get("ingredients_text")
     if isinstance(raw_text, str) and raw_text.strip():
@@ -1528,12 +1530,31 @@ def _has_verified_plain_dairy_ingredients_v3(
         stmt_text = getattr(stmt, "raw_text", None)
         if isinstance(stmt_text, str) and stmt_text.strip():
             candidates.append(stmt_text.strip())
-    if not candidates:
+    return " ".join(candidates) if candidates else None
+
+
+def _has_verified_plain_dairy_ingredients_v3(
+    product_mapping: Mapping[str, Any],
+    normalized_product: Any,
+) -> bool:
+    """Confirm non-empty ingredient text describes plain unflavored dairy without sweeteners/flavorings."""
+    combined = _collect_ingredient_text_v3(product_mapping, normalized_product)
+    if not combined:
         return False
-    combined = " ".join(candidates)
     if not _PLAIN_DAIRY_POSITIVE_INGREDIENT_RE.search(combined):
         return False
     return not _PLAIN_DAIRY_DISQUALIFYING_INGREDIENT_RE.search(combined)
+
+
+def _has_disqualifying_sweetened_dairy_ingredients_v3(
+    product_mapping: Mapping[str, Any],
+    normalized_product: Any,
+) -> bool:
+    """Detect explicit sweeteners, added sugars, fruit, or flavorings in ingredient declarations."""
+    combined = _collect_ingredient_text_v3(product_mapping, normalized_product)
+    if not combined:
+        return False
+    return bool(_PLAIN_DAIRY_DISQUALIFYING_INGREDIENT_RE.search(combined))
 
 
 def _compute_sugar_basis_v3(

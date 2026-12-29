@@ -99,12 +99,13 @@ export default function MethodologyScreen() {
           <ShieldAlert size={18} color={colors.infoFg} />
           <View style={styles.alertCopy}>
             <Text style={[styles.alertTitle, { color: colors.infoFg }]}>
-              Everyday Food Guidance
+              Provisional Food Guide — Not Medical Advice
             </Text>
             <Text style={[styles.alertBody, { color: colors.infoFg }]}>
-              OWL&apos;s 0–10 rating is based on calories, saturated fat, sugars,
-              sodium, fiber, and protein listed on the pack. It is for quick
-              comparison only — not medical advice.
+              OWL&apos;s 0–10 rating summarizes calories, saturated fat, sugars,
+              sodium, and applicable fiber/protein using category-specific provisional
+              engineering rules (not clinically or independently validated, and not
+              equivalent to Nutri-Score).
             </Text>
           </View>
         </View>
@@ -149,9 +150,18 @@ export default function MethodologyScreen() {
             })}
           </View>
           <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
-            Covers most packaged solid foods, drinks, and plain drinking water.
-            If important nutrition facts are missing or conflict, OWL shows
-            &ldquo;Not enough reliable data to rate&rdquo; instead of guessing.
+            Covers 8 category-aware food and drink groups: everyday solids &amp;
+            yogurts, beverages &amp; water, dairy &amp; plant milks, cheeses, oils
+            &amp; nuts/seeds (oils max 8.0 / 10), meats &amp; plant proteins,
+            prepared meals &amp; sauces/rehydrated mixes (requiring verified prepared
+            data), and culinary sweeteners (capped at 3.9 / 10 or below).
+          </Text>
+          <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
+            Drinks with non-nutritive sweeteners receive a score penalty and stay
+            below the top tier. Incomplete negative nutrition data and
+            carb-estimated dairy lactose proxies stay capped below 8.0 / 10 without
+            treating missing nutrients as zero, while baby food, medical items,
+            alcohol, single spices, and dry-only mixes remain unrated.
           </Text>
         </View>
 

@@ -909,6 +909,7 @@ class ScoringInputV3:
     has_unreliable_estimate_only_nutrition: bool = False
     has_any_v36_nutrition_entries: bool = False
     has_verified_plain_dairy_ingredients: bool = False
+    has_disqualifying_sweetened_dairy_ingredients: bool = False
 
     def __post_init__(self) -> None:
         if self.profile is not None and not PROFILE_IDENTIFIER_REGEX_V3.fullmatch(self.profile):

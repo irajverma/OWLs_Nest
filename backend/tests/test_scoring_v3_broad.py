@@ -38,11 +38,12 @@ def _eval_v36(
     prep: str = "as_sold",
     additives_tags: list[str] | None = None,
     ingredients_text: str | None = None,
+    product_name: str = "Stage 2B Test Product",
 ):
     valid_code = _valid_ean13(code)
     product_dict: dict[str, Any] = {
         "code": valid_code,
-        "product_name": "Stage 2B Test Product",
+        "product_name": product_name,
         "product_type": "food",
         "schema_version": 1004,
         "categories_tags": categories_tags,
@@ -529,7 +530,8 @@ def test_culinary_sweeteners_ice_cream_processed_meat_and_dehydrated_mixes() -> 
     assert honey.grade in ("D", "E")
     assert "culinary_sweetener_reference_cap_d_e" in honey.warnings
 
-    # Ice cream strictly 100g
+    # Ice cream strictly 100g: 100ml withheld, 100g scoreable (5 dims, non_applicable_fiber),
+    # and missing mandatory nutrients fail closed.
     ice_100ml = _eval_v36(
         code="3800000000041",
         per="100ml",
@@ -553,6 +555,73 @@ def test_culinary_sweeteners_ice_cream_processed_meat_and_dehydrated_mixes() -> 
         ],
     )
     assert ice_100ml.scoreable is False
+
+    ice_100g = _eval_v36(
+        code="3800000000141",
+        per="100g",
+        categories_tags=["en:ice-creams"],
+        agg_nutrients={
+            "energy-kj": {"value": "850", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "6.5", "unit": "g", "source": "packaging"},
+            "added-sugars": {"value": "16.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "21.0", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.06", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.5", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("850", "kJ"),
+                    "saturated-fat": ("6.5", "g"),
+                    "added-sugars": ("16.0", "g"),
+                    "sugars": ("21.0", "g"),
+                    "sodium": ("0.06", "g"),
+                    "proteins": ("3.5", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert ice_100g.scoreable is True
+    assert ice_100g.category_id == "provisional_ice_cream_and_frozen_desserts_100g"
+    assert ice_100g.profile == "ice_cream_and_frozen_desserts_100g"
+    assert ice_100g.engine_family == "solid_core"
+    assert ice_100g.basis == "100g"
+    assert ice_100g.total_dimensions_count == 5
+    assert "fiber" not in ice_100g.dimension_breakdown
+    assert set(ice_100g.dimension_breakdown.keys()) == {
+        "energy",
+        "saturated_fat",
+        "sugars_metric",
+        "sodium",
+        "proteins",
+    }
+    assert ice_100g.score == Decimal("52.00") and ice_100g.grade == "C"
+
+    ice_missing_sat_fat = _eval_v36(
+        code="3800000000142",
+        per="100g",
+        categories_tags=["en:ice-creams"],
+        agg_nutrients={
+            "energy-kj": {"value": "850", "unit": "kJ", "source": "packaging"},
+            "sugars": {"value": "21.0", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.06", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.5", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("850", "kJ"),
+                    "sugars": ("21.0", "g"),
+                    "sodium": ("0.06", "g"),
+                    "proteins": ("3.5", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert ice_missing_sat_fat.scoreable is False
+    assert ice_missing_sat_fat.withholding_reason == "missing_mandatory_category_nutrient"
 
     # Processed meat omits unearned protein bonus; fresh fish keeps it
     salami = _eval_v36(
@@ -1035,3 +1104,672 @@ def test_all_remaining_engine_families_non_applicable_dims_and_coverage_product_
     )
     assert cov.scoreable_products == 0
     assert cov.skipped_or_unclassified_breakdown.get("missing_or_invalid_product_type") == 1
+
+
+def test_dairy_yogurts_and_dairy_desserts_routing_dimensions_and_bounds() -> None:
+    """Verify dairy yogurt and dairy dessert routing, applicable dimensions, missing-data bounds, and mandatory anchors."""
+    # 1. Plain dairy yogurt WITH OFF ancestor en:dairy-desserts still receives proxy lactose attenuation (PARTIAL)
+    plain_yogurt_partial = _eval_v36(
+        code="3800000000220",
+        per="100g",
+        categories_tags=["en:dairies", "en:dairy-desserts", "en:plain-yogurts", "en:yogurts"],
+        ingredients_text="Pasteurized whole milk, live yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "carbohydrates": ("4.6", "g"),
+                    "sugars": ("4.6", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_yogurt_partial.scoreable is True
+    assert plain_yogurt_partial.category_id == "provisional_dairy_yogurts_100g"
+    assert plain_yogurt_partial.profile == "dairy_yogurts_100g"
+    assert plain_yogurt_partial.engine_family == "solid_core"
+    assert plain_yogurt_partial.total_dimensions_count == 5
+    assert "fiber" not in plain_yogurt_partial.dimension_breakdown
+    assert set(plain_yogurt_partial.dimension_breakdown.keys()) == {
+        "energy",
+        "saturated_fat",
+        "sugars_metric",
+        "sodium",
+        "proteins",
+    }
+    assert plain_yogurt_partial.scoreability_tier == "partial"
+    assert "total_sugars_proxy_substituted" in plain_yogurt_partial.warnings
+    assert "plain_dairy_lactose_proxy_derived" in plain_yogurt_partial.warnings
+    assert (
+        plain_yogurt_partial.score_floor is not None
+        and plain_yogurt_partial.score is not None
+        and plain_yogurt_partial.score_ceiling is not None
+    )
+    assert (
+        plain_yogurt_partial.score_floor
+        <= plain_yogurt_partial.score
+        <= plain_yogurt_partial.score_ceiling
+        <= Decimal("79.99")
+    )
+
+    # OFF child tag en:plain-cow-milk-yogurts (also inheriting en:dairy-desserts) maps cleanly as plain dairy yogurt
+    plain_cow_milk_yogurt_proxy = _eval_v36(
+        code="3800000000226",
+        per="100g",
+        categories_tags=["en:plain-cow-milk-yogurts"],
+        ingredients_text="Pasteurized cow's milk, lactic cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "carbohydrates": ("4.6", "g"),
+                    "sugars": ("4.6", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_cow_milk_yogurt_proxy.scoreable is True
+    assert plain_cow_milk_yogurt_proxy.category_id == "provisional_dairy_yogurts_100g"
+    assert plain_cow_milk_yogurt_proxy.profile == "dairy_yogurts_100g"
+    assert plain_cow_milk_yogurt_proxy.engine_family == "solid_core"
+    assert plain_cow_milk_yogurt_proxy.scoreability_tier == "partial"
+    assert "plain_dairy_lactose_proxy_derived" in plain_cow_milk_yogurt_proxy.warnings
+    assert "plain_dairy_lactose_attenuation_applied" not in plain_cow_milk_yogurt_proxy.warnings
+    assert "grade_capped_to_b_partial_negative_coverage" in plain_cow_milk_yogurt_proxy.warnings
+    assert plain_cow_milk_yogurt_proxy.score == Decimal("79.99")
+    assert plain_cow_milk_yogurt_proxy.grade == "B"
+    assert (
+        plain_cow_milk_yogurt_proxy.score_floor
+        <= plain_cow_milk_yogurt_proxy.score
+        <= plain_cow_milk_yogurt_proxy.score_ceiling
+        <= Decimal("79.99")
+    )
+
+    # Same lactose-proxy cap applies to dairy_plant_milk when raw score would otherwise reach Grade A
+    skimmed_milk_proxy_capped = _eval_v36(
+        code="3800000000236",
+        per="100ml",
+        categories_tags=["en:skimmed-milks"],
+        ingredients_text="Pasteurized skimmed cow's milk",
+        agg_nutrients={
+            "energy-kj": {"value": "140", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "0.1", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "4.8", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.8", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.045", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.4", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("140", "kJ"),
+                    "saturated-fat": ("0.1", "g"),
+                    "carbohydrates": ("4.8", "g"),
+                    "sugars": ("4.8", "g"),
+                    "sodium": ("0.045", "g"),
+                    "proteins": ("3.4", "g"),
+                },
+                per="100ml",
+            )
+        ],
+    )
+    assert skimmed_milk_proxy_capped.scoreable is True
+    assert skimmed_milk_proxy_capped.engine_family == "dairy_plant_milk"
+    assert "plain_dairy_lactose_proxy_derived" in skimmed_milk_proxy_capped.warnings
+    assert "grade_capped_to_b_partial_negative_coverage" in skimmed_milk_proxy_capped.warnings
+    assert skimmed_milk_proxy_capped.score == Decimal("79.99")
+    assert skimmed_milk_proxy_capped.grade == "B"
+    assert (
+        skimmed_milk_proxy_capped.score_floor
+        <= skimmed_milk_proxy_capped.score
+        <= skimmed_milk_proxy_capped.score_ceiling
+        <= Decimal("79.99")
+    )
+
+    # 2. Plain yogurt WITH explicit measured lactose retains uncapped Grade A when negative coverage is complete
+    plain_yogurt_measured_lactose = _eval_v36(
+        code="3800000000227",
+        per="100g",
+        categories_tags=["en:dairies", "en:dairy-desserts", "en:plain-yogurts", "en:yogurts"],
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "sugars": ("4.6", "g"),
+                    "lactose": ("4.6", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_yogurt_measured_lactose.scoreable is True
+    assert plain_yogurt_measured_lactose.category_id == "provisional_dairy_yogurts_100g"
+    assert plain_yogurt_measured_lactose.profile == "dairy_yogurts_100g"
+    assert plain_yogurt_measured_lactose.engine_family == "solid_core"
+    assert plain_yogurt_measured_lactose.scoreability_tier == "partial"
+    assert "plain_dairy_lactose_attenuation_applied" in plain_yogurt_measured_lactose.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in plain_yogurt_measured_lactose.warnings
+    assert (
+        "grade_capped_to_b_partial_negative_coverage" not in plain_yogurt_measured_lactose.warnings
+    )
+    assert plain_yogurt_measured_lactose.score == Decimal("80.00")
+    assert plain_yogurt_measured_lactose.grade == "A"
+    assert plain_cow_milk_yogurt_proxy.score < plain_yogurt_measured_lactose.score
+    assert (
+        plain_yogurt_measured_lactose.score_floor
+        <= plain_yogurt_measured_lactose.score
+        <= plain_yogurt_measured_lactose.score_ceiling
+    )
+
+    # total_sugars_fallback alone (without lactose_proxy_derived) retains uncapped Grade A behavior
+    total_sugars_fallback_grade_a = _eval_v36(
+        code="3800000000237",
+        per="100g",
+        categories_tags=["en:breakfast-cereals"],
+        agg_nutrients={
+            "energy-kj": {"value": "1400", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "0.5", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "2.0", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.02", "unit": "g", "source": "packaging"},
+            "fiber": {"value": "9.0", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "10.0", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("1400", "kJ"),
+                    "saturated-fat": ("0.5", "g"),
+                    "sugars": ("2.0", "g"),
+                    "sodium": ("0.02", "g"),
+                    "fiber": ("9.0", "g"),
+                    "proteins": ("10.0", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert total_sugars_fallback_grade_a.scoreable is True
+    assert total_sugars_fallback_grade_a.sugar_basis == "total_sugars_fallback"
+    assert total_sugars_fallback_grade_a.scoreability_tier == "partial"
+    assert "total_sugars_proxy_substituted" in total_sugars_fallback_grade_a.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in total_sugars_fallback_grade_a.warnings
+    assert (
+        "grade_capped_to_b_partial_negative_coverage" not in total_sugars_fallback_grade_a.warnings
+    )
+    assert total_sugars_fallback_grade_a.score >= Decimal("80.00")
+    assert total_sugars_fallback_grade_a.grade == "A"
+    assert (
+        total_sugars_fallback_grade_a.score_floor
+        <= total_sugars_fallback_grade_a.score
+        <= total_sugars_fallback_grade_a.score_ceiling
+    )
+
+    # 3. Never infer plain yogurt from product name alone when only generic en:yogurts tag is present
+    generic_yogurt_plain_name = _eval_v36(
+        code="3800000000228",
+        per="100g",
+        product_name="Plain Unsweetened Greek Yogurt",
+        categories_tags=["en:dairies", "en:dairy-desserts", "en:yogurts"],
+        ingredients_text="Pasteurized whole milk, live yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "carbohydrates": ("4.6", "g"),
+                    "sugars": ("4.6", "g"),
+                    "lactose": ("4.6", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert generic_yogurt_plain_name.scoreable is True
+    assert generic_yogurt_plain_name.category_id == "provisional_dairy_yogurts_100g"
+    assert generic_yogurt_plain_name.profile == "dairy_yogurts_100g"
+    assert generic_yogurt_plain_name.engine_family == "solid_core"
+    assert "plain_dairy_lactose_attenuation_applied" not in generic_yogurt_plain_name.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in generic_yogurt_plain_name.warnings
+    assert (
+        generic_yogurt_plain_name.score_floor
+        <= generic_yogurt_plain_name.score
+        <= generic_yogurt_plain_name.score_ceiling
+    )
+    assert generic_yogurt_plain_name.score < plain_yogurt_measured_lactose.score
+
+    # 4. Flavoured dairy yogurt (both US/UK spelling and fruit leaf tags) NEVER attenuates lactose
+    flavored_yogurt = _eval_v36(
+        code="3800000000221",
+        per="100g",
+        categories_tags=["en:flavoured-yogurts", "en:strawberry-yogurts", "en:yogurts"],
+        ingredients_text="Milk, strawberry preparation, sugar",
+        agg_nutrients={
+            "energy-kj": {"value": "520", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "3.6", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "14.0", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.2", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.06", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.2", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("520", "kJ"),
+                    "saturated-fat": ("3.6", "g"),
+                    "sugars": ("14.0", "g"),
+                    "lactose": ("4.2", "g"),
+                    "sodium": ("0.06", "g"),
+                    "proteins": ("3.2", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert flavored_yogurt.scoreable is True
+    assert flavored_yogurt.category_id == "provisional_dairy_yogurts_100g"
+    assert flavored_yogurt.profile == "dairy_yogurts_100g"
+    assert flavored_yogurt.engine_family == "solid_core"
+    assert flavored_yogurt.scoreability_tier == "partial"
+    assert "plain_dairy_lactose_attenuation_applied" not in flavored_yogurt.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in flavored_yogurt.warnings
+    assert flavored_yogurt.score_floor <= flavored_yogurt.score <= flavored_yogurt.score_ceiling
+    assert flavored_yogurt.score < plain_yogurt_measured_lactose.score
+
+    # 5. Sweetened yogurt cases (en:plain-yogurt-with-sugar, sweetened ingredients with lactose, declared added_sugars)
+    sweetened_tag_yogurt = _eval_v36(
+        code="3800000000229",
+        per="100g",
+        categories_tags=["en:plain-yogurt-with-sugar", "en:plain-yogurts"],
+        agg_nutrients={
+            "energy-kj": {"value": "410", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "12.5", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.5", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.4", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("410", "kJ"),
+                    "saturated-fat": ("2.0", "g"),
+                    "sugars": ("12.5", "g"),
+                    "lactose": ("4.5", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("3.4", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert sweetened_tag_yogurt.scoreable is True
+    assert sweetened_tag_yogurt.category_id == "provisional_dairy_yogurts_100g"
+    assert sweetened_tag_yogurt.profile == "dairy_yogurts_100g"
+    assert sweetened_tag_yogurt.engine_family == "solid_core"
+    assert (
+        sweetened_tag_yogurt.score_floor
+        <= sweetened_tag_yogurt.score
+        <= sweetened_tag_yogurt.score_ceiling
+    )
+    assert "plain_dairy_lactose_attenuation_applied" not in sweetened_tag_yogurt.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in sweetened_tag_yogurt.warnings
+
+    sweetened_ingredient_measured_lactose = _eval_v36(
+        code="3800000000230",
+        per="100g",
+        categories_tags=["en:plain-yogurts"],
+        ingredients_text="Pasteurized milk, sugar, yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "410", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "12.5", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.5", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.4", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("410", "kJ"),
+                    "saturated-fat": ("2.0", "g"),
+                    "sugars": ("12.5", "g"),
+                    "lactose": ("4.5", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("3.4", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert sweetened_ingredient_measured_lactose.scoreable is True
+    assert sweetened_ingredient_measured_lactose.category_id == "provisional_dairy_yogurts_100g"
+    assert sweetened_ingredient_measured_lactose.profile == "dairy_yogurts_100g"
+    assert sweetened_ingredient_measured_lactose.engine_family == "solid_core"
+    assert (
+        sweetened_ingredient_measured_lactose.score_floor
+        <= sweetened_ingredient_measured_lactose.score
+        <= sweetened_ingredient_measured_lactose.score_ceiling
+    )
+    assert (
+        "plain_dairy_lactose_attenuation_applied"
+        not in sweetened_ingredient_measured_lactose.warnings
+    )
+    assert "plain_dairy_lactose_proxy_derived" not in sweetened_ingredient_measured_lactose.warnings
+
+    sweetened_added_sugars_never_subtracted = _eval_v36(
+        code="3800000000235",
+        per="100g",
+        categories_tags=["en:dairies", "en:dairy-desserts", "en:plain-yogurts", "en:yogurts"],
+        ingredients_text="Pasteurized whole milk, live yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "340", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "added-sugars": {"value": "5.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "9.6", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("340", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "added-sugars": ("5.0", "g"),
+                    "sugars": ("9.6", "g"),
+                    "lactose": ("4.6", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert sweetened_added_sugars_never_subtracted.scoreable is True
+    assert sweetened_added_sugars_never_subtracted.profile == "dairy_yogurts_100g"
+    assert sweetened_added_sugars_never_subtracted.engine_family == "solid_core"
+    assert sweetened_added_sugars_never_subtracted.sugar_basis == "added_sugars"
+    assert sweetened_added_sugars_never_subtracted.scoreability_tier == "reliable"
+    assert (
+        "plain_dairy_lactose_attenuation_applied"
+        not in sweetened_added_sugars_never_subtracted.warnings
+    )
+    assert (
+        sweetened_added_sugars_never_subtracted.score_floor
+        == sweetened_added_sugars_never_subtracted.score
+        == sweetened_added_sugars_never_subtracted.score_ceiling
+    )
+    assert sweetened_added_sugars_never_subtracted.score < plain_yogurt_measured_lactose.score
+
+    plain_yogurt_added_sugars_zero = _eval_v36(
+        code="3800000000225",
+        per="100g",
+        categories_tags=["en:dairies", "en:dairy-desserts", "en:plain-yogurts", "en:yogurts"],
+        ingredients_text="Pasteurized whole milk, live yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "added-sugars": {"value": "0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.6", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.05", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "added-sugars": ("0", "g"),
+                    "sugars": ("4.6", "g"),
+                    "lactose": ("4.6", "g"),
+                    "sodium": ("0.05", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_yogurt_added_sugars_zero.scoreable is True
+    assert plain_yogurt_added_sugars_zero.sugar_basis == "added_sugars"
+    assert plain_yogurt_added_sugars_zero.scoreability_tier == "reliable"
+    assert "plain_dairy_lactose_attenuation_applied" not in plain_yogurt_added_sugars_zero.warnings
+
+    # 6. Dairy desserts (en:dairy-desserts / en:fermented-dairy-desserts -> general_solid_foods_100g, 6 dims including fiber, never attenuates)
+    dairy_dessert_complete = _eval_v36(
+        code="3800000000222",
+        per="100g",
+        categories_tags=["en:dairy-desserts", "en:fermented-dairy-desserts"],
+        agg_nutrients={
+            "energy-kj": {"value": "590", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "3.2", "unit": "g", "source": "packaging"},
+            "added-sugars": {"value": "14.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "18.0", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.08", "unit": "g", "source": "packaging"},
+            "fiber": {"value": "0.5", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "3.0", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("590", "kJ"),
+                    "saturated-fat": ("3.2", "g"),
+                    "added-sugars": ("14.0", "g"),
+                    "sugars": ("18.0", "g"),
+                    "sodium": ("0.08", "g"),
+                    "fiber": ("0.5", "g"),
+                    "proteins": ("3.0", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert dairy_dessert_complete.scoreable is True
+    assert dairy_dessert_complete.category_id == "provisional_dairy_desserts_100g"
+    assert dairy_dessert_complete.profile == "general_solid_foods_100g"
+    assert dairy_dessert_complete.engine_family == "solid_core"
+    assert dairy_dessert_complete.total_dimensions_count == 6
+    assert "fiber" in dairy_dessert_complete.dimension_breakdown
+    assert dairy_dessert_complete.scoreability_tier == "reliable"
+    assert (
+        dairy_dessert_complete.score_floor
+        == dairy_dessert_complete.score
+        == dairy_dessert_complete.score_ceiling
+    )
+    assert "plain_dairy_lactose_attenuation_applied" not in dairy_dessert_complete.warnings
+
+    dairy_dessert_total_sugars_with_lactose = _eval_v36(
+        code="3800000000231",
+        per="100g",
+        categories_tags=["en:dairy-desserts"],
+        agg_nutrients={
+            "energy-kj": {"value": "590", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "3.2", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "18.0", "unit": "g", "source": "packaging"},
+            "lactose": {"value": "4.0", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("590", "kJ"),
+                    "saturated-fat": ("3.2", "g"),
+                    "sugars": ("18.0", "g"),
+                    "lactose": ("4.0", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert dairy_dessert_total_sugars_with_lactose.scoreable is True
+    assert dairy_dessert_total_sugars_with_lactose.category_id == "provisional_dairy_desserts_100g"
+    assert dairy_dessert_total_sugars_with_lactose.profile == "general_solid_foods_100g"
+    assert dairy_dessert_total_sugars_with_lactose.engine_family == "solid_core"
+    assert dairy_dessert_total_sugars_with_lactose.scoreability_tier == "partial"
+    assert (
+        "plain_dairy_lactose_attenuation_applied"
+        not in dairy_dessert_total_sugars_with_lactose.warnings
+    )
+    assert (
+        dairy_dessert_total_sugars_with_lactose.score_floor
+        <= dairy_dessert_total_sugars_with_lactose.score
+        <= dairy_dessert_total_sugars_with_lactose.score_ceiling
+    )
+
+    # 7. Plant-based yogurt alternatives (en:non-dairy-yogurts -> provisional_yogurts_100g / general_solid_foods_100g, 6 dims, NEVER attenuated)
+    plant_soy_yogurt = _eval_v36(
+        code="3800000000232",
+        per="100g",
+        categories_tags=["en:plain-soy-yogurts", "en:plain-yogurts"],
+        ingredients_text="Water, hulled soya beans, yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "210", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "0.4", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.04", "unit": "g", "source": "packaging"},
+            "fiber": {"value": "0.6", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.0", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("210", "kJ"),
+                    "saturated-fat": ("0.4", "g"),
+                    "carbohydrates": ("2.1", "g"),
+                    "sugars": ("2.1", "g"),
+                    "sodium": ("0.04", "g"),
+                    "fiber": ("0.6", "g"),
+                    "proteins": ("4.0", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plant_soy_yogurt.scoreable is True
+    assert plant_soy_yogurt.category_id == "provisional_yogurts_100g"
+    assert plant_soy_yogurt.profile == "general_solid_foods_100g"
+    assert plant_soy_yogurt.engine_family == "solid_core"
+    assert plant_soy_yogurt.total_dimensions_count == 6
+    assert "fiber" in plant_soy_yogurt.dimension_breakdown
+    assert plant_soy_yogurt.score_floor <= plant_soy_yogurt.score <= plant_soy_yogurt.score_ceiling
+    assert "plain_dairy_lactose_attenuation_applied" not in plant_soy_yogurt.warnings
+    assert "plain_dairy_lactose_proxy_derived" not in plant_soy_yogurt.warnings
+
+    # 8. Missing and conflicting sugar evidence fail closed
+    dairy_dessert_missing_sugars = _eval_v36(
+        code="3800000000224",
+        per="100g",
+        categories_tags=["en:dairy-desserts"],
+        agg_nutrients={
+            "energy-kj": {"value": "590", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "3.2", "unit": "g", "source": "packaging"},
+            "sodium": {"value": "0.08", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("590", "kJ"),
+                    "saturated-fat": ("3.2", "g"),
+                    "sodium": ("0.08", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert dairy_dessert_missing_sugars.scoreable is False
+    assert dairy_dessert_missing_sugars.withholding_reason == "missing_mandatory_category_nutrient"
+
+    plain_yogurt_missing_sugars = _eval_v36(
+        code="3800000000233",
+        per="100g",
+        categories_tags=["en:plain-yogurts"],
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_yogurt_missing_sugars.scoreable is False
+    assert plain_yogurt_missing_sugars.withholding_reason == "missing_mandatory_category_nutrient"
+
+    plain_yogurt_conflicting_sugars = _eval_v36(
+        code="3800000000234",
+        per="100g",
+        categories_tags=["en:plain-yogurts"],
+        ingredients_text="Pasteurized whole milk, live yogurt cultures",
+        agg_nutrients={
+            "energy-kj": {"value": "260", "unit": "kJ", "source": "packaging"},
+            "saturated-fat": {"value": "2.1", "unit": "g", "source": "packaging"},
+            "carbohydrates": {"value": "4.0", "unit": "g", "source": "packaging"},
+            "sugars": {"value": "12.0", "unit": "g", "source": "packaging"},
+            "proteins": {"value": "4.1", "unit": "g", "source": "packaging"},
+        },
+        input_sets=[
+            _pack_set(
+                {
+                    "energy-kj": ("260", "kJ"),
+                    "saturated-fat": ("2.1", "g"),
+                    "carbohydrates": ("4.0", "g"),
+                    "sugars": ("12.0", "g"),
+                    "proteins": ("4.1", "g"),
+                },
+                per="100g",
+            )
+        ],
+    )
+    assert plain_yogurt_conflicting_sugars.scoreable is False
+    assert plain_yogurt_conflicting_sugars.withholding_reason is not None
