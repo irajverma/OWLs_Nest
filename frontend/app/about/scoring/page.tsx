@@ -13,6 +13,7 @@ import {
   GRADE_SCALE_BANDS_A_TO_E,
   GRADE_SCALE_BANDS_E_TO_A,
   GRADE_SCALE_BY_BAND,
+  PROVISIONAL_SCORING_DISCLOSURE,
 } from "@/lib/formatters";
 import type { GradeBand } from "@/lib/types";
 
@@ -103,14 +104,10 @@ export default function ScoringMethodologyPage() {
             />
             <div className="space-y-1">
               <p className="font-semibold text-foreground">
-                General Guidance Only
+                Provisional Guidance Only — Not Medical Advice or Nutri-Score
               </p>
               <p className="text-xs leading-relaxed text-foreground/85">
-                Ratings are OWL&apos;s own simple nutrition guide based on Open
-                Food Facts label values (calories, saturated fat, added sugars,
-                sodium, fiber, and protein). They are meant for everyday food
-                comparison — not medical advice or an official front-of-pack
-                label.
+                {PROVISIONAL_SCORING_DISCLOSURE}
               </p>
             </div>
           </CardContent>

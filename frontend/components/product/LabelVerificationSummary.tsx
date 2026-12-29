@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/card";
 import {
   formatScoringSummary,
+  PROVISIONAL_SCORING_DISCLOSURE,
   type FormattedDataQualitySummary,
   type FormattedProvenanceSummary,
 } from "@/lib/formatters";
@@ -173,8 +174,7 @@ export function LabelVerificationSummary({
                 <p className="flex items-start gap-2 rounded-xl border border-border/80 bg-card/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
                   <span>
-                    General food guidance only — not medical advice or an official
-                    front-of-pack label.
+                    {scoringSummary.disclaimer ?? PROVISIONAL_SCORING_DISCLOSURE}
                   </span>
                 </p>
               </div>

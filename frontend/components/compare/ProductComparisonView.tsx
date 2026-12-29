@@ -26,7 +26,8 @@ import {
 import {
   formatDisplayDecimal,
   formatScoringSummary,
-  GRADE_SCALE_BY_BAND,
+  PROVISIONAL_SCORING_DISCLOSURE,
+  resolveComparisonScoreBadgeClass,
   type FormattedNutritionRow,
   type FormattedScoringSummary,
 } from "@/lib/formatters";
@@ -118,21 +119,29 @@ function ScoringPillSummary({ scoring }: { scoring: FormattedScoringSummary }) {
       </Badge>
     );
   }
+  const pillClasses =
+    resolveComparisonScoreBadgeClass(scoring) ??
+    "border border-border bg-surface-subtle text-foreground";
   return (
-    <Badge variant="success" className="font-mono tabular-nums">
+    <span
+      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums wrap-anywhere ${pillClasses}`}
+    >
       {scoring.scoreHeadline} · {scoring.gradeHeadline}
-    </Badge>
+    </span>
   );
 }
 
 function ScoringMedallionBadge({ scoring }: { scoring: FormattedScoringSummary }) {
-  if (scoring.status === "point" && scoring.grade) {
+  if (scoring.status === "point" || scoring.status === "interval") {
+    const pillClasses =
+      resolveComparisonScoreBadgeClass(scoring) ??
+      "border border-border bg-surface-subtle text-foreground";
     return (
       <div className="inline-flex items-center gap-2">
         <span
-          className={`inline-flex h-8 items-center justify-center rounded-full px-3 font-mono text-xs font-extrabold ${GRADE_SCALE_BY_BAND[scoring.grade].badgeClass}`}
+          className={`inline-flex h-8 items-center justify-center rounded-full px-3 font-mono text-xs font-extrabold tabular-nums ${pillClasses}`}
         >
-          {scoring.score10 ?? "?"} / 10
+          {scoring.scoreHeadline}
         </span>
         <span className="text-xs font-semibold text-foreground wrap-anywhere">
           {scoring.gradeHeadline}
@@ -460,7 +469,10 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
               )}
 
               <p className="border-t border-border pt-3 text-[11px] leading-relaxed text-muted-foreground">
-                General food comparison only — always verify ingredients and nutrition on the package.
+                {comparison.left.scoring.disclaimer ??
+                  comparison.right.scoring.disclaimer ??
+                  PROVISIONAL_SCORING_DISCLOSURE}{" "}
+                Always verify ingredients and nutrition on the physical package.
               </p>
             </CardContent>
           </Card>

@@ -449,8 +449,8 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
   ] as const) {
     assert.match(
       src,
-      /GRADE_SCALE_/,
-      `${label} must consume shared GRADE_SCALE_* constants`
+      /GRADE_SCALE_|resolveComparisonScoreBadgeClass/,
+      `${label} must consume shared GRADE_SCALE_* constants or resolveComparisonScoreBadgeClass`
     );
     assert.doesNotMatch(
       src,
@@ -499,4 +499,25 @@ test("consumer simplification removes A-E as primary UI rating and gates technic
   assert.match(compareView, /Nutrition overview/);
   assert.match(compareView, /Information unavailable/);
   assert.doesNotMatch(allergens, /item\.rawTag/);
+
+  // Provisional non-clinical, non-Nutri-Score disclosure & interval badge color wiring
+  const aboutScoring = readFrontendSource("app/about/scoring/page.tsx");
+  for (const [label, src] of [
+    ["LabelVerificationSummary.tsx", summary],
+    ["ProductComparisonView.tsx", compareView],
+    ["about/scoring/page.tsx", aboutScoring],
+  ] as const) {
+    assert.match(
+      src,
+      /PROVISIONAL_SCORING_DISCLOSURE/,
+      `${label} must wire PROVISIONAL_SCORING_DISCLOSURE`
+    );
+  }
+  assert.match(summary, /scoringSummary\.disclaimer \?\? PROVISIONAL_SCORING_DISCLOSURE/);
+  assert.match(compareView, /resolveComparisonScoreBadgeClass/);
+  assert.doesNotMatch(
+    compareView,
+    /<Badge variant="success"/,
+    "ProductComparisonView must not hardcode variant='success' for scored/interval pills"
+  );
 });

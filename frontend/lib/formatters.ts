@@ -1605,3 +1605,29 @@ export function formatDataQualityWarningLabel(warning: string): string {
   }
   return warning.replace(/_/g, " ");
 }
+
+export const PROVISIONAL_SCORING_DISCLOSURE =
+  "Provisional OWL's Nest launch nutrition score based on a limited subset of label nutrients and Open Food Facts provenance rules. It is OWL's own provisional metric (not yet independently or clinically validated), not medical or dietary advice, and not equivalent to Nutri-Score or an official front-of-pack label.";
+
+/**
+ * Resolves the Tailwind badge classes for point and interval score pills/medallions
+ * without falling back to a hardcoded green `success` badge on low or multi-band intervals.
+ */
+export function resolveComparisonScoreBadgeClass(
+  scoring: FormattedScoringSummary
+): string | null {
+  if (scoring.status === "point" && scoring.grade) {
+    return GRADE_SCALE_BY_BAND[scoring.grade].badgeClass;
+  }
+  if (scoring.status === "interval") {
+    if (
+      scoring.gradeMin &&
+      scoring.gradeMax &&
+      scoring.gradeMin === scoring.gradeMax
+    ) {
+      return GRADE_SCALE_BY_BAND[scoring.gradeMin].badgeClass;
+    }
+    return "border border-border bg-surface-subtle text-foreground";
+  }
+  return null;
+}

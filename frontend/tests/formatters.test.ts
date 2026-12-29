@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  PROVISIONAL_SCORING_DISCLOSURE,
   WITHHOLDING_REASON_EXPLANATIONS,
   formatAllergensSummary,
   formatDataQualitySummary,
@@ -16,6 +17,7 @@ import {
   getWithholdingReasonExplanation,
   groupMissingFieldsByBasis,
   groupNutritionByBasis,
+  resolveComparisonScoreBadgeClass,
   splitDataQualityWarnings,
 } from "../lib/formatters";
 import type {
@@ -1194,4 +1196,88 @@ test("splitDataQualityWarnings separates actionable alerts from OFF editorial ch
     formatDataQualityWarningLabel("off_state:en:nutrition-facts-completed"),
     "nutrition facts completed"
   );
+});
+
+test("resolveComparisonScoreBadgeClass maps point and interval scores without hardcoded green fallback", () => {
+  const baseV2: ProductScoringResponse = {
+    engine_version: "v2.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "60.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 13,
+    positive_points_min: 3,
+    positive_points_max: 3,
+    protein_capped: true,
+    classification_domain: "human_edible",
+    category_id: "provisional_staple_solids_100g",
+    policy_status: "provisional_launch",
+    computed_at: "2026-12-28T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  };
+
+  // Maggi Pazzta v2.0.0 point score (60.00 -> 6.0 / 10, Grade B Blue)
+  const pazztaSummary = formatScoringSummary(baseV2);
+  assert.equal(pazztaSummary.score10, "6.0");
+  assert.equal(pazztaSummary.scoreHeadline, "6.0 / 10");
+  assert.equal(pazztaSummary.isProvisionalLaunch, true);
+  assert.match(resolveComparisonScoreBadgeClass(pazztaSummary) ?? "", /#2563EB/);
+
+  // Low-scoring Grade E single-band interval must use Grade E Red (#DC2626), not green
+  const lowInterval = formatScoringSummary({
+    ...baseV2,
+    is_interval: true,
+    score: null,
+    score_min: "10.00",
+    score_max: "16.00",
+    grade: "E",
+    grade_min: "E",
+    grade_max: "E",
+  });
+  assert.match(resolveComparisonScoreBadgeClass(lowInterval) ?? "", /#DC2626/);
+
+  // Multi-band interval uses neutral pill styling rather than hardcoded green
+  const multiBandInterval = formatScoringSummary({
+    ...baseV2,
+    is_interval: true,
+    score: null,
+    score_min: "76.00",
+    score_max: "82.00",
+    grade: null,
+    grade_min: "B",
+    grade_max: "A",
+  });
+  assert.equal(
+    resolveComparisonScoreBadgeClass(multiBandInterval),
+    "border border-border bg-surface-subtle text-foreground"
+  );
+
+  // Unavailable and withheld ratings return null
+  assert.equal(resolveComparisonScoreBadgeClass(formatScoringSummary(null)), null);
+  assert.equal(
+    resolveComparisonScoreBadgeClass(
+      formatScoringSummary({
+        ...baseV2,
+        scoreable: false,
+        score: null,
+        grade: null,
+        withholding_reason: "insufficient_classification_evidence",
+      })
+    ),
+    null
+  );
+
+  assert.match(PROVISIONAL_SCORING_DISCLOSURE, /provisional/i);
+  assert.match(PROVISIONAL_SCORING_DISCLOSURE, /not yet independently or clinically validated/i);
+  assert.match(PROVISIONAL_SCORING_DISCLOSURE, /Nutri-Score/);
 });
