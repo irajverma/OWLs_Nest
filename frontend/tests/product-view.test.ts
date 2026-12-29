@@ -1264,8 +1264,58 @@ test("buildNutritionAtAGlance and buildCalculatedServingTableSection integrate s
   assert.equal(glance.per100Basis, "100ml");
   assert.equal(glance.servingPlan.source, "declared");
   assert.equal(glance.servingPlan.servingsPerPackText, "1 serving per pack");
+  assert.equal(glance.per100Tiles.length, 8);
+  assert.equal(glance.perServingTiles.length, 8);
   assert.ok(glance.caffeineAlert);
   assert.equal(glance.caffeineAlert?.badgeLabel, "High caffeine");
+  assert.equal(glance.caffeineAlert?.perServingText, "106 mg / serving");
+  assert.equal(glance.caffeineAlert?.per100Text, "32 mg / 100 ml");
+
+  const caffeineNotice = glance.urgentHeaderNotices.find((n) => n.id === "header-caffeine");
+  assert.ok(caffeineNotice);
+  assert.equal(caffeineNotice?.tone, "danger");
+  assert.equal(caffeineNotice?.detailPerServing, "106 mg / serving (32 mg / 100 ml)");
+  assert.equal(caffeineNotice?.detailPer100, "32 mg / 100 ml");
+
+  // Also test confirmed allergen + non-zero trans fat prioritization in urgentHeaderNotices
+  const urgentAllergenProduct: ProductResponse = {
+    ...caffeinatedDrink,
+    allergens: {
+      items: [
+        {
+          allergen_tag: "en:milk",
+          allergen_name: "Milk",
+          status: "contains",
+          source: "declared",
+          raw_tag: "en:milk",
+        },
+      ],
+      conflicts: [],
+    },
+    nutrition: {
+      ...caffeinatedDrink.nutrition,
+      facts: [
+        ...caffeinatedDrink.nutrition.facts,
+        {
+          nutrient_key: "trans_fat",
+          basis: "100ml",
+          value: "0.5",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.5",
+          raw_unit: "g",
+          issue: null,
+        },
+      ],
+    },
+  };
+  const urgentGlance = buildNutritionAtAGlance(urgentAllergenProduct);
+  assert.equal(urgentGlance.urgentHeaderNotices[0].id, "allergen-contains-declared");
+  assert.equal(urgentGlance.urgentHeaderNotices[1].id, "header-caffeine");
+  assert.ok(urgentGlance.urgentHeaderNotices.some((n) => n.id === "header-trans_fat"));
 
   const energyServing = glance.perServingTiles.find((t) => t.key === "energy_kcal");
   assert.equal(energyServing?.valueText, "139\u00A0kcal");

@@ -133,22 +133,22 @@ export function ProductIdentityCard({
       )}
 
       <Card className="min-w-0">
-        <CardHeader className="py-5">
-          <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(340px,420px)] lg:items-start">
+        <CardHeader className="py-4 sm:py-5">
+          <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_520px] xl:items-center">
             {/* LEFT: Product Photo */}
-            <div className="mx-auto shrink-0 rounded-2xl border border-border bg-surface-subtle p-2.5 md:mx-0">
+            <div className="mx-auto shrink-0 rounded-2xl border border-border bg-surface-subtle p-2 md:mx-0">
               <ProductImage
                 key={`${identity.image_url ?? ""}|${identity.image_thumb_url ?? ""}`}
                 imageUrl={identity.image_url}
                 thumbUrl={identity.image_thumb_url}
                 alt={displayName}
                 priority
-                className="border-0 bg-card shadow-none"
+                className="max-w-36 border-0 bg-card shadow-none"
               />
             </div>
 
             {/* MIDDLE: Product Identity, Pack / Multipack Breakdown & Serving Info */}
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-2.5">
               <div className="space-y-1">
                 <p className="text-xs font-bold tracking-wider text-primary uppercase wrap-anywhere">
                   {displayBrand}
@@ -263,7 +263,7 @@ export function ProductIdentityCard({
             </div>
 
             {/* RIGHT: Compact Nutrition at a Glance */}
-            <div className="min-w-0 md:col-span-2 lg:col-span-1">
+            <div className="min-w-0 md:col-span-2 xl:col-span-1">
               <NutritionAtAGlancePanel glance={glance} />
             </div>
           </div>

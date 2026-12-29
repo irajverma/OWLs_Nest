@@ -764,6 +764,17 @@ export interface HeaderCaffeineAlert {
   level: "high" | "mentioned" | "declared";
   badgeLabel: string;
   detailText: string;
+  perServingText: string | null;
+  per100Text: string | null;
+}
+
+export interface HeaderUrgentNotice {
+  id: string;
+  tone: "danger" | "warning";
+  label: string;
+  detailPerServing: string | null;
+  detailPer100: string | null;
+  href: "#allergens" | "#verification-summary" | "#nutrition";
 }
 
 export interface NutritionAtAGlanceViewModel {
@@ -773,6 +784,44 @@ export interface NutritionAtAGlanceViewModel {
   per100Tiles: NutritionHighlightTile[];
   perServingTiles: NutritionHighlightTile[];
   caffeineAlert: HeaderCaffeineAlert | null;
+  urgentHeaderNotices: HeaderUrgentNotice[];
+}
+
+function formatGramOrMgAmount(valueStr: string, unit: string | null): string {
+  const num = Number(valueStr);
+  if (Number.isFinite(num) && unit === "g" && num > 0 && num < 1) {
+    const mg = Math.round(num * 1000);
+    return `${mg} mg`;
+  }
+  const clean = formatDisplayDecimal(valueStr) ?? valueStr;
+  return `${clean}${unit ? ` ${unit}` : ""}`;
+}
+
+function resolveScaledMgOrGram(
+  per100Row: FormattedNutritionRow | undefined,
+  servingWeightGOrMl: number | null,
+  directServingRow: FormattedNutritionRow | undefined
+): string | null {
+  if (directServingRow?.isAvailable && directServingRow.value !== null && !directServingRow.isZero) {
+    return formatGramOrMgAmount(directServingRow.value, directServingRow.unit);
+  }
+  if (
+    per100Row?.isAvailable &&
+    per100Row.value !== null &&
+    !per100Row.isZero &&
+    servingWeightGOrMl !== null &&
+    servingWeightGOrMl > 0
+  ) {
+    const scaled = (Number(per100Row.value) * servingWeightGOrMl) / 100;
+    if (Number.isFinite(scaled) && scaled > 0) {
+      if (per100Row.unit === "g" && scaled < 1) {
+        return `${Math.round(scaled * 1000)} mg`;
+      }
+      const rounded = scaled >= 10 ? Number(scaled.toFixed(1)) : Number(scaled.toFixed(2));
+      return `${rounded}${per100Row.unit ? ` ${per100Row.unit}` : ""}`;
+    }
+  }
+  return null;
 }
 
 function buildRowMapForBasis(
@@ -839,26 +888,41 @@ function buildScaledEnergyTile(
 }
 
 function resolveCaffeineAlert(
-  product: ProductResponse,
+  warnings: ReturnType<typeof buildConsumerWarnings>,
   per100Map: Map<string, FormattedNutritionRow>,
   directServingMap: Map<string, FormattedNutritionRow>,
   servingPlan: ResolvedServingPlan
 ): HeaderCaffeineAlert | null {
-  const warnings = buildConsumerWarnings(product);
+  const basisText = servingPlan.per100Basis === "100ml" ? "100 ml" : "100 g";
+  const caffeinePer100 = per100Map.get("caffeine");
+  const caffeineServing = directServingMap.get("caffeine");
+
+  const per100Text =
+    caffeinePer100?.isAvailable && caffeinePer100.value !== null && !caffeinePer100.isZero
+      ? `${formatGramOrMgAmount(caffeinePer100.value, caffeinePer100.unit)} / ${basisText}`
+      : null;
+  const perServingText = resolveScaledMgOrGram(
+    caffeinePer100,
+    servingPlan.servingWeightGOrMl,
+    caffeineServing
+  );
+
   const highWarning = warnings.find((w) => w.id === "nutrient-high-caffeine");
   if (highWarning) {
     return {
       level: "high",
       badgeLabel: "High caffeine",
       detailText: highWarning.detail,
+      perServingText: perServingText ? `${perServingText} / serving` : null,
+      per100Text,
     };
   }
 
-  const caffeinePer100 = per100Map.get("caffeine");
-  const caffeineServing = directServingMap.get("caffeine");
   const hasNumeric =
-    (caffeinePer100 && (caffeinePer100.isAvailable || caffeinePer100.isConflicting || caffeinePer100.isInvalid)) ||
-    (caffeineServing && (caffeineServing.isAvailable || caffeineServing.isConflicting || caffeineServing.isInvalid));
+    (caffeinePer100 &&
+      (caffeinePer100.isAvailable || caffeinePer100.isConflicting || caffeinePer100.isInvalid)) ||
+    (caffeineServing &&
+      (caffeineServing.isAvailable || caffeineServing.isConflicting || caffeineServing.isInvalid));
 
   if (hasNumeric) {
     if (caffeinePer100?.isConflicting || caffeineServing?.isConflicting) {
@@ -866,6 +930,8 @@ function resolveCaffeineAlert(
         level: "declared",
         badgeLabel: "Caffeine: conflicting",
         detailText: "Caffeine entries disagree; verify the physical package label.",
+        perServingText: null,
+        per100Text: null,
       };
     }
     if (caffeinePer100?.isInvalid || caffeineServing?.isInvalid) {
@@ -873,24 +939,27 @@ function resolveCaffeineAlert(
         level: "declared",
         badgeLabel: "Caffeine: invalid entry",
         detailText: "Reported caffeine value failed validation.",
+        perServingText: null,
+        per100Text: null,
       };
     }
-    const basisText =
-      servingPlan.per100Basis === "100ml" ? "100 ml" : "100 g";
     const row = caffeinePer100?.isAvailable ? caffeinePer100 : caffeineServing;
     if (row?.isZero) {
       return {
         level: "declared",
         badgeLabel: "Caffeine: 0 (declared)",
         detailText: "Label reports 0 caffeine.",
+        perServingText: "0 (declared)",
+        per100Text: "0 (declared)",
       };
     }
-    const clean = row?.value ? formatDisplayDecimal(row.value) ?? row.value : "";
-    const unit = row?.unit ? ` ${row.unit}` : "";
+    const clean = row?.value ? formatGramOrMgAmount(row.value, row.unit) : "";
     return {
       level: "declared",
       badgeLabel: "Contains caffeine",
-      detailText: `Reported caffeine: ${clean}${unit} per ${caffeinePer100?.isAvailable ? basisText : "serving"}.`,
+      detailText: `Reported caffeine: ${clean} per ${caffeinePer100?.isAvailable ? basisText : "serving"}.`,
+      perServingText: perServingText ? `${perServingText} / serving` : null,
+      per100Text,
     };
   }
 
@@ -900,10 +969,114 @@ function resolveCaffeineAlert(
       level: "mentioned",
       badgeLabel: "Contains caffeine source",
       detailText: mentionedWarning.detail,
+      perServingText: null,
+      per100Text: null,
     };
   }
 
   return null;
+}
+
+function buildUrgentHeaderNotices(
+  warnings: ReturnType<typeof buildConsumerWarnings>,
+  per100Map: Map<string, FormattedNutritionRow>,
+  directServingMap: Map<string, FormattedNutritionRow>,
+  servingPlan: ResolvedServingPlan,
+  caffeineAlert: HeaderCaffeineAlert | null
+): HeaderUrgentNotice[] {
+  const notices: HeaderUrgentNotice[] = [];
+  const basisText = servingPlan.per100Basis === "100ml" ? "100 ml" : "100 g";
+
+  // 1. High-priority Allergen conflicts or confirmed declarations
+  const allergenPriorityIds = [
+    "allergen-conflict",
+    "allergen-contains-declared",
+    "allergen-contains-reported",
+  ];
+  for (const id of allergenPriorityIds) {
+    const match = warnings.find((w) => w.id === id);
+    if (match) {
+      notices.push({
+        id: match.id,
+        tone: "danger",
+        label: match.title,
+        detailPerServing: null,
+        detailPer100: null,
+        href: "#allergens",
+      });
+      break;
+    }
+  }
+
+  // 2. Quantified or ingredient-mentioned Caffeine (skipping explicit declared 0)
+  if (caffeineAlert && caffeineAlert.badgeLabel !== "Caffeine: 0 (declared)") {
+    notices.push({
+      id: "header-caffeine",
+      tone: caffeineAlert.level === "high" ? "danger" : "warning",
+      label: caffeineAlert.badgeLabel,
+      detailPerServing: caffeineAlert.perServingText
+        ? caffeineAlert.per100Text
+          ? `${caffeineAlert.perServingText} (${caffeineAlert.per100Text})`
+          : caffeineAlert.perServingText
+        : caffeineAlert.per100Text,
+      detailPer100: caffeineAlert.per100Text,
+      href: "#verification-summary",
+    });
+  }
+
+  // 3. Non-zero declared Trans Fat or Alcohol when reported in nutrition
+  for (const [key, title] of [
+    ["trans_fat", "Trans fat"],
+    ["alcohol", "Contains alcohol"],
+  ] as const) {
+    const row100 = per100Map.get(key);
+    const rowServ = directServingMap.get(key);
+    const hasNonZero =
+      (row100?.isAvailable && row100.value !== null && !row100.isZero && Number(row100.value) > 0) ||
+      (rowServ?.isAvailable && rowServ.value !== null && !rowServ.isZero && Number(rowServ.value) > 0);
+    if (hasNonZero) {
+      const servVal = resolveScaledMgOrGram(row100, servingPlan.servingWeightGOrMl, rowServ);
+      const per100Val =
+        row100?.isAvailable && row100.value !== null
+          ? `${formatDisplayDecimal(row100.value) ?? row100.value}${row100.unit ? ` ${row100.unit}` : ""} / ${basisText}`
+          : null;
+      notices.push({
+        id: `header-${key}`,
+        tone: "warning",
+        label: title,
+        detailPerServing: servVal ? `${servVal} / serving` : per100Val,
+        detailPer100: per100Val,
+        href: "#nutrition",
+      });
+    }
+  }
+
+  // 4. Artificial / non-nutritive sweeteners or conflicting nutrition
+  const nnsWarning = warnings.find((w) => w.id === "ingredient-artificial-sweeteners");
+  if (nnsWarning) {
+    notices.push({
+      id: nnsWarning.id,
+      tone: "warning",
+      label: "Contains artificial sweeteners",
+      detailPerServing: null,
+      detailPer100: null,
+      href: "#verification-summary",
+    });
+  }
+
+  const conflictWarning = warnings.find((w) => w.id === "dq-conflicting-nutrition");
+  if (conflictWarning) {
+    notices.push({
+      id: conflictWarning.id,
+      tone: "warning",
+      label: "Conflicting nutrition entries",
+      detailPerServing: null,
+      detailPer100: null,
+      href: "#verification-summary",
+    });
+  }
+
+  return notices;
 }
 
 /**
@@ -930,6 +1103,7 @@ export function buildNutritionAtAGlance(
     !directServingMap.has("sodium") &&
     (per100Map.has("salt") || directServingMap.has("salt"));
 
+  // Strictly 8 core macro tiles for a symmetric 4x2 desktop grid
   const nutrientSpecs: Array<{
     key: string;
     label: string;
@@ -944,17 +1118,6 @@ export function buildNutritionAtAGlance(
       ? { key: "salt", label: "Salt" }
       : { key: "sodium", label: "Sodium" },
   ];
-
-  const caffeinePer100 = per100Map.get("caffeine");
-  const caffeineServing = directServingMap.get("caffeine");
-  if (
-    (caffeinePer100 &&
-      (caffeinePer100.isAvailable || caffeinePer100.isConflicting || caffeinePer100.isInvalid)) ||
-    (caffeineServing &&
-      (caffeineServing.isAvailable || caffeineServing.isConflicting || caffeineServing.isInvalid))
-  ) {
-    nutrientSpecs.push({ key: "caffeine", label: "Caffeine" });
-  }
 
   const per100Kcal = per100Map.get("energy_kcal");
   const per100Kj = per100Map.get("energy_kj");
@@ -1004,11 +1167,19 @@ export function buildNutritionAtAGlance(
     ];
   }
 
+  const warnings = buildConsumerWarnings(product);
   const caffeineAlert = resolveCaffeineAlert(
-    product,
+    warnings,
     per100Map,
     directServingMap,
     servingPlan
+  );
+  const urgentHeaderNotices = buildUrgentHeaderNotices(
+    warnings,
+    per100Map,
+    directServingMap,
+    servingPlan,
+    caffeineAlert
   );
 
   return {
@@ -1018,6 +1189,7 @@ export function buildNutritionAtAGlance(
     per100Tiles,
     perServingTiles,
     caffeineAlert,
+    urgentHeaderNotices,
   };
 }
 
