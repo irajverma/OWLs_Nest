@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  buildCalculatedServingTableSection,
   buildGaugeDisplayModel,
+  buildNutritionAtAGlance,
   buildNutritionBasisSections,
   buildNutritionHighlights,
   buildSafetyVerificationIndicators,
@@ -505,15 +507,19 @@ test("getProductErrorPresentation handles upstream_timeout, upstream_unavailable
   assert.ok(rateLimitedView.guidance.includes("45 seconds"));
 });
 
-test("GRADE_SCALE_BANDS_E_TO_A follows Red->Orange->Yellow->Blue->Green and Grade B is Blue", () => {
+test("GRADE_SCALE_BANDS_E_TO_A follows cohesive Red->Orange->Yellow->LimeSage->Green gradient without blue", () => {
   assert.deepEqual(
     GRADE_SCALE_BANDS_E_TO_A.map((b) => b.grade),
     ["E", "D", "C", "B", "A"]
   );
+  assert.deepEqual(
+    GRADE_SCALE_BANDS_E_TO_A.map((b) => b.lightStrokeHex),
+    ["#F04438", "#FF7A1A", "#FFC928", "#9BCB35", "#279447"]
+  );
   const gradeB = GRADE_SCALE_BANDS_E_TO_A.find((b) => b.grade === "B");
-  assert.equal(gradeB?.lightStrokeHex, "#2563EB");
+  assert.equal(gradeB?.lightStrokeHex, "#9BCB35");
   const gradeA = GRADE_SCALE_BANDS_E_TO_A.find((b) => b.grade === "A");
-  assert.equal(gradeA?.lightStrokeHex, "#15803D");
+  assert.equal(gradeA?.lightStrokeHex, "#279447");
 });
 
 test("buildGaugeDisplayModel and buildScoreInterpretation handle point, interval, withheld, and unavailable states honestly", () => {
@@ -1176,4 +1182,105 @@ test("Stage 2B NNS warning triggers from nns_penalty_applied even when ingredien
     ),
     false
   );
+});
+
+test("buildNutritionAtAGlance and buildCalculatedServingTableSection integrate serving scaling, caffeine alerts, and missing-data honesty", () => {
+  const rep = makeRepresentativeProduct();
+  const caffeinatedDrink: ProductResponse = {
+    ...rep,
+    identity: {
+      ...rep.identity,
+      name: "Cola Zero Energy",
+      quantity_text: "330 ml",
+      serving_size_text: "1 can (330 ml)",
+      serving_quantity: "330",
+      serving_quantity_unit: "ml",
+      categories_tags: ["en:energy-drinks"],
+    },
+    nutrition: {
+      facts: [
+        {
+          nutrient_key: "energy_kcal",
+          basis: "100ml",
+          value: "42",
+          reported_value: null,
+          unit: "kcal",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "42",
+          raw_unit: "kcal",
+          issue: null,
+        },
+        {
+          nutrient_key: "energy_kj",
+          basis: "100ml",
+          value: "176",
+          reported_value: null,
+          unit: "kJ",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "176",
+          raw_unit: "kJ",
+          issue: null,
+        },
+        {
+          nutrient_key: "sugars",
+          basis: "100ml",
+          value: "10.0",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "10",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "caffeine",
+          basis: "100ml",
+          value: "0.032",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "32",
+          raw_unit: "mg",
+          issue: null,
+        },
+      ],
+      missing_fields: ["100ml:sodium", "100ml:added_sugars"],
+    },
+    scoring: {
+      ...rep.scoring!,
+      basis: "100ml",
+    },
+  };
+
+  const glance = buildNutritionAtAGlance(caffeinatedDrink);
+  assert.equal(glance.per100Basis, "100ml");
+  assert.equal(glance.servingPlan.source, "declared");
+  assert.equal(glance.servingPlan.servingsPerPackText, "1 serving per pack");
+  assert.ok(glance.caffeineAlert);
+  assert.equal(glance.caffeineAlert?.badgeLabel, "High caffeine");
+
+  const energyServing = glance.perServingTiles.find((t) => t.key === "energy_kcal");
+  assert.equal(energyServing?.valueText, "139\u00A0kcal");
+  assert.equal(energyServing?.secondaryText, "581\u00A0kJ");
+
+  const sodiumServing = glance.perServingTiles.find((t) => t.key === "sodium");
+  assert.equal(sodiumServing?.tone, "muted");
+  assert.equal(sodiumServing?.valueText, "Information unavailable");
+
+  const tableSection = buildCalculatedServingTableSection(
+    caffeinatedDrink.identity,
+    caffeinatedDrink.nutrition,
+    caffeinatedDrink.scoring
+  );
+  assert.ok(tableSection);
+  assert.equal(tableSection?.rows.length, 4);
+  assert.equal(tableSection?.rows[2].valueText, "33\u00A0g");
 });

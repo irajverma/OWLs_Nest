@@ -4,19 +4,21 @@ import {
   ArrowLeft,
   Barcode,
   GitCompare,
+  Layers,
   PackageCheck,
   Scale,
 } from "lucide-react";
+import { NutritionAtAGlancePanel } from "@/components/product/NutritionAtAGlancePanel";
 import { ProductImage } from "@/components/product/ProductImage";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import {
   formatCategoryTagsForDisplay,
-  formatDisplayDecimal,
   type FormattedDataQualitySummary,
   type FormattedProvenanceSummary,
 } from "@/lib/formatters";
+import { buildNutritionAtAGlance } from "@/lib/product-view";
 import type { ProductResponse } from "@/lib/types";
 
 interface ProductIdentityCardProps {
@@ -37,13 +39,9 @@ export function ProductIdentityCard({
     : "Unnamed food product";
   const displayBrand = identity.brand?.trim() || "Community listing";
 
-  const servingDisplay =
-    identity.serving_size_text?.trim() ||
-    (identity.serving_quantity !== null
-      ? `${formatDisplayDecimal(identity.serving_quantity) ?? identity.serving_quantity}${
-          identity.serving_quantity_unit ? ` ${identity.serving_quantity_unit}` : ""
-        }`
-      : null);
+  const glance = buildNutritionAtAGlance(product);
+  const { servingPlan } = glance;
+  const { packageSummary } = servingPlan;
 
   const categoryLabels = formatCategoryTagsForDisplay(identity.categories_tags);
 
@@ -136,8 +134,9 @@ export function ProductIdentityCard({
 
       <Card className="min-w-0">
         <CardHeader className="py-5">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-            <div className="mx-auto shrink-0 rounded-2xl border border-border bg-surface-subtle p-2.5 sm:mx-0">
+          <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_minmax(340px,420px)] lg:items-start">
+            {/* LEFT: Product Photo */}
+            <div className="mx-auto shrink-0 rounded-2xl border border-border bg-surface-subtle p-2.5 md:mx-0">
               <ProductImage
                 key={`${identity.image_url ?? ""}|${identity.image_thumb_url ?? ""}`}
                 imageUrl={identity.image_url}
@@ -148,7 +147,8 @@ export function ProductIdentityCard({
               />
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            {/* MIDDLE: Product Identity, Pack / Multipack Breakdown & Serving Info */}
+            <div className="flex min-w-0 flex-col gap-3">
               <div className="space-y-1">
                 <p className="text-xs font-bold tracking-wider text-primary uppercase wrap-anywhere">
                   {displayBrand}
@@ -163,26 +163,91 @@ export function ProductIdentityCard({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:text-sm">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground sm:text-sm">
                 <span className="inline-flex items-center gap-1.5">
-                  <Barcode className="size-4" aria-hidden="true" />
+                  <Barcode className="size-4 shrink-0" aria-hidden="true" />
                   <span className="font-mono font-semibold text-foreground tabular-nums">
                     {product.barcode}
                   </span>
                 </span>
-                {identity.quantity_text?.trim() && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <PackageCheck className="size-4" aria-hidden="true" />
-                    <span className="font-medium text-foreground wrap-anywhere">
-                      {identity.quantity_text.trim()}
+
+                {packageSummary.isMultipack && packageSummary.totalDisplayLabel ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <PackageCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="wrap-anywhere">
+                        Total pack:{" "}
+                        <strong className="font-semibold text-foreground">
+                          {packageSummary.totalDisplayLabel}
+                        </strong>
+                        {packageSummary.multipackCountLabel
+                          ? ` (${packageSummary.multipackCountLabel})`
+                          : ""}
+                      </span>
                     </span>
-                  </span>
+                    {packageSummary.unitPackDisplayLabel && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Layers className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="wrap-anywhere">
+                          1 packet:{" "}
+                          <strong className="font-semibold text-foreground">
+                            {packageSummary.unitPackDisplayLabel}
+                          </strong>
+                        </span>
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  identity.quantity_text?.trim() && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <PackageCheck className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="wrap-anywhere">
+                        Net quantity:{" "}
+                        <strong className="font-semibold text-foreground">
+                          {packageSummary.totalDisplayLabel ?? identity.quantity_text.trim()}
+                        </strong>
+                      </span>
+                    </span>
+                  )
                 )}
-                {servingDisplay && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Scale className="size-4" aria-hidden="true" />
-                    <span className="wrap-anywhere">Serving: {servingDisplay}</span>
-                  </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/80 bg-surface-subtle/45 px-3 py-2 text-xs">
+                <Scale className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                {servingPlan.source === "declared" && servingPlan.servingLabel ? (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-foreground wrap-anywhere">
+                      Serving: {servingPlan.servingLabel}
+                    </span>
+                    {servingPlan.servingsPerPackText && (
+                      <span className="text-muted-foreground wrap-anywhere">
+                        · {servingPlan.servingsPerPackText}
+                      </span>
+                    )}
+                    <Badge variant="secondary" className="text-[10px]">
+                      Label declared
+                    </Badge>
+                  </div>
+                ) : servingPlan.source === "owl_estimated" && servingPlan.servingLabel ? (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-foreground wrap-anywhere">
+                      Practical portion: {servingPlan.servingLabel}
+                    </span>
+                    {servingPlan.servingsPerPackText && (
+                      <span className="text-muted-foreground wrap-anywhere">
+                        · {servingPlan.servingsPerPackText}
+                      </span>
+                    )}
+                    <Badge variant="warning" className="text-[10px]">
+                      OWL estimate
+                    </Badge>
+                  </div>
+                ) : (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-muted-foreground">
+                    <span className="wrap-anywhere">
+                      Serving size unavailable — check package label
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -195,6 +260,11 @@ export function ProductIdentityCard({
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* RIGHT: Compact Nutrition at a Glance */}
+            <div className="min-w-0 md:col-span-2 lg:col-span-1">
+              <NutritionAtAGlancePanel glance={glance} />
             </div>
           </div>
         </CardHeader>

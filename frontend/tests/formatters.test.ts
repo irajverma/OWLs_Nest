@@ -1232,14 +1232,14 @@ test("resolveComparisonScoreBadgeClass maps point and interval scores without ha
     disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
   };
 
-  // Maggi Pazzta v2.0.0 point score (60.00 -> 6.0 / 10, Grade B Blue)
+  // Maggi Pazzta v2.0.0 point score (60.00 -> 6.0 / 10, Grade B Lime-Sage)
   const pazztaSummary = formatScoringSummary(baseV2);
   assert.equal(pazztaSummary.score10, "6.0");
   assert.equal(pazztaSummary.scoreHeadline, "6.0 / 10");
   assert.equal(pazztaSummary.isProvisionalLaunch, true);
-  assert.match(resolveComparisonScoreBadgeClass(pazztaSummary) ?? "", /#2563EB/);
+  assert.match(resolveComparisonScoreBadgeClass(pazztaSummary) ?? "", /#9BCB35/);
 
-  // Low-scoring Grade E single-band interval must use Grade E Red (#DC2626), not green
+  // Low-scoring Grade E single-band interval must use Grade E Coral-Red (#F04438), not green
   const lowInterval = formatScoringSummary({
     ...baseV2,
     is_interval: true,
@@ -1250,7 +1250,7 @@ test("resolveComparisonScoreBadgeClass maps point and interval scores without ha
     grade_min: "E",
     grade_max: "E",
   });
-  assert.match(resolveComparisonScoreBadgeClass(lowInterval) ?? "", /#DC2626/);
+  assert.match(resolveComparisonScoreBadgeClass(lowInterval) ?? "", /#F04438/);
 
   // Multi-band interval uses neutral pill styling rather than hardcoded green
   const multiBandInterval = formatScoringSummary({

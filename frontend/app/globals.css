@@ -92,11 +92,11 @@
   --status-danger-border: oklch(0.82 0.095 20);
   --status-danger-fg: oklch(0.44 0.185 20);
 
-  --chart-1: oklch(0.48 0.13 148);  /* Grade A (Green) */
-  --chart-2: oklch(0.55 0.21 262);  /* Grade B (Blue) */
-  --chart-3: oklch(0.79 0.17 88);   /* Grade C (Yellow) */
-  --chart-4: oklch(0.66 0.18 44);   /* Grade D (Orange) */
-  --chart-5: oklch(0.56 0.205 26);  /* Grade E (Red) */
+  --chart-1: #279447;  /* Grade A (Green) */
+  --chart-2: #9BCB35;  /* Grade B (Lime-Sage) */
+  --chart-3: #FFC928;  /* Grade C (Golden Yellow) */
+  --chart-4: #FF7A1A;  /* Grade D (Orange) */
+  --chart-5: #F04438;  /* Grade E (Coral-Red) */
 
   --radius: 0.625rem;
   --sidebar: #f5f7ef;
@@ -142,11 +142,11 @@
   --status-danger-border: oklch(0.46 0.13 20);
   --status-danger-fg: oklch(0.85 0.125 20);
 
-  --chart-1: oklch(0.72 0.145 148); /* Grade A (Green) */
-  --chart-2: oklch(0.66 0.19 260);  /* Grade B (Blue) */
-  --chart-3: oklch(0.84 0.16 90);   /* Grade C (Yellow) */
-  --chart-4: oklch(0.74 0.15 45);   /* Grade D (Orange) */
-  --chart-5: oklch(0.7 0.17 25);    /* Grade E (Red) */
+  --chart-1: #34B35B;  /* Grade A (Green) */
+  --chart-2: #AEE047;  /* Grade B (Lime-Sage) */
+  --chart-3: #FFD54F;  /* Grade C (Golden Yellow) */
+  --chart-4: #FF9240;  /* Grade D (Orange) */
+  --chart-5: #F87171;  /* Grade E (Coral-Red) */
 
   --sidebar: #17241f;
   --sidebar-foreground: #f5f7ef;

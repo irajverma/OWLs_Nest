@@ -1,9 +1,9 @@
+import { useId } from "react";
 import {
   GRADE_SCALE_BANDS_E_TO_A,
   GRADE_SCALE_BY_BAND,
 } from "@/lib/formatters";
 import type { GaugeDisplayModel } from "@/lib/product-view";
-import type { GradeBand } from "@/lib/types";
 
 interface NutritionScoreGaugeProps {
   model: GaugeDisplayModel;
@@ -12,15 +12,8 @@ interface NutritionScoreGaugeProps {
 const CX = 160;
 const CY = 152;
 const RADIUS = 108;
-const STROKE_WIDTH = 20;
-
-const BAND_STROKE_CLASSES: Readonly<Record<GradeBand, string>> = {
-  E: "stroke-[#DC2626] dark:stroke-[#EF4444]",
-  D: "stroke-[#EA580C] dark:stroke-[#F97316]",
-  C: "stroke-[#EAB308] dark:stroke-[#FACC15]",
-  B: "stroke-[#2563EB] dark:stroke-[#3B82F6]",
-  A: "stroke-[#15803D] dark:stroke-[#22C55E]",
-};
+const STROKE_WIDTH = 22;
+const SEGMENT_DIVIDERS = [20, 40, 60, 80] as const;
 
 function pointOnArc(
   scorePercent: number,
@@ -46,6 +39,9 @@ function describeArc(
 }
 
 export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
+  const rawGradientId = useId();
+  const gradientId = `owl-score-arc-${rawGradientId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
   const hasPoint = model.mode === "point" && model.scorePercent !== null;
   const hasInterval =
     model.mode === "interval" &&
@@ -53,8 +49,8 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
     model.maxPercent !== null;
 
   const pointMarker = hasPoint ? pointOnArc(model.scorePercent!, RADIUS) : null;
-  const pointInner = hasPoint ? pointOnArc(model.scorePercent!, RADIUS - 19) : null;
-  const pointOuter = hasPoint ? pointOnArc(model.scorePercent!, RADIUS + 8) : null;
+  const pointBase = hasPoint ? pointOnArc(model.scorePercent!, RADIUS - 24) : null;
+  const pointTip = hasPoint ? pointOnArc(model.scorePercent!, RADIUS + 12) : null;
 
   const intervalMinPt = hasInterval ? pointOnArc(model.minPercent!, RADIUS) : null;
   const intervalMaxPt = hasInterval ? pointOnArc(model.maxPercent!, RADIUS) : null;
@@ -72,6 +68,9 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
     ? GRADE_SCALE_BY_BAND[model.activeGrade]
     : null;
 
+  const hasScore = model.mode === "point" || model.mode === "interval";
+  const trackOpacity = hasScore ? 0.3 : 0.2;
+
   return (
     <div className="min-w-0 flex flex-col items-center">
       <div
@@ -84,69 +83,130 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
           className="block h-auto w-full overflow-visible"
           aria-hidden="true"
         >
+          <defs>
+            <linearGradient
+              id={gradientId}
+              gradientUnits="userSpaceOnUse"
+              x1={CX - RADIUS}
+              y1={CY}
+              x2={CX + RADIUS}
+              y2={CY}
+            >
+              <stop offset="0%" stopColor={GRADE_SCALE_BANDS_E_TO_A[0].lightStrokeHex} />
+              <stop offset="24%" stopColor={GRADE_SCALE_BANDS_E_TO_A[1].lightStrokeHex} />
+              <stop offset="50%" stopColor={GRADE_SCALE_BANDS_E_TO_A[2].lightStrokeHex} />
+              <stop offset="76%" stopColor={GRADE_SCALE_BANDS_E_TO_A[3].lightStrokeHex} />
+              <stop offset="100%" stopColor={GRADE_SCALE_BANDS_E_TO_A[4].lightStrokeHex} />
+            </linearGradient>
+          </defs>
+
           {/* Subtle inner reference halo */}
           <path
-            d={describeArc(0, 100, RADIUS - 17)}
+            d={describeArc(0, 100, RADIUS - 19)}
             fill="none"
-            className="stroke-border/65"
+            className="stroke-border/70"
             strokeWidth={1.25}
             strokeDasharray="3 4"
           />
 
-          {/* Five color tiers along the 0 -> 10 scale */}
-          {GRADE_SCALE_BANDS_E_TO_A.map((band) => {
-            const isHighlighted =
-              model.mode === "point"
-                ? model.activeGrade === band.grade
-                : model.mode === "interval"
-                  ? model.intervalGrades.includes(band.grade)
-                  : false;
-            const opacityClass =
-              model.mode === "point" || model.mode === "interval"
-                ? isHighlighted
-                  ? "opacity-100"
-                  : "opacity-35"
-                : "opacity-20";
+          {/* Continuous gradient backdrop across the 0 -> 10 arc */}
+          <path
+            d={describeArc(0, 100)}
+            fill="none"
+            stroke={`url(#${gradientId})`}
+            strokeWidth={STROKE_WIDTH}
+            strokeLinecap="round"
+            opacity={trackOpacity}
+          />
 
-            return (
+          {/* Emphasized active arc region (point fill up to score, or active bands / interval) */}
+          {model.mode === "point" && model.scorePercent !== null && (
+            <path
+              d={describeArc(0, Math.max(2, model.scorePercent))}
+              fill="none"
+              stroke={`url(#${gradientId})`}
+              strokeWidth={STROKE_WIDTH}
+              strokeLinecap="round"
+              opacity={0.98}
+            />
+          )}
+
+          {model.mode === "interval" &&
+            (safeMax > safeMin ? (
               <path
-                key={band.grade}
-                d={describeArc(band.arcStart, band.arcEnd)}
+                d={describeArc(safeMin, safeMax)}
                 fill="none"
-                strokeWidth={isHighlighted ? STROKE_WIDTH + 2 : STROKE_WIDTH}
+                stroke={`url(#${gradientId})`}
+                strokeWidth={STROKE_WIDTH + 1}
                 strokeLinecap="butt"
-                className={`${BAND_STROKE_CLASSES[band.grade]} ${opacityClass} transition-all duration-300`}
+                opacity={0.98}
+              />
+            ) : (
+              GRADE_SCALE_BANDS_E_TO_A.filter((band) =>
+                model.intervalGrades.includes(band.grade)
+              ).map((band) => (
+                <path
+                  key={band.grade}
+                  d={describeArc(band.min, band.max)}
+                  fill="none"
+                  stroke={`url(#${gradientId})`}
+                  strokeWidth={STROKE_WIDTH + 1}
+                  strokeLinecap="butt"
+                  opacity={0.98}
+                />
+              ))
+            ))}
+
+          {/* Clean white separators marking the 2, 4, 6, 8 thresholds */}
+          {SEGMENT_DIVIDERS.map((dividerPct) => {
+            const inner = pointOnArc(dividerPct, RADIUS - STROKE_WIDTH / 2 - 1);
+            const outer = pointOnArc(dividerPct, RADIUS + STROKE_WIDTH / 2 + 1);
+            return (
+              <line
+                key={dividerPct}
+                x1={inner.x}
+                y1={inner.y}
+                x2={outer.x}
+                y2={outer.y}
+                strokeWidth={2.5}
+                className="stroke-card"
               />
             );
           })}
 
           {hasInterval && safeMax > safeMin && (
             <path
-              d={describeArc(safeMin, safeMax, RADIUS + 14)}
+              d={describeArc(safeMin, safeMax, RADIUS + 15)}
               fill="none"
-              strokeWidth={4}
+              strokeWidth={3.5}
               strokeLinecap="round"
-              className="stroke-foreground/75"
+              className="stroke-[#26342D]/80 dark:stroke-[#F5F7EF]/85"
             />
           )}
 
-          {pointMarker && pointInner && pointOuter && (
+          {pointMarker && pointBase && pointTip && (
             <g>
               <line
-                x1={pointInner.x}
-                y1={pointInner.y}
-                x2={pointOuter.x}
-                y2={pointOuter.y}
-                strokeWidth={3}
+                x1={pointBase.x}
+                y1={pointBase.y}
+                x2={pointTip.x}
+                y2={pointTip.y}
+                strokeWidth={3.5}
                 strokeLinecap="round"
-                className="stroke-foreground"
+                className="stroke-[#26342D] dark:stroke-[#F5F7EF]"
               />
               <circle
                 cx={pointMarker.x}
                 cy={pointMarker.y}
                 r={7}
-                className="fill-card stroke-foreground"
-                strokeWidth={3}
+                className="fill-card stroke-[#26342D] dark:stroke-[#F5F7EF]"
+                strokeWidth={3.25}
+              />
+              <circle
+                cx={pointMarker.x}
+                cy={pointMarker.y}
+                r={2.5}
+                className="fill-[#14564A] dark:fill-[#9AC5AD]"
               />
             </g>
           )}
@@ -157,14 +217,14 @@ export function NutritionScoreGauge({ model }: NutritionScoreGaugeProps) {
                 cx={intervalMinPt.x}
                 cy={intervalMinPt.y}
                 r={5.5}
-                className="fill-card stroke-foreground"
+                className="fill-card stroke-[#26342D] dark:stroke-[#F5F7EF]"
                 strokeWidth={2.5}
               />
               <circle
                 cx={intervalMaxPt.x}
                 cy={intervalMaxPt.y}
                 r={5.5}
-                className="fill-card stroke-foreground"
+                className="fill-card stroke-[#26342D] dark:stroke-[#F5F7EF]"
                 strokeWidth={2.5}
               />
             </g>

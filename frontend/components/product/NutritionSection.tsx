@@ -18,7 +18,11 @@ import {
   formatNutritionStatusBadge,
   type FormattedNutritionRow,
 } from "@/lib/formatters";
-import { buildNutritionBasisSections } from "@/lib/product-view";
+import {
+  buildCalculatedServingTableSection,
+  buildNutritionBasisSections,
+} from "@/lib/product-view";
+import { resolveServingPlan } from "@/lib/serving";
 import type {
   NutritionBasis,
   ProductIdentityResponse,
@@ -32,7 +36,7 @@ interface NutritionSectionProps {
   scoring?: ProductScoringResponse | null;
 }
 
-type BasisTabValue = NutritionBasis | "all";
+type BasisTabValue = NutritionBasis | "calculated_serving" | "all";
 
 function getMicroBarPercent(
   row: FormattedNutritionRow,
@@ -158,6 +162,11 @@ export function NutritionSection({
   scoring = null,
 }: NutritionSectionProps) {
   const sections = buildNutritionBasisSections(nutrition);
+  const hasRawServing = sections.some((s) => s.basis === "serving");
+  const servingPlan = resolveServingPlan(identity, nutrition, scoring);
+  const calculatedServing = !hasRawServing
+    ? buildCalculatedServingTableSection(identity, nutrition, scoring)
+    : null;
   const statusBadge = formatNutritionStatusBadge(scoring);
 
   const defaultBasis: BasisTabValue =
@@ -167,9 +176,20 @@ export function NutritionSection({
 
   const [selectedTab, setSelectedTab] = useState<BasisTabValue>(defaultBasis);
 
+  const totalTabCount = sections.length + (calculatedServing ? 1 : 0);
+
   const tabOptions: SegmentedOption<BasisTabValue>[] =
-    sections.length > 1
+    totalTabCount > 1
       ? [
+          ...(calculatedServing
+            ? [
+                {
+                  value: "calculated_serving" as const,
+                  label: "Per serving",
+                  badge: calculatedServing.rows.length,
+                },
+              ]
+            : []),
           ...sections.map((section) => ({
             value: section.basis as BasisTabValue,
             label: section.basisLabel,
@@ -183,9 +203,15 @@ export function NutritionSection({
       : [];
 
   const visibleSections =
-    selectedTab === "all" || sections.length <= 1
-      ? sections
-      : sections.filter((section) => section.basis === selectedTab);
+    selectedTab === "calculated_serving"
+      ? []
+      : selectedTab === "all" || totalTabCount <= 1
+        ? sections
+        : sections.filter((section) => section.basis === selectedTab);
+
+  const showCalculatedServing =
+    calculatedServing !== null &&
+    (selectedTab === "calculated_serving" || selectedTab === "all");
 
   return (
     <section id="nutrition" aria-labelledby="nutrition-heading">
@@ -219,6 +245,78 @@ export function NutritionSection({
                   options={tabOptions}
                   ariaLabel="Nutrition measurement basis"
                 />
+              )}
+
+              {servingPlan.source === "unavailable" && (
+                <div className="flex items-start gap-2 rounded-xl border border-border bg-surface-subtle/50 px-3 py-2 text-xs text-muted-foreground">
+                  <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {servingPlan.unavailableReason ??
+                      "Serving size unavailable on label; showing per-100 nutrition."}
+                  </span>
+                </div>
+              )}
+
+              {showCalculatedServing && calculatedServing && (
+                <section
+                  aria-label="Calculated per serving"
+                  className="space-y-3 rounded-2xl border border-border bg-surface-subtle/40 p-3.5 sm:p-4"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2.5">
+                    <h3 className="text-base font-semibold text-foreground">
+                      Per serving ({calculatedServing.servingLabel})
+                    </h3>
+                    <span className="text-xs text-muted-foreground">
+                      {calculatedServing.sourceLabel}
+                    </span>
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-xs font-medium text-muted-foreground">
+                          <th className="py-2 pr-4">Nutrient</th>
+                          <th className="py-2 pr-4">Amount</th>
+                          <th className="py-2">Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {calculatedServing.rows.map((row) => (
+                          <tr
+                            key={`calculated_serving:${row.nutrientKey}`}
+                            className="hover:bg-card/80"
+                          >
+                            <td className="py-2.5 pr-4 align-top font-medium text-foreground">
+                              {row.label}
+                            </td>
+                            <td className="py-2.5 pr-4 align-top font-mono text-sm font-semibold tabular-nums text-foreground">
+                              {row.valueText}
+                            </td>
+                            <td className="py-2.5 align-top text-xs text-muted-foreground">
+                              {row.originLabel ?? "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="divide-y divide-border rounded-xl border border-border bg-card md:hidden">
+                    {calculatedServing.rows.map((row) => (
+                      <div
+                        key={`calculated_serving_mobile:${row.nutrientKey}`}
+                        className="flex items-start justify-between gap-3 p-3 text-xs"
+                      >
+                        <span className="font-semibold text-foreground">
+                          {row.label}
+                        </span>
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {row.valueText}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {sections.length === 0 ? (

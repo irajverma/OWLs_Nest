@@ -1,7 +1,5 @@
 import Link from "next/link";
 import {
-  AlertTriangle,
-  ArrowDownRight,
   CheckCircle2,
   GitCompare,
   HelpCircle,
@@ -26,9 +24,7 @@ import {
 } from "@/lib/formatters";
 import {
   buildGaugeDisplayModel,
-  buildNutritionHighlights,
   buildScoreInterpretation,
-  type NutritionHighlightTile,
 } from "@/lib/product-view";
 import type { ProductResponse } from "@/lib/types";
 import { buildConsumerWarnings, buildPositiveHighlights } from "@/lib/warnings";
@@ -39,54 +35,6 @@ interface LabelVerificationSummaryProps {
   provenance: FormattedProvenanceSummary;
 }
 
-function HighlightCard({ tile }: { tile: NutritionHighlightTile }) {
-  const containerClass =
-    tile.tone === "danger"
-      ? "border-danger-border/80 bg-danger-bg/40"
-      : tile.tone === "warning"
-        ? "border-warning-border/80 bg-warning-bg/40"
-        : "border-border bg-card";
-
-  const valueClass =
-    tile.tone === "danger"
-      ? "text-danger-fg font-sans"
-      : tile.tone === "warning"
-        ? "text-warning-fg font-sans"
-        : tile.tone === "muted"
-          ? "text-muted-foreground font-sans text-xs font-medium italic sm:text-sm"
-          : "text-foreground font-mono";
-
-  return (
-    <div
-      className={`flex min-w-0 flex-col justify-between gap-1.5 rounded-2xl border px-3.5 py-3 ${containerClass}`}
-    >
-      <span className="text-xs font-semibold text-muted-foreground wrap-anywhere">
-        {tile.label}
-      </span>
-
-      <div className="space-y-0.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p
-            className={`text-base font-bold tabular-nums wrap-anywhere sm:text-lg ${valueClass}`}
-          >
-            {tile.valueText}
-          </p>
-          {tile.tone === "zero" && (
-            <Badge variant="outline" className="px-2 py-0 text-[10px]">
-              Declared 0
-            </Badge>
-          )}
-        </div>
-        {tile.secondaryText && (
-          <p className="font-mono text-[11px] text-muted-foreground tabular-nums wrap-anywhere">
-            {tile.secondaryText}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function LabelVerificationSummary({
   product,
   dataQuality,
@@ -95,7 +43,6 @@ export function LabelVerificationSummary({
   const scoringSummary = formatScoringSummary(product.scoring);
   const gaugeModel = buildGaugeDisplayModel(scoringSummary);
   const interpretation = buildScoreInterpretation(scoringSummary);
-  const highlights = buildNutritionHighlights(product.nutrition, product.scoring);
   const positiveHighlights = buildPositiveHighlights(product);
   const consumerWarnings = buildConsumerWarnings(product);
 
@@ -302,41 +249,11 @@ export function LabelVerificationSummary({
             </div>
           </div>
 
-          {/* Full-Width Key Nutrition Highlights Strip for balanced layout */}
-          <div className="space-y-3 border-t border-border/80 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold tracking-wide text-foreground uppercase">
-                  Key Nutrition Highlights
-                </h3>
-                {highlights.basisLabel && (
-                  <Badge variant="secondary" className="text-[11px]">
-                    {highlights.basisLabel}
-                  </Badge>
-                )}
-              </div>
-              <a
-                href="#nutrition"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
-              >
-                See nutrition overview
-                <ArrowDownRight className="size-3.5" aria-hidden="true" />
-              </a>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 sm:gap-3">
-              {highlights.tiles.map((tile) => (
-                <HighlightCard key={tile.key} tile={tile} />
-              ))}
-            </div>
-
-            {(dataQuality.errors.length > 0 || provenance.freshnessWarning) && (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <AlertTriangle className="size-3.5 text-warning-fg" aria-hidden="true" />
-                Some source details may be incomplete — check the package label.
-              </p>
-            )}
-          </div>
+          {(dataQuality.errors.length > 0 || provenance.freshnessWarning) && (
+            <p className="border-t border-border/80 pt-3 text-xs text-muted-foreground">
+              Some source details may be incomplete — check the package label.
+            </p>
+          )}
         </CardContent>
       </Card>
     </section>

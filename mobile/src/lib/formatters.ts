@@ -135,8 +135,8 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
     max: 19.99,
     arcStart: 0,
     arcEnd: 19.3,
-    lightStrokeHex: "#DC2626",
-    darkStrokeHex: "#EF4444",
+    lightStrokeHex: "#F04438",
+    darkStrokeHex: "#F87171",
   },
   {
     grade: "D",
@@ -148,8 +148,8 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
     max: 39.99,
     arcStart: 20.7,
     arcEnd: 39.3,
-    lightStrokeHex: "#EA580C",
-    darkStrokeHex: "#F97316",
+    lightStrokeHex: "#FF7A1A",
+    darkStrokeHex: "#FF9240",
   },
   {
     grade: "C",
@@ -161,8 +161,8 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
     max: 59.99,
     arcStart: 40.7,
     arcEnd: 59.3,
-    lightStrokeHex: "#EAB308",
-    darkStrokeHex: "#FACC15",
+    lightStrokeHex: "#FFC928",
+    darkStrokeHex: "#FFD54F",
   },
   {
     grade: "B",
@@ -174,8 +174,8 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
     max: 79.99,
     arcStart: 60.7,
     arcEnd: 79.3,
-    lightStrokeHex: "#2563EB",
-    darkStrokeHex: "#3B82F6",
+    lightStrokeHex: "#9BCB35",
+    darkStrokeHex: "#AEE047",
   },
   {
     grade: "A",
@@ -187,8 +187,8 @@ export const GRADE_SCALE_BANDS_E_TO_A: readonly GradeScaleBandSpec[] = [
     max: 100,
     arcStart: 80.7,
     arcEnd: 100,
-    lightStrokeHex: "#15803D",
-    darkStrokeHex: "#22C55E",
+    lightStrokeHex: "#279447",
+    darkStrokeHex: "#34B35B",
   },
 ] as const;
 

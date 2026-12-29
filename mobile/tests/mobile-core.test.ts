@@ -11,6 +11,7 @@ import {
   formatScoreOutOf10,
   formatScoringSummary,
   getWithholdingReasonExplanation,
+  GRADE_SCALE_BANDS_E_TO_A,
   PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL,
   PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE,
   PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
@@ -1035,5 +1036,18 @@ test("Stage 2B mobile NNS penalty signal, caffeine/cholesterol highlights, and n
     buildOptionalNutritionHighlights(plainMissingBev.nutrition, formatScoringSummary(null))
       .length,
     0
+  );
+});
+
+test("GRADE_SCALE_BANDS_E_TO_A matches synchronized cohesive gradient palette", () => {
+  assert.deepEqual(
+    GRADE_SCALE_BANDS_E_TO_A.map((b) => [b.grade, b.lightStrokeHex]),
+    [
+      ["E", "#F04438"],
+      ["D", "#FF7A1A"],
+      ["C", "#FFC928"],
+      ["B", "#9BCB35"],
+      ["A", "#279447"],
+    ]
   );
 });

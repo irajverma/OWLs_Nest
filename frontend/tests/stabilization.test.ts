@@ -459,16 +459,18 @@ test("Jade & Apricot palette eliminates old brown/espresso theme while keeping s
     );
   }
 
-  assert.match(globalsCss, /\/\* Grade B \(Blue\) \*\//);
-  assert.match(globalsCss, /\/\* Grade C \(Yellow\) \*\//);
+  assert.match(globalsCss, /\/\* Grade B \(Lime-Sage\) \*\//);
+  assert.match(globalsCss, /\/\* Grade C \(Golden Yellow\) \*\//);
 
   const formattersSrc = readFrontendSource("lib/formatters.ts");
-  assert.match(formattersSrc, /#15803D/);
-  assert.match(formattersSrc, /#2563EB/);
-  assert.match(formattersSrc, /#EAB308/);
-  assert.match(formattersSrc, /#EA580C/);
-  assert.match(formattersSrc, /#DC2626/);
-  assert.match(formattersSrc, /bg-\[#EAB308\] text-\[#26342D\]/);
+  assert.match(formattersSrc, /#279447/);
+  assert.match(formattersSrc, /#9BCB35/);
+  assert.match(formattersSrc, /#FFC928/);
+  assert.match(formattersSrc, /#FF7A1A/);
+  assert.match(formattersSrc, /#F04438/);
+  assert.match(formattersSrc, /bg-\[#9BCB35\] text-\[#26342D\]/);
+  assert.match(formattersSrc, /bg-\[#FFC928\] text-\[#26342D\]/);
+  assert.doesNotMatch(formattersSrc, /#2563EB|#3B82F6/);
 });
 
 test("consumer simplification removes A-E as primary UI rating and gates technical details behind disclosures", () => {

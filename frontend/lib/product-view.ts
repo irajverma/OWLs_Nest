@@ -16,10 +16,16 @@ import {
   groupNutritionByBasis,
   type NutritionBasisGroup,
 } from "./formatters";
+import {
+  resolveServingNutrientValue,
+  resolveServingPlan,
+  type ResolvedServingPlan,
+} from "./serving";
 import type {
   GradeBand,
   LookupCacheStatus,
   NutritionBasis,
+  ProductIdentityResponse,
   ProductLookupErrorKind,
   ProductLookupResult,
   ProductNutritionResponse,
@@ -28,6 +34,7 @@ import type {
   SourceRecordStatus,
   SourceRefreshStatus,
 } from "./types";
+import { buildConsumerWarnings } from "./warnings";
 
 export { isSafeHttpUrl } from "./urls";
 
@@ -750,6 +757,327 @@ export function buildNutritionHighlights(
     basis,
     basisLabel: basis ? formatBasisLabel(basis) : null,
     tiles,
+  };
+}
+
+export interface HeaderCaffeineAlert {
+  level: "high" | "mentioned" | "declared";
+  badgeLabel: string;
+  detailText: string;
+}
+
+export interface NutritionAtAGlanceViewModel {
+  servingPlan: ResolvedServingPlan;
+  per100Basis: NutritionBasis | null;
+  per100BasisLabel: string | null;
+  per100Tiles: NutritionHighlightTile[];
+  perServingTiles: NutritionHighlightTile[];
+  caffeineAlert: HeaderCaffeineAlert | null;
+}
+
+function buildRowMapForBasis(
+  nutrition: ProductNutritionResponse,
+  basis: NutritionBasis | null
+): Map<string, FormattedNutritionRow> {
+  const rowMap = new Map<string, FormattedNutritionRow>();
+  if (!basis) {
+    return rowMap;
+  }
+  for (const fact of nutrition.facts) {
+    if (fact.basis === basis) {
+      rowMap.set(fact.nutrient_key, formatNutritionRow(fact));
+    }
+  }
+  return rowMap;
+}
+
+function buildScaledEnergyTile(
+  kcalRow: FormattedNutritionRow | undefined,
+  kjRow: FormattedNutritionRow | undefined,
+  servingWeightGOrMl: number | null,
+  directKcalRow: FormattedNutritionRow | undefined,
+  directKjRow: FormattedNutritionRow | undefined
+): NutritionHighlightTile {
+  const useKjPrimary =
+    (!kcalRow || (!kcalRow.isAvailable && !kcalRow.isConflicting && !kcalRow.isInvalid)) &&
+    (!directKcalRow ||
+      (!directKcalRow.isAvailable && !directKcalRow.isConflicting && !directKcalRow.isInvalid)) &&
+    Boolean(kjRow || directKjRow);
+
+  if (useKjPrimary) {
+    const primary = resolveServingNutrientValue(kjRow, servingWeightGOrMl, directKjRow);
+    return {
+      key: "energy_kj",
+      label: "Energy",
+      valueText: primary.valueText,
+      secondaryText: null,
+      tone: primary.tone,
+      originLabel: primary.originLabel,
+    };
+  }
+
+  const kcalScaled = resolveServingNutrientValue(kcalRow, servingWeightGOrMl, directKcalRow);
+  const kjScaled = resolveServingNutrientValue(kjRow, servingWeightGOrMl, directKjRow);
+  const secondaryText =
+    kcalScaled.tone !== "muted" &&
+    kcalScaled.tone !== "warning" &&
+    kcalScaled.tone !== "danger" &&
+    kjScaled.tone !== "muted" &&
+    kjScaled.tone !== "warning" &&
+    kjScaled.tone !== "danger"
+      ? kjScaled.valueText
+      : null;
+
+  return {
+    key: "energy_kcal",
+    label: "Energy",
+    valueText: kcalScaled.valueText,
+    secondaryText,
+    tone: kcalScaled.tone,
+    originLabel: kcalScaled.originLabel,
+  };
+}
+
+function resolveCaffeineAlert(
+  product: ProductResponse,
+  per100Map: Map<string, FormattedNutritionRow>,
+  directServingMap: Map<string, FormattedNutritionRow>,
+  servingPlan: ResolvedServingPlan
+): HeaderCaffeineAlert | null {
+  const warnings = buildConsumerWarnings(product);
+  const highWarning = warnings.find((w) => w.id === "nutrient-high-caffeine");
+  if (highWarning) {
+    return {
+      level: "high",
+      badgeLabel: "High caffeine",
+      detailText: highWarning.detail,
+    };
+  }
+
+  const caffeinePer100 = per100Map.get("caffeine");
+  const caffeineServing = directServingMap.get("caffeine");
+  const hasNumeric =
+    (caffeinePer100 && (caffeinePer100.isAvailable || caffeinePer100.isConflicting || caffeinePer100.isInvalid)) ||
+    (caffeineServing && (caffeineServing.isAvailable || caffeineServing.isConflicting || caffeineServing.isInvalid));
+
+  if (hasNumeric) {
+    if (caffeinePer100?.isConflicting || caffeineServing?.isConflicting) {
+      return {
+        level: "declared",
+        badgeLabel: "Caffeine: conflicting",
+        detailText: "Caffeine entries disagree; verify the physical package label.",
+      };
+    }
+    if (caffeinePer100?.isInvalid || caffeineServing?.isInvalid) {
+      return {
+        level: "declared",
+        badgeLabel: "Caffeine: invalid entry",
+        detailText: "Reported caffeine value failed validation.",
+      };
+    }
+    const basisText =
+      servingPlan.per100Basis === "100ml" ? "100 ml" : "100 g";
+    const row = caffeinePer100?.isAvailable ? caffeinePer100 : caffeineServing;
+    if (row?.isZero) {
+      return {
+        level: "declared",
+        badgeLabel: "Caffeine: 0 (declared)",
+        detailText: "Label reports 0 caffeine.",
+      };
+    }
+    const clean = row?.value ? formatDisplayDecimal(row.value) ?? row.value : "";
+    const unit = row?.unit ? ` ${row.unit}` : "";
+    return {
+      level: "declared",
+      badgeLabel: "Contains caffeine",
+      detailText: `Reported caffeine: ${clean}${unit} per ${caffeinePer100?.isAvailable ? basisText : "serving"}.`,
+    };
+  }
+
+  const mentionedWarning = warnings.find((w) => w.id === "ingredient-caffeine-mentioned");
+  if (mentionedWarning) {
+    return {
+      level: "mentioned",
+      badgeLabel: "Contains caffeine source",
+      detailText: mentionedWarning.detail,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Builds the compact header "Nutrition at a Glance" summary across both
+ * verified per-100g/ml values and per-serving / per-packet values.
+ */
+export function buildNutritionAtAGlance(
+  product: ProductResponse
+): NutritionAtAGlanceViewModel {
+  const servingPlan = resolveServingPlan(
+    product.identity,
+    product.nutrition,
+    product.scoring
+  );
+  const per100Basis: NutritionBasis | null =
+    servingPlan.per100Basis ??
+    (servingPlan.hasDirectServingFacts ? "serving" : null);
+
+  const per100Map = buildRowMapForBasis(product.nutrition, per100Basis);
+  const directServingMap = buildRowMapForBasis(product.nutrition, "serving");
+
+  const useSaltFallback =
+    !per100Map.has("sodium") &&
+    !directServingMap.has("sodium") &&
+    (per100Map.has("salt") || directServingMap.has("salt"));
+
+  const nutrientSpecs: Array<{
+    key: string;
+    label: string;
+  }> = [
+    { key: "proteins", label: "Protein" },
+    { key: "carbohydrates", label: "Carbohydrates" },
+    { key: "sugars", label: "Sugar" },
+    { key: "added_sugars", label: "Added sugar" },
+    { key: "fat", label: "Total fat" },
+    { key: "saturated_fat", label: "Saturated fat" },
+    useSaltFallback
+      ? { key: "salt", label: "Salt" }
+      : { key: "sodium", label: "Sodium" },
+  ];
+
+  const caffeinePer100 = per100Map.get("caffeine");
+  const caffeineServing = directServingMap.get("caffeine");
+  if (
+    (caffeinePer100 &&
+      (caffeinePer100.isAvailable || caffeinePer100.isConflicting || caffeinePer100.isInvalid)) ||
+    (caffeineServing &&
+      (caffeineServing.isAvailable || caffeineServing.isConflicting || caffeineServing.isInvalid))
+  ) {
+    nutrientSpecs.push({ key: "caffeine", label: "Caffeine" });
+  }
+
+  const per100Kcal = per100Map.get("energy_kcal");
+  const per100Kj = per100Map.get("energy_kj");
+  const per100UseKjPrimary =
+    (!per100Kcal ||
+      (!per100Kcal.isAvailable && !per100Kcal.isConflicting && !per100Kcal.isInvalid)) &&
+    per100Kj !== undefined;
+
+  const per100EnergyTile = per100UseKjPrimary
+    ? formatHighlightRow("energy_kj", "Energy", per100Kj)
+    : formatHighlightRow("energy_kcal", "Energy", per100Kcal, per100Kj);
+
+  const per100Tiles: NutritionHighlightTile[] = [
+    per100EnergyTile,
+    ...nutrientSpecs.map((spec) =>
+      formatHighlightRow(spec.key, spec.label, per100Map.get(spec.key))
+    ),
+  ];
+
+  let perServingTiles: NutritionHighlightTile[] = [];
+  if (servingPlan.canCalculatePerServing) {
+    const scaleBasisMap = per100Basis === "serving" ? new Map() : per100Map;
+    const perServingEnergy = buildScaledEnergyTile(
+      scaleBasisMap.get("energy_kcal"),
+      scaleBasisMap.get("energy_kj"),
+      servingPlan.servingWeightGOrMl,
+      directServingMap.get("energy_kcal"),
+      directServingMap.get("energy_kj")
+    );
+    perServingTiles = [
+      perServingEnergy,
+      ...nutrientSpecs.map((spec) => {
+        const scaled = resolveServingNutrientValue(
+          scaleBasisMap.get(spec.key),
+          servingPlan.servingWeightGOrMl,
+          directServingMap.get(spec.key)
+        );
+        return {
+          key: spec.key,
+          label: spec.label,
+          valueText: scaled.valueText,
+          secondaryText: null,
+          tone: scaled.tone,
+          originLabel: scaled.originLabel,
+        };
+      }),
+    ];
+  }
+
+  const caffeineAlert = resolveCaffeineAlert(
+    product,
+    per100Map,
+    directServingMap,
+    servingPlan
+  );
+
+  return {
+    servingPlan,
+    per100Basis,
+    per100BasisLabel: per100Basis ? formatBasisLabel(per100Basis) : null,
+    per100Tiles,
+    perServingTiles,
+    caffeineAlert,
+  };
+}
+
+export interface CalculatedServingTableSection {
+  servingLabel: string;
+  sourceLabel: string;
+  rows: Array<{
+    nutrientKey: string;
+    label: string;
+    valueText: string;
+    tone: "normal" | "zero" | "warning" | "danger" | "muted";
+    originLabel: string | null;
+    isCalculatedFromPer100: boolean;
+  }>;
+}
+
+/**
+ * Provides a full calculated per-serving table section for NutritionSection
+ * when verified 100g/ml facts and serving weight exist without raw OFF serving rows.
+ */
+export function buildCalculatedServingTableSection(
+  identity: ProductIdentityResponse,
+  nutrition: ProductNutritionResponse,
+  scoring: ProductScoringResponse | null
+): CalculatedServingTableSection | null {
+  const plan = resolveServingPlan(identity, nutrition, scoring);
+  if (
+    !plan.canCalculatePerServing ||
+    plan.servingWeightGOrMl === null ||
+    !plan.per100Basis
+  ) {
+    return null;
+  }
+
+  const groups = groupNutritionByBasis(nutrition);
+  const per100Group = groups.find((g) => g.basis === plan.per100Basis);
+  if (!per100Group || per100Group.rows.length === 0) {
+    return null;
+  }
+
+  const directServingMap = buildRowMapForBasis(nutrition, "serving");
+
+  return {
+    servingLabel: plan.servingLabel ?? `${plan.servingWeightGOrMl} ${plan.servingUnit ?? ""}`,
+    sourceLabel: plan.sourceLabel,
+    rows: per100Group.rows.map((row) => {
+      const scaled = resolveServingNutrientValue(
+        row,
+        plan.servingWeightGOrMl,
+        directServingMap.get(row.nutrientKey)
+      );
+      return {
+        nutrientKey: row.nutrientKey,
+        label: row.label,
+        valueText: scaled.valueText,
+        tone: scaled.tone,
+        originLabel: scaled.originLabel,
+        isCalculatedFromPer100: scaled.isCalculatedFromPer100,
+      };
+    }),
   };
 }
 

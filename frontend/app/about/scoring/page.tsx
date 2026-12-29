@@ -24,11 +24,11 @@ export const metadata = {
 };
 
 const BAND_TONE_CLASSES: Readonly<Record<GradeBand, string>> = {
-  A: "border-success-border bg-success-bg text-success-fg",
-  B: "border-blue-600/30 bg-blue-600/10 text-blue-800 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-blue-300",
-  C: "border-yellow-500/40 bg-yellow-400/15 text-yellow-900 dark:border-yellow-400/35 dark:bg-yellow-400/15 dark:text-yellow-300",
-  D: "border-orange-500/30 bg-orange-500/10 text-orange-800 dark:text-orange-300",
-  E: "border-danger-border bg-danger-bg text-danger-fg",
+  A: "border-[#279447]/30 bg-[#279447]/10 text-[#14564A] dark:border-[#34B35B]/35 dark:bg-[#279447]/15 dark:text-[#A7EBC0]",
+  B: "border-[#9BCB35]/45 bg-[#9BCB35]/15 text-[#26342D] dark:border-[#AEE047]/35 dark:bg-[#9BCB35]/15 dark:text-[#E2F7A4]",
+  C: "border-[#FFC928]/50 bg-[#FFC928]/15 text-[#26342D] dark:border-[#FFD54F]/35 dark:bg-[#FFC928]/15 dark:text-[#FFF0A6]",
+  D: "border-[#FF7A1A]/40 bg-[#FF7A1A]/12 text-[#26342D] dark:border-[#FF9240]/35 dark:bg-[#FF7A1A]/15 dark:text-[#FFD0AA]",
+  E: "border-[#F04438]/35 bg-[#F04438]/10 text-[#991B1B] dark:border-[#F87171]/35 dark:bg-[#F04438]/15 dark:text-[#FECACA]",
 };
 
 const CATEGORY_ENGINE_FAMILIES = [
