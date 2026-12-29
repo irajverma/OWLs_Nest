@@ -34,6 +34,7 @@ from app.integrations.open_food_facts.exceptions import (
     OFFInvalidBarcodeError,
     OFFMalformedResponseError,
     OFFNonFoodProductError,
+    OFFNotFoundError,
     OFFRateLimitError,
     OFFUpstreamError,
 )
@@ -323,12 +324,12 @@ class OFFClient:
         if self._owns_client:
             await self._http_client.aclose()
 
-    def _build_product_url(self, lookup_barcode: str) -> str:
+    def _build_product_url(self, lookup_barcode: str, *, force_v3: bool = False) -> str:
         if not _LOOKUP_BARCODE_RE.fullmatch(lookup_barcode):
             raise OFFInvalidBarcodeError(
                 f"Lookup barcode {lookup_barcode!r} is not a valid 8-14 digit string."
             )
-        if self._v36_enabled:
+        if self._v36_enabled and not force_v3:
             fields_param = ",".join(OFF_V36_PRODUCT_FIELDS)
             return f"{self._base_url}/api/v3.6/product/{lookup_barcode}?fields={fields_param}"
         fields_param = ",".join(OFF_PRODUCT_FIELDS)
@@ -446,11 +447,43 @@ class OFFClient:
                     body = await self._read_bounded_body(response)
                     return status, body
 
-    async def fetch_product(
-        self, *, lookup_barcode: str, expected_gtin14: str
+    @staticmethod
+    def _is_v36_nutrition_empty(fetched: OFFFetchedProduct) -> bool:
+        """Return True ONLY when v3.6 product.nutrition & nutriments carry zero entries."""
+        raw_prod = fetched.raw_payload.get("product")
+        if not isinstance(raw_prod, dict):
+            return False
+        if raw_prod.get("nutriments"):
+            return False
+        nutrition = raw_prod.get("nutrition")
+        if nutrition is None:
+            return True
+        if not isinstance(nutrition, dict):
+            return False
+        agg_nutrients = (nutrition.get("aggregated_set") or {}).get("nutrients")
+        input_sets = nutrition.get("input_sets")
+        has_agg = isinstance(agg_nutrients, dict) and len(agg_nutrients) > 0
+        has_inputs = isinstance(input_sets, (list, tuple)) and len(input_sets) > 0
+        return not has_agg and not has_inputs
+
+    @staticmethod
+    def _parse_last_modified_epoch(raw_val: Any) -> float | None:
+        if raw_val is None or isinstance(raw_val, bool):
+            return None
+        try:
+            num = float(raw_val)
+        except (TypeError, ValueError):
+            return None
+        return num if math.isfinite(num) else None
+
+    async def _fetch_once(
+        self,
+        *,
+        lookup_barcode: str,
+        expected_gtin14: str,
+        force_v3: bool = False,
     ) -> OFFFetchedProduct:
-        """Fetch and validate an Open Food Facts API v3 product record."""
-        initial_url = self._build_product_url(lookup_barcode)
+        initial_url = self._build_product_url(lookup_barcode, force_v3=force_v3)
         started = time.monotonic()
         last_exc: Exception | None = None
 
@@ -458,7 +491,7 @@ class OFFClient:
             try:
                 status_code, raw_body = await self._execute_attempt(initial_url)
                 elapsed_ms = max(0, round((time.monotonic() - started) * 1000))
-                if self._v36_enabled:
+                if self._v36_enabled and not force_v3:
                     return map_off_v36_product_response(
                         raw_body=raw_body,
                         http_status=status_code,
@@ -489,3 +522,71 @@ class OFFClient:
             ) from last_exc
 
         raise OFFUpstreamError("Open Food Facts upstream request failed unexpectedly.")
+
+    async def fetch_product(
+        self,
+        *,
+        lookup_barcode: str,
+        expected_gtin14: str,
+        allow_v3_fallback: bool = False,
+    ) -> OFFFetchedProduct:
+        """Fetch and validate an OFF product, with optional guarded v3 fallback if v3.6 nutrition is empty."""
+        primary = await self._fetch_once(
+            lookup_barcode=lookup_barcode,
+            expected_gtin14=expected_gtin14,
+            force_v3=False,
+        )
+        if not (
+            allow_v3_fallback
+            and self._v36_enabled
+            and primary.source_api_version == "v3.6"
+            and self._is_v36_nutrition_empty(primary)
+        ):
+            return primary
+
+        try:
+            fallback = await self._fetch_once(
+                lookup_barcode=lookup_barcode,
+                expected_gtin14=expected_gtin14,
+                force_v3=True,
+            )
+        except (
+            OFFNotFoundError,
+            OFFNonFoodProductError,
+            OFFInvalidBarcodeError,
+            OFFMalformedResponseError,
+            OFFRateLimitError,
+            OFFUpstreamError,
+        ):
+            return primary
+
+        v3_nutr = fallback.product.nutriments
+        if not isinstance(v3_nutr, dict) or len(v3_nutr) == 0:
+            return primary
+        # Freshness guard: do not accept a v3 snapshot strictly older than v3.6.
+        t_v36 = self._parse_last_modified_epoch(primary.product.last_modified_t)
+        t_v3 = self._parse_last_modified_epoch(fallback.product.last_modified_t)
+        if t_v36 is not None and (t_v3 is None or t_v3 < t_v36):
+            return primary
+
+        warnings = [
+            *fallback.source_warnings,
+            {
+                "level": "warning",
+                "id": "off_v3_fallback_used",
+                "message": "OFF v3.6 nutrition container was empty; using guarded OFF v3 snapshot.",
+            },
+        ]
+        return OFFFetchedProduct(
+            source_product_id=fallback.source_product_id,
+            gtin14=fallback.gtin14,
+            product=fallback.product,
+            envelope_status=fallback.envelope_status,
+            source_warnings=warnings,
+            raw_payload=fallback.raw_payload,
+            http_status=fallback.http_status,
+            elapsed_ms=primary.elapsed_ms + fallback.elapsed_ms,
+            source_api_version="v3",
+            source_snapshot_hash=None,
+            source_envelope_hash=None,
+        )

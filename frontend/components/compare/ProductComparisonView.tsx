@@ -241,6 +241,29 @@ function SideSummarySlot({
             <Badge variant="warning">Information may be outdated</Badge>
           )}
           <ScoringMedallionBadge scoring={scoringSummary} />
+          {scoringSummary.status !== "unavailable" && (
+            <Badge
+              variant={
+                scoringSummary.scoreabilityTier === "partial"
+                  ? "warning"
+                  : scoringSummary.scoreabilityTier === "reliable"
+                    ? "secondary"
+                    : "outline"
+              }
+            >
+              {scoringSummary.scoreabilityLabel}
+            </Badge>
+          )}
+          {scoringSummary.rangeHeadline && (
+            <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+              Est. range {scoringSummary.rangeHeadline}
+            </Badge>
+          )}
+          {scoringSummary.policyCapBadgeLabel && (
+            <Badge variant="warning" className="text-[11px]">
+              {scoringSummary.policyCapBadgeLabel}
+            </Badge>
+          )}
         </div>
         <Link
           href={`/product/${encodeURIComponent(product.barcode)}`}
@@ -430,15 +453,50 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                       </span>
                       <ScoringPillSummary scoring={side.scoring} />
                     </div>
+                    {(side.scoring.coverageBadgeLabel ||
+                      side.scoring.rangeHeadline ||
+                      side.scoring.policyCapBadgeLabel) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {side.scoring.coverageBadgeLabel && (
+                          <Badge
+                            variant={
+                              side.scoring.isPartialData || side.scoring.usesProxyData
+                                ? "warning"
+                                : "secondary"
+                            }
+                            className="text-[10px]"
+                          >
+                            {side.scoring.coverageBadgeLabel}
+                          </Badge>
+                        )}
+                        {side.scoring.rangeHeadline && (
+                          <Badge variant="outline" className="font-mono text-[10px] tabular-nums">
+                            Est. range {side.scoring.rangeHeadline}
+                          </Badge>
+                        )}
+                        {side.scoring.policyCapBadgeLabel && (
+                          <Badge variant="warning" className="text-[10px]">
+                            {side.scoring.policyCapBadgeLabel}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
                     <p className="wrap-anywhere text-xs text-muted-foreground">
                       {side.scoring.status === "withheld"
-                        ? side.scoring.unavailabilityKind === "out_of_scope"
-                          ? side.scoring.withholding?.description
-                          : "Not enough reliable data to rate out of 10."
+                        ? side.scoring.explanationSummary ||
+                          side.scoring.withholding?.description ||
+                          "Not enough reliable data to rate out of 10."
                         : side.scoring.status === "unavailable"
                           ? side.scoring.unavailableReasonNotice
-                          : side.scoring.profileLabel ?? "Nutrition rating out of 10"}
+                          : side.scoring.explanationSummary ||
+                            side.scoring.profileLabel ||
+                            "Nutrition rating out of 10"}
                     </p>
+                    {side.scoring.policyCapNotice && (
+                      <p className="wrap-anywhere text-xs leading-relaxed text-warning-fg">
+                        {side.scoring.policyCapNotice}
+                      </p>
+                    )}
                     <DisclosureSection
                       title={`Warnings & cautions (${buildConsumerWarnings(side.product).length})`}
                       defaultOpen={buildConsumerWarnings(side.product).length > 0 && buildConsumerWarnings(side.product).length <= 3}

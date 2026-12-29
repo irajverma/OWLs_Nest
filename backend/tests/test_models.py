@@ -394,7 +394,7 @@ async def test_live_db_allows_fine_precision_and_rejects_magnitude_overflow() ->
     """Verify unconstrained NUMERIC preserves >4 decimal places while enforcing <10^8."""
     async for session in _get_live_session():
         ver = await session.scalar(text("SELECT version_num FROM alembic_version"))
-        if ver not in ("0002", "0003", "0004", "0005"):
+        if ver not in ("0002", "0003", "0004", "0005", "0006"):
             pytest.skip("Migration 0002+ has not been applied to public schema.")
 
         product = _make_sample_product()

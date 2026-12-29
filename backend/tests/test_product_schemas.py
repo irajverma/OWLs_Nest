@@ -777,9 +777,21 @@ def test_scoring_response_point_interval_withheld_and_validation() -> None:
         "positive_points_min": 3,
         "positive_points_max": 3,
         "protein_capped": False,
+        "engine_family": None,
+        "scoreability_tier": None,
+        "profile_label": None,
         "classification_domain": None,
         "category_id": None,
         "policy_status": None,
+        "direct_coverage_percent": None,
+        "effective_coverage_percent": None,
+        "coverage_tier": None,
+        "available_dimensions_count": None,
+        "total_dimensions_count": None,
+        "dimension_breakdown": {},
+        "score_floor": None,
+        "score_ceiling": None,
+        "explanation_summary": None,
         "computed_at": "2026-12-22T12:30:00Z",
         "disclaimer": DEFAULT_SCORING_DISCLAIMER,
     }
@@ -1001,3 +1013,82 @@ def test_ingredient_node_preserves_quantity_and_taxonomy_flag_in_json() -> None:
     assert res["ingredients"][0]["parsed_items"][0]["is_in_taxonomy"] is True
     assert res["ingredients"][0]["parsed_items"][1]["quantity"] is None
     assert res["ingredients"][0]["parsed_items"][1]["is_in_taxonomy"] is False
+
+
+def test_dynamic_v3_governed_profile_and_three_state_contract() -> None:
+    """v3.0.0 validates profile IDs against governed registry and exposes engine_family + scoreability_tier."""
+    computed_at = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+    v3_fruit = ProductLookupScoring(
+        engine_version="v3.0.0",
+        scoreable=True,
+        profile="produce_fruit_solids_100g",
+        engine_family="solid_core",
+        scoreability_tier="partial",
+        profile_label="Fruit & fruit prep (per 100 g)",
+        basis="100g",
+        sugar_basis="intrinsic_fruit_sugars",
+        is_interval=False,
+        score=Decimal("82.00"),
+        score_min=None,
+        score_max=None,
+        grade="A",
+        grade_min=None,
+        grade_max=None,
+        withholding_reason=None,
+        missing_inputs=("100g:added_sugars",),
+        warnings=("intrinsic_fruit_sugars_excluded",),
+        negative_points=7,
+        positive_points_min=2,
+        positive_points_max=2,
+        protein_capped=False,
+        direct_coverage_percent=Decimal("83.33"),
+        effective_coverage_percent=Decimal("83.33"),
+        coverage_tier="high_partial",
+        available_dimensions_count=5,
+        total_dimensions_count=6,
+        dimension_breakdown=(
+            ("energy", "direct_label"),
+            ("fiber", "direct_label"),
+            ("proteins", "direct_label"),
+            ("saturated_fat", "direct_label"),
+            ("sodium", "direct_label"),
+            ("sugars_metric", "missing"),
+        ),
+        score_floor=Decimal("82.00"),
+        score_ceiling=Decimal("82.00"),
+        explanation_summary="Intrinsic fruit sugars were not penalized as added sugars.",
+        computed_at=computed_at,
+    )
+    dumped = ProductResponse.from_lookup_result(_build_lookup_result(scoring=v3_fruit)).model_dump(
+        mode="json"
+    )
+    assert dumped["scoring"]["profile"] == "produce_fruit_solids_100g"
+    assert dumped["scoring"]["engine_family"] == "solid_core"
+    assert dumped["scoring"]["scoreability_tier"] == "partial"
+    assert dumped["scoring"]["profile_label"] == "Fruit & fruit prep (per 100 g)"
+
+    # Arbitrary un-governed profile ID MUST be rejected even on v3.0.0
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v3.0.0",
+            scoreable=True,
+            profile="arbitrary_unregistered_profile",
+            basis="100g",
+            is_interval=False,
+            score=Decimal("70.00"),
+            grade="B",
+            computed_at=computed_at,
+        )
+
+    # New v3 profile ID MUST NOT sneak into legacy v2.0.0 responses
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v2.0.0",
+            scoreable=True,
+            profile="produce_fruit_solids_100g",
+            basis="100g",
+            is_interval=False,
+            score=Decimal("70.00"),
+            grade="B",
+            computed_at=computed_at,
+        )

@@ -10,8 +10,10 @@ import type {
   AllergenSource,
   AllergenStatus,
   ClassificationDomain,
+  CoverageTier,
   DataQualityResponse,
   DecimalString,
+  EngineFamily,
   GradeBand,
   IngredientNodeResponse,
   IngredientParseStatus,
@@ -25,6 +27,7 @@ import type {
   ProductNutritionResponse,
   ProductScoringResponse,
   ProvenanceResponse,
+  ScoreabilityTier,
   ScoringEngineVersion,
   ScoringProfile,
   SugarBasis,
@@ -568,9 +571,11 @@ export function getWithholdingReasonExplanation(
   );
 }
 
-const PROFILE_LABELS: Readonly<Record<ScoringProfile, string>> = {
+const PROFILE_LABELS: Readonly<Record<string, string>> = {
   general_solid_foods_100g: "Packaged food (per 100 g)",
+  produce_fruit_solids_100g: "Fruit & fruit prep (per 100 g)",
   non_dairy_beverages_100ml: "Drink (per 100 ml)",
+  fruit_juices_100ml: "Juice (per 100 ml)",
   plain_drinking_water_100ml: "Plain drinking water",
 };
 
@@ -578,6 +583,7 @@ const ENGINE_LABELS: Readonly<Record<ScoringEngineVersion, string>> = {
   "v1.0.0": "Methodology v1.0.0 (OFF v3)",
   "v1.1.0": "Methodology v1.1.0 (OFF v3.6)",
   "v2.0.0": "OWL Provisional v2.0.0 (OFF v3.6)",
+  "v3.0.0": "OWL Available-Data v3.0.0",
 };
 
 const OUT_OF_SCOPE_WITHHOLDING_CODES = new Set<string>([
@@ -624,6 +630,124 @@ export interface FormattedScoringSummary {
   computedAt: string | null;
   disclaimer: string | null;
   unavailableReasonNotice: string | null;
+  directCoveragePercent: DecimalString | null;
+  effectiveCoveragePercent: DecimalString | null;
+  coverageTier: CoverageTier | null;
+  scoreabilityTier: ScoreabilityTier | null;
+  scoreabilityLabel: string;
+  engineFamily: EngineFamily | null;
+  availableDimensionsCount: number | null;
+  totalDimensionsCount: number | null;
+  dimensionBreakdown: Record<string, string>;
+  score10Floor: string | null;
+  score10Ceiling: string | null;
+  rangeHeadline: string | null;
+  explanationSummary: string | null;
+  isPartialData: boolean;
+  usesProxyData: boolean;
+  coverageBadgeLabel: string | null;
+  isPolicyCappedBelowTopTier: boolean;
+  policyCapBadgeLabel: string | null;
+  policyCapNotice: string | null;
+}
+
+export const PARTIAL_NEGATIVE_POLICY_CAP_WARNING =
+  "grade_capped_to_b_partial_negative_coverage";
+
+export const PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL = "Capped below top tier";
+
+export const PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE =
+  "Capped below top tier (Grade B) because key negative label nutrients are missing (missing values are not treated as zero).";
+
+const SCOREABILITY_LABELS: Readonly<Record<ScoreabilityTier, string>> = {
+  reliable: "Reliable Score",
+  partial: "Partial-Data Score",
+  insufficient: "Insufficient Evidence",
+};
+
+function resolveMobileScoreabilityLabel(
+  scoreabilityTier: ScoreabilityTier | null,
+  engineVersion: ScoringEngineVersion
+): string {
+  if (scoreabilityTier !== null) {
+    return SCOREABILITY_LABELS[scoreabilityTier];
+  }
+  return engineVersion !== "v3.0.0"
+    ? "Legacy OWL Score"
+    : "Scoreability details unavailable";
+}
+
+function buildMobileCoverageFields(scoring: ProductScoringResponse) {
+  const breakdown = scoring.dimension_breakdown ?? {};
+  const coverageTier = scoring.coverage_tier ?? null;
+  const availCnt = scoring.available_dimensions_count ?? null;
+  const totalCnt = scoring.total_dimensions_count ?? null;
+  const usesProxyData =
+    scoring.sugar_basis === "total_sugars_fallback" ||
+    scoring.sugar_basis === "intrinsic_fruit_sugars" ||
+    Object.values(breakdown).includes("proxy_substituted");
+  const isPartialData =
+    coverageTier === "high_partial" ||
+    coverageTier === "moderate_partial" ||
+    (availCnt !== null && totalCnt !== null && availCnt < totalCnt);
+  const scoreabilityTier: ScoreabilityTier | null =
+    scoring.scoreability_tier !== undefined && scoring.scoreability_tier !== null
+      ? scoring.scoreability_tier
+      : !scoring.scoreable
+        ? "insufficient"
+        : null;
+  const score10Floor = formatScoreOutOf10(scoring.score_floor ?? null);
+  const score10Ceiling = formatScoreOutOf10(scoring.score_ceiling ?? null);
+  const rangeHeadline =
+    score10Floor && score10Ceiling && score10Floor !== score10Ceiling
+      ? `${score10Floor}–${score10Ceiling} / 10`
+      : null;
+
+  let coverageBadgeLabel: string | null = null;
+  if (availCnt !== null && totalCnt !== null && totalCnt > 0) {
+    if (coverageTier === "complete_direct") {
+      coverageBadgeLabel = `Full label data (${availCnt}/${totalCnt})`;
+    } else if (coverageTier === "proxy_complete") {
+      coverageBadgeLabel = `Full coverage (${availCnt}/${totalCnt} · includes proxy)`;
+    } else if (scoring.scoreable) {
+      coverageBadgeLabel = `Partial label data (${availCnt}/${totalCnt})`;
+    } else {
+      coverageBadgeLabel = `Limited data (${availCnt}/${totalCnt})`;
+    }
+  }
+
+  const isPolicyCappedBelowTopTier =
+    scoring.scoreable &&
+    scoring.warnings.includes(PARTIAL_NEGATIVE_POLICY_CAP_WARNING);
+
+  return {
+    directCoveragePercent: scoring.direct_coverage_percent ?? null,
+    effectiveCoveragePercent: scoring.effective_coverage_percent ?? null,
+    coverageTier,
+    scoreabilityTier,
+    scoreabilityLabel: resolveMobileScoreabilityLabel(
+      scoreabilityTier,
+      scoring.engine_version
+    ),
+    engineFamily: scoring.engine_family ?? null,
+    availableDimensionsCount: availCnt,
+    totalDimensionsCount: totalCnt,
+    dimensionBreakdown: breakdown,
+    score10Floor,
+    score10Ceiling,
+    rangeHeadline,
+    explanationSummary: scoring.explanation_summary ?? null,
+    isPartialData,
+    usesProxyData,
+    coverageBadgeLabel,
+    isPolicyCappedBelowTopTier,
+    policyCapBadgeLabel: isPolicyCappedBelowTopTier
+      ? PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL
+      : null,
+    policyCapNotice: isPolicyCappedBelowTopTier
+      ? PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE
+      : null,
+  };
 }
 
 export function formatNutrientLabel(nutrientKey: string): string {
@@ -1189,13 +1313,37 @@ export function formatScoringSummary(
       disclaimer: null,
       unavailableReasonNotice:
         "No nutrition rating is available for this item yet because complete label facts are missing.",
+      directCoveragePercent: null,
+      effectiveCoveragePercent: null,
+      coverageTier: null,
+      scoreabilityTier: "insufficient",
+      scoreabilityLabel: SCOREABILITY_LABELS.insufficient,
+      engineFamily: null,
+      availableDimensionsCount: null,
+      totalDimensionsCount: null,
+      dimensionBreakdown: {},
+      score10Floor: null,
+      score10Ceiling: null,
+      rangeHeadline: null,
+      explanationSummary: null,
+      isPartialData: false,
+      usesProxyData: false,
+      coverageBadgeLabel: null,
+      isPolicyCappedBelowTopTier: false,
+      policyCapBadgeLabel: null,
+      policyCapNotice: null,
     };
   }
 
-  const profileLabel = scoring.profile ? PROFILE_LABELS[scoring.profile] : null;
+  const profileLabel =
+    scoring.profile_label ??
+    (scoring.profile
+      ? (PROFILE_LABELS[scoring.profile] ?? scoring.profile.replace(/_/g, " "))
+      : null);
   const basisLabel = scoring.basis ? BASIS_LABELS[scoring.basis] : null;
   const isProvisionalLaunch =
     scoring.engine_version === "v2.0.0" ||
+    scoring.engine_version === "v3.0.0" ||
     scoring.policy_status === "provisional_launch";
 
   const missingInputLabels = scoring.missing_inputs.map((rawKey) => {
@@ -1255,6 +1403,7 @@ export function formatScoringSummary(
       computedAt: scoring.computed_at,
       disclaimer: scoring.disclaimer,
       unavailableReasonNotice: null,
+      ...buildMobileCoverageFields(scoring),
     };
   }
 
@@ -1306,6 +1455,7 @@ export function formatScoringSummary(
       computedAt: scoring.computed_at,
       disclaimer: scoring.disclaimer,
       unavailableReasonNotice: null,
+      ...buildMobileCoverageFields(scoring),
     };
   }
 
@@ -1346,5 +1496,6 @@ export function formatScoringSummary(
     computedAt: scoring.computed_at,
     disclaimer: scoring.disclaimer,
     unavailableReasonNotice: null,
+    ...buildMobileCoverageFields(scoring),
   };
 }

@@ -6,6 +6,9 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
+from app.services.scoring.registry_v3 import DEFAULT_CATEGORY_REGISTRY_V3
+from app.services.scoring.types import PROFILE_IDENTIFIER_REGEX_V3
+
 if TYPE_CHECKING:
     from app.services.product_lookup import ProductLookupResult
 
@@ -30,14 +33,42 @@ IngredientParseStatusLiteral = Literal[
 AllergenStatusLiteral = Literal["contains", "may_contain", "free_from", "unknown"]
 AllergenSourceLiteral = Literal["declared", "inferred", "off_tag"]
 SourceRecordStatusLiteral = Literal["active", "invalidated_not_found", "invalidated_non_food"]
-ScoringEngineVersionLiteral = Literal["v1.0.0", "v1.1.0", "v2.0.0"]
-ScoringProfileLiteral = Literal[
-    "general_solid_foods_100g",
-    "non_dairy_beverages_100ml",
-    "plain_drinking_water_100ml",
+ScoringEngineVersionLiteral = Literal["v1.0.0", "v1.1.0", "v2.0.0", "v3.0.0"]
+ScoringProfileLiteral = str
+_LEGACY_SCORING_PROFILES: frozenset[str] = frozenset(
+    {
+        "general_solid_foods_100g",
+        "non_dairy_beverages_100ml",
+        "plain_drinking_water_100ml",
+    }
+)
+EngineFamilyLiteral = Literal[
+    "solid_core",
+    "dairy_plant_milk",
+    "cheese",
+    "fats_nuts_seeds",
+    "protein_mains",
+    "beverage",
+    "prepared_composite",
+    "sweetener_ref",
 ]
+ScoreabilityTierLiteral = Literal["reliable", "partial", "insufficient"]
 ScoringBasisLiteral = Literal["100g", "100ml"]
-SugarBasisLiteral = Literal["added_sugars", "bounded_total_sugars_interval", "water_zero_declared"]
+SugarBasisLiteral = Literal[
+    "added_sugars",
+    "total_sugars_fallback",
+    "total_sugars_free_sugars",
+    "intrinsic_fruit_sugars",
+    "bounded_total_sugars_interval",
+    "water_zero_declared",
+]
+CoverageTierLiteral = Literal[
+    "complete_direct",
+    "proxy_complete",
+    "high_partial",
+    "moderate_partial",
+    "insufficient",
+]
 ClassificationDomainLiteral = Literal[
     "human_edible",
     "animal_pet_food",
@@ -402,7 +433,10 @@ class ProductScoringResponse(_StrictResponseSchema):
 
     engine_version: ScoringEngineVersionLiteral
     scoreable: bool
-    profile: ScoringProfileLiteral | None = None
+    profile: str | None = Field(default=None, min_length=3, max_length=64)
+    engine_family: EngineFamilyLiteral | None = None
+    scoreability_tier: ScoreabilityTierLiteral | None = None
+    profile_label: str | None = None
     basis: ScoringBasisLiteral | None = None
     sugar_basis: SugarBasisLiteral | None = None
     is_interval: bool = False
@@ -422,11 +456,38 @@ class ProductScoringResponse(_StrictResponseSchema):
     classification_domain: ClassificationDomainLiteral | None = None
     category_id: str | None = None
     policy_status: PolicyStatusLiteral | None = None
+    direct_coverage_percent: FiniteDecimal | None = Field(
+        default=None, ge=Decimal("0"), le=Decimal("100")
+    )
+    effective_coverage_percent: FiniteDecimal | None = Field(
+        default=None, ge=Decimal("0"), le=Decimal("100")
+    )
+    coverage_tier: CoverageTierLiteral | None = None
+    available_dimensions_count: int | None = Field(default=None, ge=0)
+    total_dimensions_count: int | None = Field(default=None, ge=0)
+    dimension_breakdown: dict[str, str] = Field(default_factory=dict)
+    score_floor: ScoreDecimal | None = None
+    score_ceiling: ScoreDecimal | None = None
+    explanation_summary: str | None = None
     computed_at: datetime
     disclaimer: str = DEFAULT_SCORING_DISCLAIMER
 
     @model_validator(mode="after")
     def _validate_scoreable_consistency(self) -> Self:
+        if self.profile is not None:
+            if self.engine_version == "v3.0.0":
+                if (
+                    not PROFILE_IDENTIFIER_REGEX_V3.fullmatch(self.profile)
+                    or DEFAULT_CATEGORY_REGISTRY_V3.profile_registry.get(self.profile) is None
+                ):
+                    raise ValueError(
+                        f"Ungoverned v3.0.0 scoring profile identifier: {self.profile!r}"
+                    )
+            elif self.profile not in _LEGACY_SCORING_PROFILES:
+                raise ValueError(
+                    f"Unsupported scoring profile {self.profile!r} for engine {self.engine_version!r}"
+                )
+
         if not self.scoreable:
             if self.withholding_reason is None or not self.withholding_reason.strip():
                 raise ValueError("Withheld scoring response must include withholding_reason.")
@@ -601,6 +662,9 @@ class ProductResponse(_StrictResponseSchema):
                     engine_version=result.scoring.engine_version,
                     scoreable=result.scoring.scoreable,
                     profile=result.scoring.profile,
+                    engine_family=result.scoring.engine_family,
+                    scoreability_tier=result.scoring.scoreability_tier,
+                    profile_label=result.scoring.profile_label,
                     basis=result.scoring.basis,
                     sugar_basis=result.scoring.sugar_basis,
                     is_interval=result.scoring.is_interval,
@@ -620,6 +684,15 @@ class ProductResponse(_StrictResponseSchema):
                     classification_domain=result.scoring.classification_domain,
                     category_id=result.scoring.category_id,
                     policy_status=result.scoring.policy_status,
+                    direct_coverage_percent=result.scoring.direct_coverage_percent,
+                    effective_coverage_percent=result.scoring.effective_coverage_percent,
+                    coverage_tier=result.scoring.coverage_tier,
+                    available_dimensions_count=result.scoring.available_dimensions_count,
+                    total_dimensions_count=result.scoring.total_dimensions_count,
+                    dimension_breakdown=dict(result.scoring.dimension_breakdown),
+                    score_floor=result.scoring.score_floor,
+                    score_ceiling=result.scoring.score_ceiling,
+                    explanation_summary=result.scoring.explanation_summary,
                     computed_at=result.scoring.computed_at,
                 )
             ),

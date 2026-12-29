@@ -9,6 +9,9 @@ import {
   formatScoreOutOf10,
   formatScoringSummary,
   getWithholdingReasonExplanation,
+  PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL,
+  PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE,
+  PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
   WITHHOLDING_REASON_EXPLANATIONS,
 } from "../src/lib/formatters";
 import { buildConsumerWarnings, buildPositiveHighlights } from "../src/lib/warnings";
@@ -18,6 +21,7 @@ import {
 } from "../src/lib/personalization";
 import {
   buildGaugeDisplayModel,
+  buildScoreInterpretation,
   getProductErrorPresentation,
 } from "../src/lib/product-view";
 import { normalizeMobileScannedBarcode, shouldThrottleScan } from "../src/lib/scanner";
@@ -545,4 +549,343 @@ test("mobile consumer simplification displays /10 unrated states and evidence-ba
   assert.ok(posIds.has("positive-protein"));
   assert.ok(posIds.has("positive-fiber"));
   assert.ok(posIds.has("positive-low-sat-fat"));
+});
+
+test("mobile v3.0.0 contract supports governed dynamic profiles, engine_family, and three-state scoreability", () => {
+  const sample = makeSampleProduct();
+  const parsed = parseProductResponse({
+    ...sample,
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "produce_fruit_solids_100g",
+      engine_family: "solid_core",
+      scoreability_tier: "partial",
+      profile_label: "Fruit & fruit prep (per 100 g)",
+      basis: "100g",
+      sugar_basis: "intrinsic_fruit_sugars",
+      is_interval: false,
+      score: "82.00",
+      score_min: null,
+      score_max: null,
+      grade: "A",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: ["100g:added_sugars"],
+      warnings: ["intrinsic_fruit_sugars_excluded"],
+      negative_points: 7,
+      positive_points_min: 2,
+      positive_points_max: 2,
+      protein_capped: false,
+      classification_domain: "human_edible",
+      category_id: "provisional_fruit_solids_100g",
+      policy_status: "provisional_launch",
+      direct_coverage_percent: "83.33",
+      effective_coverage_percent: "83.33",
+      coverage_tier: "high_partial",
+      available_dimensions_count: 5,
+      total_dimensions_count: 6,
+      dimension_breakdown: {
+        energy: "direct_label",
+        saturated_fat: "direct_label",
+        sugars_metric: "missing",
+        sodium: "direct_label",
+        fiber: "direct_label",
+        proteins: "direct_label",
+      },
+      score_floor: "82.00",
+      score_ceiling: "82.00",
+      explanation_summary: "Intrinsic fruit sugars were not penalized as added sugars.",
+      computed_at: "2026-12-29T12:00:00Z",
+      disclaimer: "Provisional OWL disclaimer.",
+    },
+  });
+  assert.equal(parsed.scoring?.engine_family, "solid_core");
+  assert.equal(parsed.scoring?.scoreability_tier, "partial");
+
+  const summary = formatScoringSummary(parsed.scoring);
+  assert.equal(summary.scoreabilityTier, "partial");
+  assert.equal(summary.scoreabilityLabel, "Partial-Data Score");
+  assert.equal(summary.profileLabel, "Fruit & fruit prep (per 100 g)");
+  assert.equal(summary.coverageBadgeLabel, "Partial label data (5/6)");
+
+  // Legacy v2.0.0 payload without scoreability_tier must NOT default to "reliable"
+  const legacyV2Summary = formatScoringSummary({
+    engine_version: "v2.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "60.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 10,
+    positive_points_min: 2,
+    positive_points_max: 2,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  });
+  assert.equal(legacyV2Summary.score10, "6.0");
+  assert.equal(legacyV2Summary.scoreabilityTier, null);
+  assert.equal(legacyV2Summary.scoreabilityLabel, "Legacy OWL Score");
+
+  const reliableSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "reliable",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "84.00",
+    score_min: null,
+    score_max: null,
+    grade: "A",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 4,
+    positive_points_min: 4,
+    positive_points_max: 4,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  });
+  assert.equal(reliableSummary.scoreabilityTier, "reliable");
+  assert.equal(reliableSummary.scoreabilityLabel, "Reliable Score");
+
+  const insufficientSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: false,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "insufficient",
+    basis: "100g",
+    sugar_basis: null,
+    is_interval: false,
+    score: null,
+    score_min: null,
+    score_max: null,
+    grade: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "insufficient_available_nutrients",
+    missing_inputs: ["100g:energy_kj"],
+    warnings: [],
+    negative_points: null,
+    positive_points_min: null,
+    positive_points_max: null,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  });
+  assert.equal(insufficientSummary.score10, null);
+  assert.equal(insufficientSummary.scoreabilityTier, "insufficient");
+
+  const deferredSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: false,
+    profile: null,
+    engine_family: null,
+    scoreability_tier: "insufficient",
+    basis: null,
+    sugar_basis: null,
+    is_interval: false,
+    score: null,
+    score_min: null,
+    score_max: null,
+    grade: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "category_pending_scientific_review",
+    missing_inputs: [],
+    warnings: [],
+    negative_points: null,
+    positive_points_min: null,
+    positive_points_max: null,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  });
+  assert.equal(deferredSummary.score10, null);
+  assert.equal(deferredSummary.scoreHeadline, "Not rated");
+  assert.equal(deferredSummary.scoreabilityTier, "insufficient");
+});
+
+test("mobile policy-cap disclosure, point explanationSummary, and generic fallback match web rules", () => {
+  const baseV3 = {
+    engine_version: "v3.0.0" as const,
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core" as const,
+    basis: "100g" as const,
+    sugar_basis: "added_sugars" as const,
+    withholding_reason: null,
+    negative_points: 6,
+    positive_points_min: 10,
+    positive_points_max: 10,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  };
+
+  // Shared canonical disclosure strings across web and mobile
+  assert.equal(PARTIAL_NEGATIVE_POLICY_CAP_WARNING, "grade_capped_to_b_partial_negative_coverage");
+  assert.equal(PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL, "Capped below top tier");
+  assert.equal(
+    PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE,
+    "Capped below top tier (Grade B) because key negative label nutrients are missing (missing values are not treated as zero)."
+  );
+
+  // 1 & 5. Partial point score with policy-cap warning & explanationSummary
+  const cappedPointSummary = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: ["100g:sodium"],
+    warnings: [PARTIAL_NEGATIVE_POLICY_CAP_WARNING],
+    coverage_tier: "high_partial",
+    available_dimensions_count: 5,
+    total_dimensions_count: 6,
+    score_floor: "64.00",
+    score_ceiling: "79.99",
+    explanation_summary:
+      "Calculated from 5 of 6 core nutrients; without assuming missing values are zero (missing: Sodium / salt).",
+  });
+  assert.equal(cappedPointSummary.scoreabilityTier, "partial");
+  assert.equal(cappedPointSummary.grade, "B");
+  assert.equal(cappedPointSummary.isPolicyCappedBelowTopTier, true);
+  assert.equal(cappedPointSummary.policyCapBadgeLabel, "Capped below top tier");
+  const cappedInterp = buildScoreInterpretation(cappedPointSummary);
+  assert.ok(cappedInterp.body.includes("Calculated from 5 of 6 core nutrients"));
+  assert.ok(cappedInterp.body.includes("Estimated range with missing items: 6.4–8.0 / 10."));
+  assert.ok(cappedInterp.body.includes(PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE));
+
+  // 2. Partial point score WITHOUT policy-cap warning
+  const uncappedPartial = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: false,
+    score: "66.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: ["100g:sodium"],
+    warnings: [],
+    explanation_summary: "Calculated from 5 of 6 core nutrients.",
+  });
+  assert.equal(uncappedPartial.isPolicyCappedBelowTopTier, false);
+  assert.equal(uncappedPartial.policyCapBadgeLabel, null);
+  assert.equal(uncappedPartial.policyCapNotice, null);
+  assert.equal(
+    buildScoreInterpretation(uncappedPartial).body.includes("Capped below top tier"),
+    false
+  );
+
+  // 3. Partial interval score WITH policy-cap warning
+  const cappedInterval = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: true,
+    score: null,
+    score_min: "64.00",
+    score_max: "79.99",
+    grade: null,
+    grade_min: "B",
+    grade_max: "B",
+    missing_inputs: ["100g:sodium"],
+    warnings: [PARTIAL_NEGATIVE_POLICY_CAP_WARNING],
+  });
+  assert.equal(cappedInterval.isPolicyCappedBelowTopTier, true);
+  assert.ok(
+    buildScoreInterpretation(cappedInterval).body.includes(
+      PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE
+    )
+  );
+
+  // 4. Reliable score WITHOUT policy-cap warning
+  const reliableSummary = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "reliable",
+    is_interval: false,
+    score: "84.00",
+    score_min: null,
+    score_max: null,
+    grade: "A",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: [],
+    warnings: [],
+    explanation_summary: "Calculated from 6 of 6 core nutrients.",
+  });
+  assert.equal(reliableSummary.isPolicyCappedBelowTopTier, false);
+  assert.equal(reliableSummary.policyCapBadgeLabel, null);
+  assert.equal(
+    buildScoreInterpretation(reliableSummary).body,
+    "Calculated from 6 of 6 core nutrients."
+  );
+
+  // 6a. Generic fallback when explanationSummary is absent & all 6 metrics present
+  const fallbackComplete = formatScoringSummary({
+    ...baseV3,
+    engine_version: "v2.0.0",
+    scoreability_tier: undefined,
+    is_interval: false,
+    score: "60.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: [],
+    warnings: [],
+    explanation_summary: null,
+  });
+  assert.equal(
+    buildScoreInterpretation(fallbackComplete).body,
+    "Rated 6.0 out of 10 from per 100 g food calories, saturated fat, added sugars, sodium, fiber, and protein."
+  );
+
+  // 6b. Generic fallback when explanationSummary is absent & missing_inputs is non-empty
+  //     must NOT claim missing nutrients are available
+  const fallbackWithMissing = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: false,
+    score: "70.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: ["100g:sodium"],
+    warnings: [],
+    explanation_summary: null,
+  });
+  const missingInterp = buildScoreInterpretation(fallbackWithMissing);
+  assert.ok(missingInterp.body.includes("missing: Sodium (per 100 g)"));
+  assert.equal(
+    missingInterp.body.includes("calories, saturated fat, added sugars, sodium, fiber, and protein"),
+    false
+  );
 });

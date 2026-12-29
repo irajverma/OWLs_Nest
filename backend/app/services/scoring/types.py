@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -723,3 +724,279 @@ class ScoringResultV2:
     positive_points_max: int | None
     protein_capped: bool
     policy_status: RegistryEntryStatus | None = None
+
+
+ENGINE_VERSION_V3 = "v3.0.0"
+INPUT_SCHEMA_VERSION_V3 = "scoring-input-v3.0.0"
+CATEGORY_ROUTING_RULE_VERSION_V3 = "v3.0.0"
+PROFILE_REGISTRY_VERSION_V3 = "v3.0.0-provisional-launch"
+CATEGORY_REGISTRY_VERSION_V3 = "v3.0.0-provisional-launch"
+CLASSIFIER_RULE_VERSION_V3 = "v3.0.0"
+
+PROFILE_IDENTIFIER_REGEX_V3 = re.compile(r"^[a-z0-9_]{3,64}$")
+
+EngineFamilyV3 = Literal[
+    "solid_core",
+    "dairy_plant_milk",
+    "cheese",
+    "fats_nuts_seeds",
+    "protein_mains",
+    "beverage",
+    "prepared_composite",
+    "sweetener_ref",
+]
+
+ScoreabilityTierV3 = Literal[
+    "reliable",
+    "partial",
+    "insufficient",
+]
+
+TRACKED_NUTRIENT_KEYS_V3: tuple[str, ...] = (
+    "added_sugars",
+    "alcohol",
+    "calcium",
+    "carbohydrates",
+    "cocoa",
+    "energy_kcal",
+    "energy_kj",
+    "fat",
+    "fiber",
+    "fruits_vegetables_legumes_estimate",
+    "fruits_vegetables_nuts_estimate",
+    "lactose",
+    "monounsaturated_fat",
+    "polyols",
+    "polyunsaturated_fat",
+    "proteins",
+    "saturated_fat",
+    "sodium",
+    "sugars",
+    "trans_fat",
+)
+
+SugarBasisV3 = Literal[
+    "added_sugars",
+    "total_sugars_fallback",
+    "total_sugars_free_sugars",
+    "intrinsic_fruit_sugars",
+    "bounded_total_sugars_interval",
+    "water_zero_declared",
+]
+
+DimensionEvidenceStatus = Literal[
+    "direct_label",
+    "derived_from_label",
+    "proxy_substituted",
+    "missing",
+    "excluded_unreliable",
+    "rejected_conflicting",
+]
+
+CoverageTierV3 = Literal[
+    "complete_direct",
+    "proxy_complete",
+    "high_partial",
+    "moderate_partial",
+    "insufficient",
+]
+
+WithholdingReasonV3 = Literal[
+    "animal_pet_food",
+    "non_food_product",
+    "conflicting_product_classification",
+    "insufficient_classification_evidence",
+    "unsupported_product_type",
+    "unsupported_source_schema_version",
+    "malformed_categories_tags",
+    "missing_categories_tags",
+    "missing_or_invalid_v36_nutrition",
+    "unsupported_nutrition_preparation",
+    "excluded_human_category",
+    "out_of_profile_coverage",
+    "category_pending_scientific_review",
+    "unsupported_category",
+    "ambiguous_category",
+    "unknown_category_provenance_source",
+    "missing_required_basis_nutrition",
+    "invalid_or_conflicting_required_nutrient",
+    "conflicting_nutrition_data",
+    "invalid_nutrient_value",
+    "not_applicable_required_nutrient",
+    "conflicting_or_invalid_total_sugars",
+    "invalid_or_conflicting_positive_nutrient",
+    "not_applicable_positive_nutrient",
+    "ineligible_value_origin",
+    "mismatched_nutrient_basis",
+    "unsupported_nutrient_unit",
+    "ineligible_numeric_value",
+    "ineligible_derived_nutrient",
+    "missing_required_negative_nutrient",
+    "missing_mandatory_category_nutrient",
+    "insufficient_available_nutrients",
+    "no_verified_nutrition_facts",
+    "only_estimated_nutrition_available",
+    "missing_or_ineligible_added_sugars",
+    "added_sugars_exceeds_total_sugars",
+    "non_nutritive_sweeteners_not_scored",
+    "withheld_insufficient_positive_data",
+    "withheld_uncertainty_interval_too_wide",
+]
+
+SCORED_DIMENSION_KEYS_V3: tuple[str, ...] = (
+    "energy",
+    "saturated_fat",
+    "sugars_metric",
+    "sodium",
+    "fiber",
+    "proteins",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DimensionEvidenceSnapshot:
+    """Explicit per-dimension provenance and availability status for v3.0.0 scoring."""
+
+    dimension_key: str
+    status: DimensionEvidenceStatus
+    source_nutrient_key: str | None
+    detail: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringInputV3:
+    """Canonical v3.0.0 available-data scoring input snapshot & deterministic hash payload."""
+
+    input_schema_version: str
+    engine_version: str
+    source_api_version: str
+    derivation_rule_version: str
+    category_routing_rule_version: str
+    classifier_rule_version: str
+    classifier_rule_hash: str
+    registry_version: str
+    registry_hash: str
+    profile_registry_hash: str
+    tag_source_classification_rule_version: str
+    input_completeness_stage: InputCompletenessStageV2
+    gate1_substage_stopped: Gate1SubstageStopped
+    classification: ProductClassificationSnapshot
+    raw_product_type: Mapping[str, Any]
+    raw_schema_version: Mapping[str, Any]
+    source_schema_version: int | None
+    categories_tags_state: CategoryTagsState
+    raw_categories_tags_snapshot: Any
+    normalized_categories_tags: tuple[str, ...]
+    raw_nutrition_container_state: str
+    raw_aggregated_preparation: Mapping[str, Any] | str
+    observation_hash_version: Literal["obs-v2"] | None
+    observation_set_hash: str | None
+    tags_sources_state: TagsSourcesStateV1_1
+    tags_sources_canonical: Mapping[str, tuple[str, ...]]
+    tags_sources_error_detail: str | None
+    category_provenance: CategoryProvenanceV1_1
+    category_id: str | None
+    category_status: RegistryEntryStatus | None
+    profile: str | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasisV3 | None
+    serving_scaling_status: ServingScalingStatusV2
+    nutrients: tuple[ScoringNutrientSnapshot, ...]
+    dimension_evidence: tuple[DimensionEvidenceSnapshot, ...]
+    engine_family: EngineFamilyV3 | None = None
+    normalized_additives_tags: tuple[str, ...] = ()
+    macro_energy_conflict_detail: str | None = None
+    has_unreliable_estimate_only_nutrition: bool = False
+    has_any_v36_nutrition_entries: bool = False
+
+    def __post_init__(self) -> None:
+        if self.profile is not None and not PROFILE_IDENTIFIER_REGEX_V3.fullmatch(self.profile):
+            raise ScoringSerializationError(f"Invalid governed v3 profile id: {self.profile!r}")
+        object.__setattr__(
+            self,
+            "raw_product_type",
+            _freeze_canonical_mapping(self.raw_product_type, field_name="raw_product_type"),
+        )
+        object.__setattr__(
+            self,
+            "raw_schema_version",
+            _freeze_canonical_mapping(self.raw_schema_version, field_name="raw_schema_version"),
+        )
+        object.__setattr__(
+            self,
+            "raw_categories_tags_snapshot",
+            _freeze_canonical_value(self.raw_categories_tags_snapshot),
+        )
+        if isinstance(self.raw_aggregated_preparation, Mapping):
+            object.__setattr__(
+                self,
+                "raw_aggregated_preparation",
+                _freeze_canonical_mapping(
+                    self.raw_aggregated_preparation,
+                    field_name="raw_aggregated_preparation",
+                ),
+            )
+        elif self.raw_aggregated_preparation != "not_evaluated":
+            raise ScoringSerializationError(
+                "raw_aggregated_preparation must be a Mapping or 'not_evaluated'."
+            )
+        object.__setattr__(
+            self,
+            "tags_sources_canonical",
+            _freeze_canonical_mapping(
+                self.tags_sources_canonical, field_name="tags_sources_canonical"
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ScoringResultV3:
+    """Deterministic v3.0.0 output carrying available-data coverage, bounds, and explanations."""
+
+    engine_version: str
+    input_hash: str
+    classification_domain: ProductDomain
+    category_id: str | None
+    registry_hash: str
+    classifier_rule_hash: str
+    scoreable: bool
+    profile: str | None
+    basis: ActiveBasis | None
+    sugar_basis: SugarBasisV3 | None
+    is_interval: bool
+    score: Decimal | None
+    score_min: Decimal | None
+    score_max: Decimal | None
+    grade: GradeBand | None
+    grade_min: GradeBand | None
+    grade_max: GradeBand | None
+    withholding_reason: WithholdingReasonV3 | None
+    missing_inputs: tuple[str, ...]
+    warnings: tuple[str, ...]
+    negative_points: int | None
+    positive_points_min: int | None
+    positive_points_max: int | None
+    protein_capped: bool
+    policy_status: RegistryEntryStatus | None = None
+    engine_family: EngineFamilyV3 | None = None
+    scoreability_tier: ScoreabilityTierV3 = "insufficient"
+    direct_coverage_percent: Decimal | None = None
+    effective_coverage_percent: Decimal | None = None
+    coverage_tier: CoverageTierV3 | None = None
+    available_dimensions_count: int = 0
+    total_dimensions_count: int = 6
+    dimension_breakdown: Mapping[str, DimensionEvidenceStatus] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    score_floor: Decimal | None = None
+    score_ceiling: Decimal | None = None
+    explanation_summary: str = ""
+
+    def __post_init__(self) -> None:
+        if self.profile is not None and not PROFILE_IDENTIFIER_REGEX_V3.fullmatch(self.profile):
+            raise ScoringSerializationError(f"Invalid governed v3 profile id: {self.profile!r}")
+        object.__setattr__(
+            self,
+            "dimension_breakdown",
+            MappingProxyType(dict(self.dimension_breakdown)),
+        )

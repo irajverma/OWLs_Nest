@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -44,7 +45,7 @@ class ScoringResultRecord(Base):
         Index("ix_scoring_results_product_id", "product_id"),
         Index("ix_scoring_results_source_record_id", "source_record_id"),
         CheckConstraint(
-            "engine_version IN ('v1.0.0', 'v1.1.0', 'v2.0.0')",
+            "engine_version IN ('v1.0.0', 'v1.1.0', 'v2.0.0', 'v3.0.0')",
             name="ck_scoring_results_engine_version",
         ),
         CheckConstraint(
@@ -53,7 +54,7 @@ class ScoringResultRecord(Base):
             "AND taxonomy_hash IS NOT NULL AND taxonomy_hash ~ '^[0-9a-f]{64}$' "
             "AND tag_source_rule_hash IS NOT NULL AND tag_source_rule_hash ~ '^[0-9a-f]{64}$') "
             "OR "
-            "(engine_version = 'v2.0.0' "
+            "(engine_version IN ('v2.0.0', 'v3.0.0') "
             "AND registry_hash IS NOT NULL AND registry_hash ~ '^[0-9a-f]{64}$' "
             "AND classifier_rule_hash IS NOT NULL AND classifier_rule_hash ~ '^[0-9a-f]{64}$' "
             "AND classification_domain IN "
@@ -62,10 +63,25 @@ class ScoringResultRecord(Base):
             name="ck_scoring_results_hash_formats",
         ),
         CheckConstraint(
-            "profile IS NULL OR profile IN "
-            "('general_solid_foods_100g', 'non_dairy_beverages_100ml', "
-            "'plain_drinking_water_100ml')",
+            "profile IS NULL OR ("
+            "(engine_version IN ('v1.0.0', 'v1.1.0', 'v2.0.0') "
+            "AND profile IN ('general_solid_foods_100g', 'non_dairy_beverages_100ml', "
+            "'plain_drinking_water_100ml')) "
+            "OR "
+            "(engine_version = 'v3.0.0' AND profile ~ '^[a-z0-9_]{3,64}$')"
+            ")",
             name="ck_scoring_results_profile",
+        ),
+        CheckConstraint(
+            "engine_family IS NULL OR engine_family IN "
+            "('solid_core', 'dairy_plant_milk', 'cheese', 'fats_nuts_seeds', "
+            "'protein_mains', 'beverage', 'prepared_composite', 'sweetener_ref')",
+            name="ck_scoring_results_engine_family",
+        ),
+        CheckConstraint(
+            "scoreability_tier IS NULL OR scoreability_tier IN "
+            "('reliable', 'partial', 'insufficient')",
+            name="ck_scoring_results_scoreability_tier",
         ),
         CheckConstraint(
             "basis IS NULL OR basis IN ('100g', '100ml')",
@@ -73,7 +89,8 @@ class ScoringResultRecord(Base):
         ),
         CheckConstraint(
             "sugar_basis IS NULL OR sugar_basis IN "
-            "('added_sugars', 'bounded_total_sugars_interval', 'water_zero_declared')",
+            "('added_sugars', 'total_sugars_fallback', 'total_sugars_free_sugars', "
+            "'intrinsic_fruit_sugars', 'bounded_total_sugars_interval', 'water_zero_declared')",
             name="ck_scoring_results_sugar_basis",
         ),
         CheckConstraint(
@@ -110,6 +127,29 @@ class ScoringResultRecord(Base):
         CheckConstraint(
             "grade_max IS NULL OR grade_max IN ('A', 'B', 'C', 'D', 'E')",
             name="ck_scoring_results_grade_max",
+        ),
+        CheckConstraint(
+            "coverage_tier IS NULL OR coverage_tier IN "
+            "('complete_direct', 'proxy_complete', 'high_partial', 'moderate_partial', 'insufficient')",
+            name="ck_scoring_results_coverage_tier",
+        ),
+        CheckConstraint(
+            "direct_coverage_percent IS NULL OR "
+            "(direct_coverage_percent >= 0 AND direct_coverage_percent <= 100)",
+            name="ck_scoring_results_direct_cov_range",
+        ),
+        CheckConstraint(
+            "effective_coverage_percent IS NULL OR "
+            "(effective_coverage_percent >= 0 AND effective_coverage_percent <= 100)",
+            name="ck_scoring_results_eff_cov_range",
+        ),
+        CheckConstraint(
+            "score_floor IS NULL OR (score_floor >= 0 AND score_floor <= 100)",
+            name="ck_scoring_results_score_floor_range",
+        ),
+        CheckConstraint(
+            "score_ceiling IS NULL OR (score_ceiling >= 0 AND score_ceiling <= 100)",
+            name="ck_scoring_results_score_ceiling_range",
         ),
         CheckConstraint(
             "("
@@ -172,7 +212,9 @@ class ScoringResultRecord(Base):
     registry_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
     classifier_rule_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
     input_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    profile: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    profile: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    engine_family: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    scoreability_tier: Mapped[str | None] = mapped_column(String(16), nullable=True)
     basis: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sugar_basis: Mapped[str | None] = mapped_column(String(32), nullable=True)
     scoreable: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -210,6 +252,15 @@ class ScoringResultRecord(Base):
         default=False,
         server_default=text("false"),
     )
+    direct_coverage_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    effective_coverage_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    coverage_tier: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    available_dimensions_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_dimensions_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dimension_breakdown: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)
+    score_floor: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    score_ceiling: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    explanation_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     input_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

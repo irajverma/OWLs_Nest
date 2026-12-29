@@ -580,9 +580,15 @@ test("stage4: formatScoringSummary covers null unavailable, point, interval, and
     "added_sugars_exceeds_total_sugars",
     "withheld_insufficient_positive_data",
     "withheld_uncertainty_interval_too_wide",
+    "conflicting_nutrition_data",
+    "invalid_nutrient_value",
+    "missing_mandatory_category_nutrient",
+    "insufficient_available_nutrients",
+    "no_verified_nutrition_facts",
+    "only_estimated_nutrition_available",
   ] as const;
 
-  assert.equal(Object.keys(WITHHOLDING_REASON_EXPLANATIONS).length, 34);
+  assert.equal(Object.keys(WITHHOLDING_REASON_EXPLANATIONS).length, 40);
   for (const code of allCodes) {
     const exp = getWithholdingReasonExplanation(code);
     assert.equal(exp.code, code);
@@ -1280,4 +1286,212 @@ test("resolveComparisonScoreBadgeClass maps point and interval scores without ha
   assert.match(PROVISIONAL_SCORING_DISCLOSURE, /provisional/i);
   assert.match(PROVISIONAL_SCORING_DISCLOSURE, /not yet independently or clinically validated/i);
   assert.match(PROVISIONAL_SCORING_DISCLOSURE, /Nutri-Score/);
+
+  const v3PartialSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "partial",
+    basis: "100g",
+    sugar_basis: "total_sugars_fallback",
+    is_interval: false,
+    score: "26.00",
+    score_min: null,
+    score_max: null,
+    grade: "D",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: ["100g:fiber"],
+    warnings: ["total_sugars_proxy_substituted"],
+    negative_points: 27,
+    positive_points_min: 0,
+    positive_points_max: 5,
+    protein_capped: true,
+    classification_domain: "human_edible",
+    category_id: "provisional_biscuits_and_cookies_100g",
+    policy_status: "provisional_launch",
+    direct_coverage_percent: "66.67",
+    effective_coverage_percent: "83.33",
+    coverage_tier: "high_partial",
+    available_dimensions_count: 5,
+    total_dimensions_count: 6,
+    dimension_breakdown: {
+      energy: "derived_from_label",
+      saturated_fat: "direct_label",
+      sugars_metric: "proxy_substituted",
+      sodium: "direct_label",
+      fiber: "missing",
+      proteins: "direct_label",
+    },
+    score_floor: "26.00",
+    score_ceiling: "36.00",
+    explanation_summary: "Calculated from 5 of 6 core nutrients.",
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(v3PartialSummary.isPartialData, true);
+  assert.equal(v3PartialSummary.usesProxyData, true);
+  assert.equal(v3PartialSummary.scoreabilityTier, "partial");
+  assert.equal(v3PartialSummary.scoreabilityLabel, "Partial-Data Score");
+  assert.equal(v3PartialSummary.engineFamily, "solid_core");
+  assert.equal(v3PartialSummary.coverageBadgeLabel, "Partial label data (5/6)");
+  assert.equal(v3PartialSummary.rangeHeadline, "2.6–3.6 / 10");
+
+  // Legacy v2.0.0 score without scoreability_tier must NEVER default to "reliable"
+  const legacyV2Summary = formatScoringSummary({
+    engine_version: "v2.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: null,
+    scoreability_tier: null,
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "60.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 10,
+    positive_points_min: 2,
+    positive_points_max: 2,
+    protein_capped: false,
+    classification_domain: "human_edible",
+    category_id: "provisional_staple_solids_100g",
+    policy_status: "provisional_launch",
+    direct_coverage_percent: null,
+    effective_coverage_percent: null,
+    coverage_tier: null,
+    available_dimensions_count: null,
+    total_dimensions_count: null,
+    dimension_breakdown: {},
+    score_floor: null,
+    score_ceiling: null,
+    explanation_summary: null,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(legacyV2Summary.score10, "6.0");
+  assert.equal(legacyV2Summary.scoreabilityTier, null);
+  assert.equal(legacyV2Summary.scoreabilityLabel, "Legacy OWL Score");
+
+  const v3ReliableSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "reliable",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "84.00",
+    score_min: null,
+    score_max: null,
+    grade: "A",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 4,
+    positive_points_min: 4,
+    positive_points_max: 4,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(v3ReliableSummary.scoreabilityTier, "reliable");
+  assert.equal(v3ReliableSummary.scoreabilityLabel, "Reliable Score");
+
+  const v3MissingTierSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: null,
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "70.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 8,
+    positive_points_min: 2,
+    positive_points_max: 2,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(v3MissingTierSummary.scoreabilityTier, null);
+  assert.equal(v3MissingTierSummary.scoreabilityLabel, "Scoreability details unavailable");
+
+  const v3InsufficientSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: false,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "insufficient",
+    basis: "100g",
+    sugar_basis: null,
+    is_interval: false,
+    score: null,
+    score_min: null,
+    score_max: null,
+    grade: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "insufficient_available_nutrients",
+    missing_inputs: ["100g:energy_kj"],
+    warnings: [],
+    negative_points: null,
+    positive_points_min: null,
+    positive_points_max: null,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(v3InsufficientSummary.score10, null);
+  assert.equal(v3InsufficientSummary.scoreabilityTier, "insufficient");
+  assert.equal(v3InsufficientSummary.scoreabilityLabel, "Insufficient Evidence");
+
+  const v3DeferredSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: false,
+    profile: null,
+    engine_family: null,
+    scoreability_tier: "insufficient",
+    basis: null,
+    sugar_basis: null,
+    is_interval: false,
+    score: null,
+    score_min: null,
+    score_max: null,
+    grade: null,
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: "category_pending_scientific_review",
+    missing_inputs: [],
+    warnings: [],
+    negative_points: null,
+    positive_points_min: null,
+    positive_points_max: null,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(v3DeferredSummary.score10, null);
+  assert.equal(v3DeferredSummary.scoreHeadline, "Not rated");
+  assert.equal(v3DeferredSummary.scoreabilityTier, "insufficient");
 });

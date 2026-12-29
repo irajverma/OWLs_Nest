@@ -159,6 +159,43 @@ export function LabelVerificationSummary({
                 </div>
 
                 <NutritionScoreGauge model={gaugeModel} />
+
+                {scoringSummary.status !== "unavailable" && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                    <Badge
+                      variant={
+                        scoringSummary.scoreabilityTier === "partial"
+                          ? "warning"
+                          : scoringSummary.scoreabilityTier === "reliable"
+                            ? "secondary"
+                            : "outline"
+                      }
+                    >
+                      {scoringSummary.scoreabilityLabel}
+                    </Badge>
+                    {scoringSummary.coverageBadgeLabel && (
+                      <Badge
+                        variant={
+                          scoringSummary.isPartialData || scoringSummary.usesProxyData
+                            ? "warning"
+                            : "secondary"
+                        }
+                      >
+                        {scoringSummary.coverageBadgeLabel}
+                      </Badge>
+                    )}
+                    {scoringSummary.rangeHeadline && (
+                      <Badge variant="outline" className="font-mono tabular-nums">
+                        Est. range {scoringSummary.rangeHeadline}
+                      </Badge>
+                    )}
+                    {scoringSummary.policyCapBadgeLabel && (
+                      <Badge variant="warning">
+                        {scoringSummary.policyCapBadgeLabel}
+                      </Badge>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -169,6 +206,41 @@ export function LabelVerificationSummary({
                   <p className="text-xs leading-relaxed text-muted-foreground wrap-anywhere">
                     {interpretation.body}
                   </p>
+                  {Object.keys(scoringSummary.dimensionBreakdown).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1.5">
+                      {Object.entries(scoringSummary.dimensionBreakdown).map(([dim, status]) => {
+                        const labelMap: Record<string, string> = {
+                          energy: "Energy",
+                          saturated_fat: "Sat. fat",
+                          sugars_metric: "Sugars",
+                          sodium: "Sodium",
+                          fiber: "Fiber",
+                          proteins: "Protein",
+                        };
+                        const statusMap: Record<string, string> = {
+                          direct_label: "Direct",
+                          derived_from_label: "Derived",
+                          proxy_substituted: "Proxy",
+                          missing: "Missing",
+                          excluded_unreliable: "Estimated only",
+                          rejected_conflicting: "Conflicting",
+                        };
+                        const badgeVariant =
+                          status === "direct_label" || status === "derived_from_label"
+                            ? "secondary"
+                            : status === "rejected_conflicting"
+                              ? "destructive"
+                              : status === "proxy_substituted" || status === "excluded_unreliable"
+                                ? "warning"
+                                : "outline";
+                        return (
+                          <Badge key={dim} variant={badgeVariant} className="text-[10px]">
+                            {labelMap[dim] ?? dim}: {statusMap[status] ?? status}
+                          </Badge>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <p className="flex items-start gap-2 rounded-xl border border-border/80 bg-card/70 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">

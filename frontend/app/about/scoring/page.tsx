@@ -42,25 +42,25 @@ const QUALITY_GATES = [
     step: 2,
     gate: "Category Eligibility",
     summary:
-      "Evaluates active Wave-1 staples (solid foods per 100 g, non-dairy sweetened beverages per 100 ml without NNS sweeteners E950–E969, and plain drinking water per 100 ml). Unapproved categories stay safely unrated.",
+      "Evaluates active packaged categories (noodles, pasta, snacks, biscuits, chocolates, sweet spreads, cereals, yogurts, soft drinks, 100% fruit juices, and plain water). Deferred categories (milk beverages, cheese, oils, nuts, spices, sauces) and NNS diet drinks stay safely unrated.",
   },
   {
     step: 3,
     gate: "Category & Source Provenance",
     summary:
-      "Accepts contributor, manufacturer, and packaging category tags while blocking unverified automated rules or ML-guessed categories.",
+      "Accepts contributor, manufacturer, and packaging category tags (with guarded OFF v3 fallback only when v3.6 nutrition is empty) while blocking unverified automated rules or ML-guessed categories.",
   },
   {
     step: 4,
-    gate: "Required Label Nutrients",
+    gate: "Available-Data & Mandatory Anchors",
     summary:
-      "Requires valid, non-conflicting energy (kJ), saturated fat, sodium (or salt), and added sugars (or a conservative [0, total sugars] range). Plain drinking water anchors at 8.0 / 10 unless sodium exceeds 90 mg/100 ml.",
+      "Evaluates valid available nutrients without assuming missing fields are zero, requires category-critical nutrients (such as sodium for snacks or sugars for drinks) plus >= 50% core coverage, and fails closed on conflicting labels.",
   },
   {
     step: 5,
-    gate: "Positive Nutrients & Uncertainty Guard",
+    gate: "Conservative Shrinkage, Bounds & Disclosure",
     summary:
-      "Evaluates fiber and protein (capping protein credit when negative points reach N ≥ 11). If missing data leaves an uncertainty span above 1.0 point on the 0–10 scale, OWL withholds the score cleanly.",
+      "Applies conservative risk weighting on missing negative dimensions, grants bonus points only for declared fiber/protein, caps incomplete labels below Grade A, and reports coverage % plus an honest estimated range.",
   },
 ] as const;
 

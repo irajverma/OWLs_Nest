@@ -288,6 +288,9 @@ export function buildScoreInterpretation(
     const capClause = summary.proteinCapped
       ? " High salt, sugar, or saturated fat lowered the rating."
       : "";
+    const policyCapClause = summary.policyCapNotice
+      ? ` ${summary.policyCapNotice}`
+      : "";
     if (summary.sugarBasis === "water_zero_declared") {
       return {
         headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
@@ -295,9 +298,29 @@ export function buildScoreInterpretation(
         withholdingCode: null,
       };
     }
+    if (summary.explanationSummary) {
+      const rangeClause = summary.rangeHeadline
+        ? ` Estimated range with missing items: ${summary.rangeHeadline}.`
+        : "";
+      return {
+        headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
+        body: `${summary.explanationSummary}${rangeClause}${capClause}${policyCapClause}`,
+        withholdingCode: null,
+      };
+    }
+    if (summary.missingInputLabels.length > 0) {
+      const rangeClause = summary.rangeHeadline
+        ? ` Estimated range with missing items: ${summary.rangeHeadline}.`
+        : "";
+      return {
+        headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
+        body: `Rated ${clean10} out of 10 from verified ${profileShort} label nutrients (missing: ${summary.missingInputLabels.join(", ")}).${rangeClause}${capClause}${policyCapClause}`,
+        withholdingCode: null,
+      };
+    }
     return {
       headline: `${clean10} / 10 — ${summary.gradeHeadline}`,
-      body: `Rated ${clean10} out of 10 from ${profileShort} calories, saturated fat, added sugars, sodium, fiber, and protein.${capClause}`,
+      body: `Rated ${clean10} out of 10 from ${profileShort} calories, saturated fat, added sugars, sodium, fiber, and protein.${capClause}${policyCapClause}`,
       withholdingCode: null,
     };
   }
@@ -307,9 +330,12 @@ export function buildScoreInterpretation(
       summary.sugarBasis === "bounded_total_sugars_interval"
         ? " Added sugars weren't listed separately, so total sugars were used to estimate this range."
         : " Some fiber or protein details were missing, so an honest range is shown instead of guessing.";
+    const policyCapClause = summary.policyCapNotice
+      ? ` ${summary.policyCapNotice}`
+      : "";
     return {
       headline: `${summary.scoreHeadline} — ${summary.gradeHeadline}`,
-      body: `Estimated rating range.${boundedClause}`,
+      body: `Estimated rating range.${boundedClause}${policyCapClause}`,
       withholdingCode: null,
     };
   }

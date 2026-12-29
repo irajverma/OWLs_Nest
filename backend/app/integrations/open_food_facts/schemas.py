@@ -21,6 +21,7 @@ OFF_PRODUCT_FIELDS: tuple[str, ...] = (
     "serving_quantity_unit",
     "nutrition_data_per",
     "nutriments",
+    "categories_tags",
     "ingredients_text",
     "ingredients",
     "lang",
@@ -106,6 +107,7 @@ class OFFProductRaw(BaseModel):
     serving_quantity_unit: str | None = None
     nutrition_data_per: str | None = None
     nutriments: dict[str, Any] | None = None
+    categories_tags: list[str] | None = None
     ingredients_text: str | None = None
     ingredients: list[dict[str, Any]] | None = None
     lang: str | None = None

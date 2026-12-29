@@ -46,19 +46,46 @@ export type SourceRefreshStatus =
   | "not_found"
   | "non_food";
 
-export type ScoringEngineVersion = "v1.0.0" | "v1.1.0" | "v2.0.0";
+export type ScoringEngineVersion = "v1.0.0" | "v1.1.0" | "v2.0.0" | "v3.0.0";
 
-export type ScoringProfile =
-  | "general_solid_foods_100g"
-  | "non_dairy_beverages_100ml"
-  | "plain_drinking_water_100ml";
+export type ScoringProfile = string;
+
+export type EngineFamily =
+  | "solid_core"
+  | "dairy_plant_milk"
+  | "cheese"
+  | "fats_nuts_seeds"
+  | "protein_mains"
+  | "beverage"
+  | "prepared_composite"
+  | "sweetener_ref";
+
+export type ScoreabilityTier = "reliable" | "partial" | "insufficient";
 
 export type ScoringBasis = "100g" | "100ml";
 
 export type SugarBasis =
   | "added_sugars"
+  | "total_sugars_fallback"
+  | "total_sugars_free_sugars"
+  | "intrinsic_fruit_sugars"
   | "bounded_total_sugars_interval"
   | "water_zero_declared";
+
+export type CoverageTier =
+  | "complete_direct"
+  | "proxy_complete"
+  | "high_partial"
+  | "moderate_partial"
+  | "insufficient";
+
+export type DimensionEvidenceStatus =
+  | "direct_label"
+  | "derived_from_label"
+  | "proxy_substituted"
+  | "missing"
+  | "excluded_unreliable"
+  | "rejected_conflicting";
 
 export type ClassificationDomain =
   | "human_edible"
@@ -80,6 +107,9 @@ export interface ProductScoringResponse {
   engine_version: ScoringEngineVersion;
   scoreable: boolean;
   profile: ScoringProfile | null;
+  engine_family?: EngineFamily | null;
+  scoreability_tier?: ScoreabilityTier | null;
+  profile_label?: string | null;
   basis: ScoringBasis | null;
   sugar_basis: SugarBasis | null;
   is_interval: boolean;
@@ -99,6 +129,15 @@ export interface ProductScoringResponse {
   classification_domain?: ClassificationDomain | null;
   category_id?: string | null;
   policy_status?: PolicyStatus | null;
+  direct_coverage_percent?: DecimalString | null;
+  effective_coverage_percent?: DecimalString | null;
+  coverage_tier?: CoverageTier | null;
+  available_dimensions_count?: number | null;
+  total_dimensions_count?: number | null;
+  dimension_breakdown?: Record<string, string>;
+  score_floor?: DecimalString | null;
+  score_ceiling?: DecimalString | null;
+  explanation_summary?: string | null;
   computed_at: string;
   disclaimer: string;
 }

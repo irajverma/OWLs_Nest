@@ -375,6 +375,41 @@ export default function CompareScreen() {
                           : side.scoring.scoreHeadline}
                       </Text>
                     </View>
+                    {side.scoring.status !== "unavailable" ? (
+                      <>
+                        <Text
+                          style={[
+                            styles.sideMetaNote,
+                            {
+                              color:
+                                side.scoring.scoreabilityTier === "partial" ||
+                                side.scoring.isPolicyCappedBelowTopTier
+                                  ? colors.warningFg
+                                  : colors.mutedForeground,
+                            },
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {side.scoring.scoreabilityLabel}
+                          {side.scoring.rangeHeadline
+                            ? ` · Est. ${side.scoring.rangeHeadline}`
+                            : ""}
+                          {side.scoring.policyCapBadgeLabel
+                            ? ` · ${side.scoring.policyCapBadgeLabel}`
+                            : ""}
+                        </Text>
+                        {side.scoring.policyCapNotice ? (
+                          <Text
+                            style={[
+                              styles.sideMetaNote,
+                              { color: colors.warningFg, fontWeight: "500" },
+                            ]}
+                          >
+                            {side.scoring.policyCapNotice}
+                          </Text>
+                        ) : null}
+                      </>
+                    ) : null}
                   </Pressable>
                 );
               })}
@@ -584,6 +619,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   sideGradeText: { fontSize: 11, fontWeight: "700" },
+  sideMetaNote: { fontSize: 10, fontWeight: "600", marginTop: 2 },
   sectionTitle: { fontSize: 15, fontWeight: "700" },
   matrixList: { gap: 10 },
   matrixRow: {

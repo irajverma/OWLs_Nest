@@ -356,20 +356,16 @@ class FailureClassification:
 class ProductLookupScoring:
     """Public scoring summary projected onto ProductLookupResult when exposure is enabled."""
 
-    engine_version: Literal["v1.0.0", "v1.1.0", "v2.0.0"]
+    engine_version: Literal["v1.0.0", "v1.1.0", "v2.0.0", "v3.0.0"]
     scoreable: bool
-    profile: (
-        Literal[
-            "general_solid_foods_100g",
-            "non_dairy_beverages_100ml",
-            "plain_drinking_water_100ml",
-        ]
-        | None
-    )
+    profile: str | None
     basis: Literal["100g", "100ml"] | None
     sugar_basis: (
         Literal[
             "added_sugars",
+            "total_sugars_fallback",
+            "total_sugars_free_sugars",
+            "intrinsic_fruit_sugars",
             "bounded_total_sugars_interval",
             "water_zero_declared",
         ]
@@ -411,6 +407,39 @@ class ProductLookupScoring:
         ]
         | None
     ) = None
+    engine_family: (
+        Literal[
+            "solid_core",
+            "dairy_plant_milk",
+            "cheese",
+            "fats_nuts_seeds",
+            "protein_mains",
+            "beverage",
+            "prepared_composite",
+            "sweetener_ref",
+        ]
+        | None
+    ) = None
+    scoreability_tier: Literal["reliable", "partial", "insufficient"] | None = None
+    profile_label: str | None = None
+    direct_coverage_percent: Decimal | None = None
+    effective_coverage_percent: Decimal | None = None
+    coverage_tier: (
+        Literal[
+            "complete_direct",
+            "proxy_complete",
+            "high_partial",
+            "moderate_partial",
+            "insufficient",
+        ]
+        | None
+    ) = None
+    available_dimensions_count: int | None = None
+    total_dimensions_count: int | None = None
+    dimension_breakdown: tuple[tuple[str, str], ...] = ()
+    score_floor: Decimal | None = None
+    score_ceiling: Decimal | None = None
+    explanation_summary: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -644,6 +673,17 @@ def classify_off_failure(exc: Exception) -> FailureClassification:
     raise exc
 
 
+def _resolve_profile_label(profile_id: str | None) -> str | None:
+    if profile_id is None:
+        return None
+    from app.services.scoring.registry_v3 import DEFAULT_CATEGORY_REGISTRY_V3
+
+    spec = DEFAULT_CATEGORY_REGISTRY_V3.profile_registry.get(profile_id)
+    if spec is not None:
+        return spec.profile_display_label
+    return profile_id.replace("_", " ")
+
+
 def _scoring_summary_from_record(
     record: ScoringResultRecord | None,
     *,
@@ -654,7 +694,7 @@ def _scoring_summary_from_record(
     return ProductLookupScoring(
         engine_version=record.engine_version,  # type: ignore[arg-type]
         scoreable=bool(record.scoreable),
-        profile=record.profile,  # type: ignore[arg-type]
+        profile=record.profile,
         basis=record.basis,  # type: ignore[arg-type]
         sugar_basis=record.sugar_basis,  # type: ignore[arg-type]
         is_interval=bool(record.is_interval),
@@ -675,6 +715,22 @@ def _scoring_summary_from_record(
         classification_domain=record.classification_domain,  # type: ignore[arg-type]
         category_id=record.category_id,
         policy_status=record.policy_status,  # type: ignore[arg-type]
+        engine_family=record.engine_family,  # type: ignore[arg-type]
+        scoreability_tier=record.scoreability_tier,  # type: ignore[arg-type]
+        profile_label=_resolve_profile_label(record.profile),
+        direct_coverage_percent=record.direct_coverage_percent,
+        effective_coverage_percent=record.effective_coverage_percent,
+        coverage_tier=record.coverage_tier,  # type: ignore[arg-type]
+        available_dimensions_count=record.available_dimensions_count,
+        total_dimensions_count=record.total_dimensions_count,
+        dimension_breakdown=(
+            tuple(sorted((str(k), str(v)) for k, v in record.dimension_breakdown.items()))
+            if isinstance(record.dimension_breakdown, dict)
+            else ()
+        ),
+        score_floor=record.score_floor,
+        score_ceiling=record.score_ceiling,
+        explanation_summary=record.explanation_summary,
     )
 
 
@@ -1107,14 +1163,14 @@ class ProductLookupService:
         worker_contract_version: str | None = None,
         scoring_compute_enabled: bool | None = None,
         scoring_public_exposure_enabled: bool | None = None,
-        v36_scoring_engine_version: Literal["v1.1.0", "v2.0.0"] | None = None,
+        v36_scoring_engine_version: Literal["v1.1.0", "v2.0.0", "v3.0.0"] | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._off_client = off_client
         self._lock_registry = lock_registry or KeyedLockRegistry(
             max_entries=settings.lookup_lock_max_entries
         )
-        self._v36_scoring_engine_version: Literal["v1.1.0", "v2.0.0"] = (
+        self._v36_scoring_engine_version: Literal["v1.1.0", "v2.0.0", "v3.0.0"] = (
             settings.scoring_v36_engine_version
             if v36_scoring_engine_version is None
             else v36_scoring_engine_version
@@ -1361,6 +1417,19 @@ class ProductLookupService:
             ) from exc
 
         res = eval_res.result
+        engine_family = getattr(res, "engine_family", None)
+        scoreability_tier = getattr(res, "scoreability_tier", None)
+        direct_cov = getattr(res, "direct_coverage_percent", None)
+        eff_cov = getattr(res, "effective_coverage_percent", None)
+        cov_tier = getattr(res, "coverage_tier", None)
+        avail_cnt = getattr(res, "available_dimensions_count", None)
+        total_cnt = getattr(res, "total_dimensions_count", None)
+        raw_breakdown = getattr(res, "dimension_breakdown", None)
+        breakdown_dict = dict(raw_breakdown) if raw_breakdown is not None else None
+        score_floor = getattr(res, "score_floor", None)
+        score_ceiling = getattr(res, "score_ceiling", None)
+        explanation_summary = getattr(res, "explanation_summary", None) or None
+
         inserted = (
             await session.execute(
                 pg_insert(ScoringResultRecord)
@@ -1377,6 +1446,8 @@ class ProductLookupService:
                     classifier_rule_hash=eval_res.classifier_rule_hash,
                     input_hash=res.input_hash,
                     profile=res.profile,
+                    engine_family=engine_family,
+                    scoreability_tier=scoreability_tier,
                     basis=res.basis,
                     sugar_basis=res.sugar_basis,
                     scoreable=res.scoreable,
@@ -1394,6 +1465,15 @@ class ProductLookupService:
                     positive_points_min=res.positive_points_min,
                     positive_points_max=res.positive_points_max,
                     protein_capped=res.protein_capped,
+                    direct_coverage_percent=direct_cov,
+                    effective_coverage_percent=eff_cov,
+                    coverage_tier=cov_tier,
+                    available_dimensions_count=avail_cnt,
+                    total_dimensions_count=total_cnt,
+                    dimension_breakdown=breakdown_dict,
+                    score_floor=score_floor,
+                    score_ceiling=score_ceiling,
+                    explanation_summary=explanation_summary,
                     input_snapshot=eval_res.input_snapshot,
                     computed_at=now_expr,
                 )
@@ -1414,7 +1494,7 @@ class ProductLookupService:
                 ProductLookupScoring(
                     engine_version=res.engine_version,  # type: ignore[arg-type]
                     scoreable=bool(res.scoreable),
-                    profile=res.profile,  # type: ignore[arg-type]
+                    profile=res.profile,
                     basis=res.basis,
                     sugar_basis=res.sugar_basis,
                     is_interval=bool(res.is_interval),
@@ -1435,6 +1515,22 @@ class ProductLookupService:
                     classification_domain=eval_res.classification_domain,  # type: ignore[arg-type]
                     category_id=eval_res.category_id,
                     policy_status=eval_res.policy_status,  # type: ignore[arg-type]
+                    engine_family=engine_family,
+                    scoreability_tier=scoreability_tier,
+                    profile_label=_resolve_profile_label(res.profile),
+                    direct_coverage_percent=direct_cov,
+                    effective_coverage_percent=eff_cov,
+                    coverage_tier=cov_tier,
+                    available_dimensions_count=avail_cnt,
+                    total_dimensions_count=total_cnt,
+                    dimension_breakdown=(
+                        tuple(sorted((str(k), str(v)) for k, v in breakdown_dict.items()))
+                        if breakdown_dict is not None
+                        else ()
+                    ),
+                    score_floor=score_floor,
+                    score_ceiling=score_ceiling,
+                    explanation_summary=explanation_summary,
                 )
                 if self._scoring_public_exposure_enabled
                 else None
@@ -2056,6 +2152,7 @@ class ProductLookupService:
         fetched = await self._off_client.fetch_product(
             lookup_barcode=lookup_barcode,
             expected_gtin14=validated.gtin14,
+            allow_v3_fallback=(self._v36_scoring_engine_version == "v3.0.0"),
         )
         normalized = normalize_product(fetched, validated_barcode=validated)
         outcome = classify_provenance_success_outcome(fetched, normalized)

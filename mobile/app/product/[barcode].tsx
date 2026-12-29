@@ -266,6 +266,117 @@ export default function ProductDetailScreen() {
 
           <NutritionScoreGauge model={gaugeModel} />
 
+          {scoringSummary.status !== "unavailable" ? (
+            <View style={styles.coveragePillRow}>
+              <View
+                style={[
+                  styles.provisionalBadge,
+                  {
+                    backgroundColor:
+                      scoringSummary.scoreabilityTier === "partial"
+                        ? colors.warningBg
+                        : scoringSummary.scoreabilityTier === "reliable"
+                          ? colors.successBg
+                          : colors.surfaceSubtle,
+                    borderColor:
+                      scoringSummary.scoreabilityTier === "partial"
+                        ? colors.warningBorder
+                        : scoringSummary.scoreabilityTier === "reliable"
+                          ? colors.successBorder
+                          : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.provisionalBadgeText,
+                    {
+                      color:
+                        scoringSummary.scoreabilityTier === "partial"
+                          ? colors.warningFg
+                          : scoringSummary.scoreabilityTier === "reliable"
+                            ? colors.successFg
+                            : colors.mutedForeground,
+                    },
+                  ]}
+                >
+                  {scoringSummary.scoreabilityLabel}
+                </Text>
+              </View>
+              {scoringSummary.coverageBadgeLabel ? (
+                <View
+                  style={[
+                    styles.provisionalBadge,
+                    {
+                      backgroundColor:
+                        scoringSummary.isPartialData || scoringSummary.usesProxyData
+                          ? colors.warningBg
+                          : colors.surfaceSubtle,
+                      borderColor:
+                        scoringSummary.isPartialData || scoringSummary.usesProxyData
+                          ? colors.warningBorder
+                          : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.provisionalBadgeText,
+                      {
+                        color:
+                          scoringSummary.isPartialData || scoringSummary.usesProxyData
+                            ? colors.warningFg
+                            : colors.foreground,
+                      },
+                    ]}
+                  >
+                    {scoringSummary.coverageBadgeLabel}
+                  </Text>
+                </View>
+              ) : null}
+              {scoringSummary.rangeHeadline ? (
+                <View
+                  style={[
+                    styles.provisionalBadge,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.provisionalBadgeText,
+                      { color: colors.foreground },
+                    ]}
+                  >
+                    Est. range {scoringSummary.rangeHeadline}
+                  </Text>
+                </View>
+              ) : null}
+              {scoringSummary.policyCapBadgeLabel ? (
+                <View
+                  style={[
+                    styles.provisionalBadge,
+                    {
+                      backgroundColor: colors.warningBg,
+                      borderColor: colors.warningBorder,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.provisionalBadgeText,
+                      { color: colors.warningFg },
+                    ]}
+                  >
+                    {scoringSummary.policyCapBadgeLabel}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           <View
             style={[
               styles.interpretationBox,
@@ -752,6 +863,12 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   provisionalBadgeText: { fontSize: 11, fontWeight: "700" },
+  coveragePillRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+  },
   interpretationBox: {
     borderRadius: 12,
     borderWidth: 1,

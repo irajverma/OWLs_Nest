@@ -9,6 +9,8 @@ import type {
   AllergenStatus,
   BarcodeFormat,
   ClassificationDomain,
+  CoverageTier,
+  EngineFamily,
   ErrorResponse,
   GradeBand,
   IngredientNodeResponse,
@@ -24,6 +26,7 @@ import type {
   ProductLookupResult,
   ProductResponse,
   ProductScoringResponse,
+  ScoreabilityTier,
   ScoringBasis,
   ScoringEngineVersion,
   ScoringProfile,
@@ -98,15 +101,42 @@ const SCORING_ENGINE_VERSIONS = new Set<ScoringEngineVersion>([
   "v1.0.0",
   "v1.1.0",
   "v2.0.0",
+  "v3.0.0",
 ]);
-const SCORING_PROFILES = new Set<ScoringProfile>([
+const LEGACY_SCORING_PROFILES = new Set<string>([
   "general_solid_foods_100g",
   "non_dairy_beverages_100ml",
   "plain_drinking_water_100ml",
 ]);
+const GOVERNED_V3_PROFILE_REGEX = /^[a-z0-9_]{3,64}$/;
+const ENGINE_FAMILIES = new Set<EngineFamily>([
+  "solid_core",
+  "dairy_plant_milk",
+  "cheese",
+  "fats_nuts_seeds",
+  "protein_mains",
+  "beverage",
+  "prepared_composite",
+  "sweetener_ref",
+]);
+const SCOREABILITY_TIERS = new Set<ScoreabilityTier>([
+  "reliable",
+  "partial",
+  "insufficient",
+]);
+const COVERAGE_TIERS = new Set<CoverageTier>([
+  "complete_direct",
+  "proxy_complete",
+  "high_partial",
+  "moderate_partial",
+  "insufficient",
+]);
 const SCORING_BASES = new Set<ScoringBasis>(["100g", "100ml"]);
 const SUGAR_BASES = new Set<SugarBasis>([
   "added_sugars",
+  "total_sugars_fallback",
+  "total_sugars_free_sugars",
+  "intrinsic_fruit_sugars",
   "bounded_total_sugars_interval",
   "water_zero_declared",
 ]);
@@ -509,11 +539,38 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
   let profile: ScoringProfile | null = null;
   if (raw.profile !== null) {
     const rawProfile = asString(raw.profile, "scoring.profile");
-    if (!SCORING_PROFILES.has(rawProfile as ScoringProfile)) {
+    if (engineVersion === "v3.0.0") {
+      if (!GOVERNED_V3_PROFILE_REGEX.test(rawProfile)) {
+        throw new Error(`Invalid v3.0.0 scoring.profile '${rawProfile}'`);
+      }
+    } else if (!LEGACY_SCORING_PROFILES.has(rawProfile)) {
       throw new Error(`Invalid scoring.profile '${rawProfile}'`);
     }
-    profile = rawProfile as ScoringProfile;
+    profile = rawProfile;
   }
+
+  let engineFamily: EngineFamily | null = null;
+  if (raw.engine_family !== undefined && raw.engine_family !== null) {
+    const rawFamily = asString(raw.engine_family, "scoring.engine_family");
+    if (!ENGINE_FAMILIES.has(rawFamily as EngineFamily)) {
+      throw new Error(`Invalid scoring.engine_family '${rawFamily}'`);
+    }
+    engineFamily = rawFamily as EngineFamily;
+  }
+
+  let scoreabilityTier: ScoreabilityTier | null = null;
+  if (raw.scoreability_tier !== undefined && raw.scoreability_tier !== null) {
+    const rawScoreability = asString(raw.scoreability_tier, "scoring.scoreability_tier");
+    if (!SCOREABILITY_TIERS.has(rawScoreability as ScoreabilityTier)) {
+      throw new Error(`Invalid scoring.scoreability_tier '${rawScoreability}'`);
+    }
+    scoreabilityTier = rawScoreability as ScoreabilityTier;
+  }
+
+  const profileLabel =
+    raw.profile_label === undefined
+      ? null
+      : asNullableString(raw.profile_label, "scoring.profile_label");
 
   let basis: ScoringBasis | null = null;
   if (raw.basis !== null) {
@@ -646,10 +703,22 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
     }
   }
 
+  let coverageTier: CoverageTier | null = null;
+  if (raw.coverage_tier !== undefined && raw.coverage_tier !== null) {
+    const rawTier = asString(raw.coverage_tier, "scoring.coverage_tier");
+    if (!COVERAGE_TIERS.has(rawTier as CoverageTier)) {
+      throw new Error(`Invalid scoring.coverage_tier '${rawTier}'`);
+    }
+    coverageTier = rawTier as CoverageTier;
+  }
+
   return {
     engine_version: engineVersion as ScoringEngineVersion,
     scoreable: raw.scoreable,
     profile,
+    engine_family: engineFamily,
+    scoreability_tier: scoreabilityTier,
+    profile_label: profileLabel,
     basis,
     sugar_basis: sugarBasis,
     is_interval: raw.is_interval,
@@ -678,6 +747,54 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
     classification_domain: classificationDomain,
     category_id: categoryId,
     policy_status: policyStatus,
+    direct_coverage_percent:
+      raw.direct_coverage_percent === undefined
+        ? null
+        : asNullableScoreDecimalString(
+            raw.direct_coverage_percent,
+            "scoring.direct_coverage_percent"
+          ),
+    effective_coverage_percent:
+      raw.effective_coverage_percent === undefined
+        ? null
+        : asNullableScoreDecimalString(
+            raw.effective_coverage_percent,
+            "scoring.effective_coverage_percent"
+          ),
+    coverage_tier: coverageTier,
+    available_dimensions_count:
+      raw.available_dimensions_count === undefined
+        ? null
+        : asNullableNonNegativeInt(
+            raw.available_dimensions_count,
+            "scoring.available_dimensions_count"
+          ),
+    total_dimensions_count:
+      raw.total_dimensions_count === undefined
+        ? null
+        : asNullableNonNegativeInt(
+            raw.total_dimensions_count,
+            "scoring.total_dimensions_count"
+          ),
+    dimension_breakdown:
+      raw.dimension_breakdown === undefined || raw.dimension_breakdown === null
+        ? undefined
+        : asStringRecord(raw.dimension_breakdown, "scoring.dimension_breakdown"),
+    score_floor:
+      raw.score_floor === undefined
+        ? null
+        : asNullableScoreDecimalString(raw.score_floor, "scoring.score_floor"),
+    score_ceiling:
+      raw.score_ceiling === undefined
+        ? null
+        : asNullableScoreDecimalString(raw.score_ceiling, "scoring.score_ceiling"),
+    explanation_summary:
+      raw.explanation_summary === undefined
+        ? null
+        : asNullableString(
+            raw.explanation_summary,
+            "scoring.explanation_summary"
+          ),
     computed_at: asString(raw.computed_at, "scoring.computed_at"),
     disclaimer: asString(raw.disclaimer, "scoring.disclaimer"),
   };

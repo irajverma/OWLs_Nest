@@ -160,9 +160,11 @@ class ScoringBackfillService:
         session_factory: async_sessionmaker[AsyncSession],
         lookup_service: ProductLookupService | None = None,
         now_override: datetime | None = None,
+        target_engine_version: Literal["v2.0.0", "v3.0.0"] = "v2.0.0",
     ) -> None:
         self._session_factory = session_factory
         self._now_override = now_override
+        self._target_engine_version: Literal["v2.0.0", "v3.0.0"] = target_engine_version
         if lookup_service is not None:
             self._lookup_service = lookup_service
             self._owns_off_client = False
@@ -175,7 +177,7 @@ class ScoringBackfillService:
                 lock_registry=KeyedLockRegistry(max_entries=128),
                 scoring_compute_enabled=True,
                 scoring_public_exposure_enabled=False,
-                v36_scoring_engine_version="v2.0.0",
+                v36_scoring_engine_version=target_engine_version,
             )
             self._owns_off_client = True
 
@@ -348,12 +350,12 @@ class ScoringBackfillService:
                         if prod_preview.current_scoring_result is not None
                         else None
                     )
-                    needs_v2_transition = prod_preview.current_scoring_result_id is None or (
-                        upgrade_scored_to_v2 and current_engine != "v2.0.0"
+                    needs_transition = prod_preview.current_scoring_result_id is None or (
+                        upgrade_scored_to_v2 and current_engine != self._target_engine_version
                     )
                     if (
                         upgrade_v3_from_off
-                        and needs_v2_transition
+                        and needs_transition
                         and src_preview is not None
                         and src_preview.source_status == "active"
                         and src_preview.source_api_version == "v3"
@@ -407,6 +409,7 @@ class ScoringBackfillService:
                     report=report,
                     upgrade_scored_to_v2=upgrade_scored_to_v2,
                     upgrade_v3_from_off=upgrade_v3_from_off,
+                    target_engine=self._target_engine_version,
                 )
                 if skip_reason is not None:
                     return
@@ -524,6 +527,7 @@ class ScoringBackfillService:
         report: BackfillAuditReport,
         upgrade_scored_to_v2: bool = False,
         upgrade_v3_from_off: bool = False,
+        target_engine: str = "v2.0.0",
     ) -> str | None:
         if source_record is None:
             report.skipped_no_source += 1
@@ -540,12 +544,16 @@ class ScoringBackfillService:
                 if product.current_scoring_result is not None
                 else None
             )
-            eligible_for_v2_upgrade = (
+            eligible_for_upgrade = (
                 upgrade_scored_to_v2
-                and current_engine != "v2.0.0"
-                and (source_record.source_api_version == "v3.6" or upgrade_v3_from_off)
+                and current_engine != target_engine
+                and (
+                    source_record.source_api_version == "v3.6"
+                    or upgrade_v3_from_off
+                    or target_engine == "v3.0.0"
+                )
             )
-            if not eligible_for_v2_upgrade:
+            if not eligible_for_upgrade:
                 report.skipped_already_scored += 1
                 return "already_scored"
         return None

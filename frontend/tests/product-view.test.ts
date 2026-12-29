@@ -21,6 +21,9 @@ import {
   formatScoringSummary,
   formatScoreOutOf10,
   GRADE_SCALE_BANDS_E_TO_A,
+  PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL,
+  PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE,
+  PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
 } from "../lib/formatters";
 import { buildConsumerWarnings, buildPositiveHighlights } from "../lib/warnings";
 import type {
@@ -954,4 +957,128 @@ test("buildSafetyVerificationIndicators distinguishes unknown traces from declar
   const freeFromSafety = buildSafetyVerificationIndicators(freeFromProduct);
   assert.equal(freeFromSafety.tracesState, "declared_free_from");
   assert.equal(freeFromSafety.hasUnknownAllergens, false);
+});
+
+test("policy-cap disclosure and partial interpretation preserve tier, grade, and zero-assumption clarity", () => {
+  const baseV3 = {
+    engine_version: "v3.0.0" as const,
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core" as const,
+    basis: "100g" as const,
+    sugar_basis: "added_sugars" as const,
+    withholding_reason: null,
+    negative_points: 6,
+    positive_points_min: 10,
+    positive_points_max: 10,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional OWL disclaimer.",
+  };
+
+  // 1. Partial point score WITH policy-cap warning
+  const cappedPoint = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: ["100g:sodium"],
+    warnings: [PARTIAL_NEGATIVE_POLICY_CAP_WARNING],
+    coverage_tier: "high_partial",
+    available_dimensions_count: 5,
+    total_dimensions_count: 6,
+    score_floor: "79.99",
+    score_ceiling: "79.99",
+    explanation_summary:
+      "Calculated from 5 of 6 core nutrients; without assuming missing values are zero (missing: Sodium / salt).",
+  });
+  assert.equal(cappedPoint.scoreabilityTier, "partial");
+  assert.equal(cappedPoint.scoreabilityLabel, "Partial-Data Score");
+  assert.equal(cappedPoint.grade, "B");
+  assert.equal(cappedPoint.isPolicyCappedBelowTopTier, true);
+  assert.equal(cappedPoint.policyCapBadgeLabel, PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL);
+  assert.equal(cappedPoint.policyCapNotice, PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE);
+  const cappedInterp = buildScoreInterpretation(cappedPoint);
+  assert.ok(cappedInterp.body.includes("Grade B"));
+  assert.ok(cappedInterp.body.includes("not treated as zero"));
+
+  // 2. Partial point score WITHOUT policy-cap warning
+  const uncappedPartial = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: false,
+    score: "66.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: ["100g:sodium"],
+    warnings: [],
+    coverage_tier: "high_partial",
+    available_dimensions_count: 5,
+    total_dimensions_count: 6,
+    score_floor: "60.00",
+    score_ceiling: "78.00",
+    explanation_summary: "Calculated from 5 of 6 core nutrients.",
+  });
+  assert.equal(uncappedPartial.isPolicyCappedBelowTopTier, false);
+  assert.equal(uncappedPartial.policyCapBadgeLabel, null);
+  assert.equal(uncappedPartial.policyCapNotice, null);
+  assert.equal(
+    buildScoreInterpretation(uncappedPartial).body.includes("Capped below top tier"),
+    false
+  );
+
+  // 3. Partial interval score WITH policy-cap warning
+  const cappedInterval = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "partial",
+    is_interval: true,
+    score: null,
+    score_min: "64.00",
+    score_max: "79.99",
+    grade: null,
+    grade_min: "B",
+    grade_max: "B",
+    missing_inputs: ["100g:sodium", "100g:fiber"],
+    warnings: [PARTIAL_NEGATIVE_POLICY_CAP_WARNING],
+  });
+  assert.equal(cappedInterval.isPolicyCappedBelowTopTier, true);
+  assert.equal(cappedInterval.policyCapBadgeLabel, "Capped below top tier");
+  const cappedIntervalInterp = buildScoreInterpretation(cappedInterval);
+  assert.ok(cappedIntervalInterp.body.includes(PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE));
+
+  // 4. Reliable score WITHOUT policy-cap warning
+  const reliable = formatScoringSummary({
+    ...baseV3,
+    scoreability_tier: "reliable",
+    is_interval: false,
+    score: "84.00",
+    score_min: null,
+    score_max: null,
+    grade: "A",
+    grade_min: null,
+    grade_max: null,
+    missing_inputs: [],
+    warnings: [],
+    coverage_tier: "complete_direct",
+    available_dimensions_count: 6,
+    total_dimensions_count: 6,
+    score_floor: "84.00",
+    score_ceiling: "84.00",
+    explanation_summary: "Calculated from 6 of 6 core nutrients.",
+  });
+  assert.equal(reliable.isPolicyCappedBelowTopTier, false);
+  assert.equal(reliable.policyCapBadgeLabel, null);
+  assert.equal(reliable.policyCapNotice, null);
+  assert.equal(
+    buildScoreInterpretation(reliable).body.includes("Capped below top tier"),
+    false
+  );
 });

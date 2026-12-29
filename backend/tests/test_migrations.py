@@ -29,10 +29,10 @@ def _alembic_config() -> Config:
 
 
 def test_alembic_has_single_head_revision() -> None:
-    """Verify migration graph has single head 0005 chained cleanly from 0001 -> ... -> 0005."""
+    """Verify migration graph has single head 0006 chained cleanly from 0001 -> ... -> 0006."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0005"]
+    assert heads == ["0006"]
     rev_0001 = script.get_revision("0001")
     assert rev_0001 is not None
     assert rev_0001.down_revision is None
@@ -57,6 +57,11 @@ def test_alembic_has_single_head_revision() -> None:
     assert rev_0005 is not None
     assert rev_0005.down_revision == "0004"
     assert Path(rev_0005.path).name == "0005_scoring_v2.py"
+
+    rev_0006 = script.get_revision("0006")
+    assert rev_0006 is not None
+    assert rev_0006.down_revision == "0005"
+    assert Path(rev_0006.path).name == "0006_scoring_v3.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -97,6 +102,13 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
     assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
     assert "ADD COLUMN classification_domain VARCHAR(32)" in up_sql
     assert "ADD COLUMN registry_hash CHAR(64)" in up_sql
+    assert "ADD COLUMN direct_coverage_percent NUMERIC(5, 2)" in up_sql
+    assert "ADD COLUMN explanation_summary TEXT" in up_sql
+
+    command.downgrade(_alembic_config(), "0006:0005", sql=True)
+    down_0006_sql = capsys.readouterr().out
+    assert "DROP COLUMN explanation_summary" in down_0006_sql
+    assert "DROP CONSTRAINT ck_scoring_results_coverage_tier" in down_0006_sql
 
     command.downgrade(_alembic_config(), "0005:0004", sql=True)
     down_0005_sql = capsys.readouterr().out
@@ -155,8 +167,8 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables) or rev != "0005":
-        pytest.skip("Migration 0005 has not been applied to local PostgreSQL public schema yet.")
+    if not expected.issubset(tables) or rev != "0006":
+        pytest.skip("Migration 0006 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
 
@@ -527,7 +539,6 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
             )
         )
         command.upgrade(cfg, "0005")
-        command.check(cfg)
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0005"
 
         v2_sid = uuid.uuid4()
@@ -550,6 +561,50 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
         asyncio.run(_run_temp_sql("DELETE FROM scoring_results WHERE id = :sid", {"sid": v2_sid}))
         command.downgrade(cfg, "0004")
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0004"
+
+        # Verify 0005 -> 0006 upgrade, v3.0.0 persistence alongside preserved v2.0.0, and fail-closed 0006 -> 0005
+        command.upgrade(cfg, "0005")
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, classification_domain, category_id, policy_status, "
+                "registry_hash, classifier_rule_hash, input_hash, profile, basis, sugar_basis, "
+                "scoreable, is_interval, score, grade, input_snapshot) "
+                "VALUES (:sid, :pid, 'v2.0.0', 'human_edible', 'provisional_plain_drinking_waters_100ml', "
+                "'provisional_launch', :h1, :h2, :h3, 'plain_drinking_water_100ml', '100ml', "
+                "'water_zero_declared', true, false, 80.00, 'A', '{}'::jsonb)",
+                {"sid": v2_sid, "pid": pid, "h1": hex64, "h2": "b" * 64, "h3": "c" * 64},
+            )
+        )
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0006"
+
+        v3_sid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, classification_domain, category_id, policy_status, "
+                "registry_hash, classifier_rule_hash, input_hash, profile, engine_family, "
+                "scoreability_tier, basis, sugar_basis, scoreable, is_interval, score, grade, "
+                "direct_coverage_percent, effective_coverage_percent, coverage_tier, "
+                "available_dimensions_count, total_dimensions_count, dimension_breakdown, "
+                "score_floor, score_ceiling, explanation_summary, input_snapshot) "
+                "VALUES (:sid, :pid, 'v3.0.0', 'human_edible', 'provisional_fruit_solids_100g', "
+                "'provisional_launch', :h1, :h2, :h3, 'produce_fruit_solids_100g', 'solid_core', "
+                "'partial', '100g', 'intrinsic_fruit_sugars', true, false, 82.00, 'A', 83.33, 83.33, "
+                "'high_partial', 5, 6, '{\"energy\":\"direct_label\"}'::jsonb, 82.00, 82.00, "
+                "'Calculated from 5 of 6 core nutrients.', '{}'::jsonb)",
+                {"sid": v3_sid, "pid": pid, "h1": hex64, "h2": "b" * 64, "h3": "d" * 64},
+            )
+        )
+        with pytest.raises(RuntimeError, match="Refusing lossy downgrade from 0006 to 0005"):
+            command.downgrade(cfg, "0005")
+
+        # Deleting v3.0.0 row permits clean non-lossy 0006 -> 0005 preserving v2.0.0, then upgrade head
+        asyncio.run(_run_temp_sql("DELETE FROM scoring_results WHERE id = :sid", {"sid": v3_sid}))
+        command.downgrade(cfg, "0005")
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0005"
         command.upgrade(cfg, "head")
         command.check(cfg)
     finally:

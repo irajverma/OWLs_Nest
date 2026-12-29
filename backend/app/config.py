@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     scoring_compute_enabled: bool = True
     # Stage 4 public API scoring projection (fails closed if compute=False)
     scoring_public_exposure_enabled: bool = True
-    scoring_v36_engine_version: Literal["v1.1.0", "v2.0.0"] = "v2.0.0"
+    scoring_v36_engine_version: Literal["v1.1.0", "v2.0.0", "v3.0.0"] = "v2.0.0"
 
     # ------------------------------------------------------------------
     # M4 Stage A HTTP Ingress Rate Limiting & Reverse-Proxy Trust

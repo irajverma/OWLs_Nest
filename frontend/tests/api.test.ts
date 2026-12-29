@@ -1064,3 +1064,64 @@ test("fetchProductByBarcode handles AbortError/TimeoutError cleanly with REQUEST
     assert.match(timeoutResult.error.message, /timed out/i);
   }
 });
+
+test("parseProductResponse parses v3.0.0 coverage, engine_family, scoreability_tier, and dynamic profiles", () => {
+  const base = makeSampleProduct();
+  const parsedV3 = parseProductResponse({
+    ...base,
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "produce_fruit_solids_100g",
+      engine_family: "solid_core",
+      scoreability_tier: "partial",
+      profile_label: "Fruit & fruit prep (per 100 g)",
+      basis: "100g",
+      sugar_basis: "intrinsic_fruit_sugars",
+      is_interval: false,
+      score: "82.00",
+      score_min: null,
+      score_max: null,
+      grade: "A",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: ["100g:added_sugars"],
+      warnings: ["intrinsic_fruit_sugars_excluded"],
+      negative_points: 7,
+      positive_points_min: 2,
+      positive_points_max: 2,
+      protein_capped: false,
+      classification_domain: "human_edible",
+      category_id: "provisional_fruit_solids_100g",
+      policy_status: "provisional_launch",
+      direct_coverage_percent: "83.33",
+      effective_coverage_percent: "83.33",
+      coverage_tier: "high_partial",
+      available_dimensions_count: 5,
+      total_dimensions_count: 6,
+      dimension_breakdown: {
+        energy: "direct_label",
+        saturated_fat: "direct_label",
+        sugars_metric: "missing",
+        sodium: "direct_label",
+        fiber: "direct_label",
+        proteins: "direct_label",
+      },
+      score_floor: "82.00",
+      score_ceiling: "82.00",
+      explanation_summary: "Intrinsic fruit sugars were not penalized as added sugars.",
+      computed_at: "2026-12-29T12:00:00Z",
+      disclaimer: "Provisional OWL v3 disclaimer.",
+    },
+  });
+
+  assert.equal(parsedV3.scoring?.engine_version, "v3.0.0");
+  assert.equal(parsedV3.scoring?.profile, "produce_fruit_solids_100g");
+  assert.equal(parsedV3.scoring?.engine_family, "solid_core");
+  assert.equal(parsedV3.scoring?.scoreability_tier, "partial");
+  assert.equal(parsedV3.scoring?.coverage_tier, "high_partial");
+  assert.equal(parsedV3.scoring?.available_dimensions_count, 5);
+  assert.equal(parsedV3.scoring?.score_floor, "82.00");
+  assert.equal(parsedV3.scoring?.score_ceiling, "82.00");
+});

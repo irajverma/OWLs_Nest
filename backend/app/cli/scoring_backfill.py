@@ -71,12 +71,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--upgrade-scored-to-v2",
+        "--upgrade-scored-to-target",
+        dest="upgrade_scored_to_target",
         action="store_true",
         help=(
-            "Opt-in with --execute --confirm-provisional-launch: transition products "
-            "whose current score is v1.0.0/v1.1.0 to provisional v2.0.0 without altering "
-            "historical scoring_results rows (pair with --upgrade-v3-from-off for v3 rows)."
+            "Opt-in with --execute --confirm-provisional-launch: append-only upgrade of products "
+            "whose current score engine differs from --target-engine without altering historical rows."
         ),
+    )
+    parser.add_argument(
+        "--target-engine",
+        choices=("v2.0.0", "v3.0.0"),
+        default="v2.0.0",
+        help="Target scoring engine version for dry-run or execution (default: v2.0.0).",
     )
     parser.add_argument(
         "--batch-size",
@@ -173,14 +180,17 @@ async def run_cli_async(argv: Sequence[str] | None = None) -> int:
             )
             return 2
 
-    service = ScoringBackfillService(session_factory=async_session_factory)
+    service = ScoringBackfillService(
+        session_factory=async_session_factory,
+        target_engine_version=args.target_engine,
+    )
     try:
         report = await service.run(
             execute=bool(args.execute),
             stage5_approved=bool(args.confirm_stage5_approved),
             provisional_launch=bool(args.confirm_provisional_launch),
             upgrade_v3_from_off=bool(args.upgrade_v3_from_off),
-            upgrade_scored_to_v2=bool(args.upgrade_scored_to_v2),
+            upgrade_scored_to_v2=bool(args.upgrade_scored_to_target),
             batch_size=args.batch_size,
             limit=args.limit,
             gtin14_filter=args.gtin14,
