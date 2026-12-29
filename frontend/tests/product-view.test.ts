@@ -18,6 +18,7 @@ import {
   loadProductForRoute,
 } from "../lib/product-view";
 import {
+  formatCategoryTagsForDisplay,
   formatScoringSummary,
   formatScoreOutOf10,
   GRADE_SCALE_BANDS_E_TO_A,
@@ -1079,6 +1080,100 @@ test("policy-cap disclosure and partial interpretation preserve tier, grade, and
   assert.equal(reliable.policyCapNotice, null);
   assert.equal(
     buildScoreInterpretation(reliable).body.includes("Capped below top tier"),
+    false
+  );
+});
+
+test("Stage 2B UI helpers format category chips cleanly and append Caffeine/Cholesterol highlights only when reported", () => {
+  assert.deepEqual(
+    formatCategoryTagsForDisplay([
+      "en:plant-based-foods",
+      "en:coffee-drinks",
+      "en:espresso",
+      "xx:---",
+    ]),
+    ["Coffee drinks", "Espresso"]
+  );
+
+  const rep = makeRepresentativeProduct();
+  const baseHighlights = buildNutritionHighlights(rep.nutrition, null);
+  assert.equal(baseHighlights.tiles.length, 6);
+
+  const withCaffeine = buildNutritionHighlights(
+    {
+      ...rep.nutrition,
+      facts: [
+        ...rep.nutrition.facts,
+        {
+          nutrient_key: "caffeine",
+          basis: "100g",
+          value: "0.0320",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.032",
+          raw_unit: "g",
+          issue: null,
+        },
+      ],
+    },
+    null
+  );
+  assert.equal(withCaffeine.tiles.length, 7);
+  assert.equal(withCaffeine.tiles[6].label, "Caffeine");
+});
+
+test("Stage 2B NNS warning triggers from nns_penalty_applied even when ingredients are absent", () => {
+  const rep = makeRepresentativeProduct();
+  const baseWithNnsWarning: ProductResponse = {
+    ...rep,
+    ingredients: [],
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "non_dairy_beverages_100ml",
+      engine_family: "beverage",
+      scoreability_tier: "reliable",
+      basis: "100ml",
+      sugar_basis: "added_sugars",
+      is_interval: false,
+      score: "56.00",
+      score_min: null,
+      score_max: null,
+      grade: "C",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: [],
+      warnings: ["nns_penalty_applied"],
+      negative_points: 12,
+      positive_points_min: 0,
+      positive_points_max: 0,
+      protein_capped: false,
+      computed_at: "2026-12-29T12:00:00Z",
+      disclaimer: "Provisional",
+    },
+  };
+  const nnsWarnings = buildConsumerWarnings(baseWithNnsWarning);
+  const nnsItem = nnsWarnings.find(
+    (w) => w.id === "ingredient-artificial-sweeteners"
+  );
+  assert.ok(nnsItem);
+  assert.equal(nnsItem.evidenceType, "source_reported");
+
+  const regularDrink: ProductResponse = {
+    ...baseWithNnsWarning,
+    scoring: {
+      ...baseWithNnsWarning.scoring!,
+      warnings: [],
+    },
+  };
+  assert.equal(
+    buildConsumerWarnings(regularDrink).some(
+      (w) => w.id === "ingredient-artificial-sweeteners"
+    ),
     false
   );
 });

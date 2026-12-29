@@ -42,7 +42,7 @@ const QUALITY_GATES = [
     step: 2,
     gate: "Category Eligibility",
     summary:
-      "Evaluates active packaged categories (noodles, pasta, snacks, biscuits, chocolates, sweet spreads, cereals, yogurts, soft drinks, 100% fruit juices, and plain water). Deferred categories (milk beverages, cheese, oils, nuts, spices, sauces) and NNS diet drinks stay safely unrated.",
+      "Evaluates packaged food and beverage categories — including grains, snacks, biscuits, sweets, yogurts, cheeses, dairy & plant milks, oils, nuts & seeds, meats & fish, prepared meals, soups & sauces, culinary sweeteners, NNS-penalized drinks, and verified as-prepared mixes — while keeping baby food, medical nutrition, alcohol, and dry unprepared mixes unrated.",
   },
   {
     step: 3,

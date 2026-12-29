@@ -58,12 +58,25 @@ const NUTRIENT_LABELS: Readonly<Record<string, string>> = {
   energy_kj: "Energy (kJ)",
   fat: "Fat",
   saturated_fat: "Saturated fat",
+  monounsaturated_fat: "Monounsaturated fat",
+  polyunsaturated_fat: "Polyunsaturated fat",
+  trans_fat: "Trans fat",
+  cholesterol: "Cholesterol",
   carbohydrates: "Carbohydrates",
   sugars: "Sugars",
+  added_sugars: "Added sugars",
+  lactose: "Lactose",
+  polyols: "Polyols",
+  erythritol: "Erythritol",
   fiber: "Fiber",
   proteins: "Protein",
   salt: "Salt",
   sodium: "Sodium",
+  caffeine: "Caffeine",
+  calcium: "Calcium",
+  iron: "Iron",
+  potassium: "Potassium",
+  alcohol: "Alcohol",
 };
 
 const ORIGIN_LABELS: Readonly<Record<NutritionValueOrigin, string>> = {
@@ -1102,9 +1115,9 @@ export const WITHHOLDING_REASON_EXPLANATIONS: Readonly<
   },
   unsupported_nutrition_preparation: {
     code: "unsupported_nutrition_preparation",
-    title: "Only as-sold nutrition can be rated",
+    title: "Needs prepared nutrition",
     description:
-      "This listing only shows prepared nutrition values rather than the food as sold in the pack.",
+      "This item is listed only as a dry mix or without matching as-sold/prepared label facts.",
   },
   excluded_human_category: {
     code: "excluded_human_category",
@@ -1301,8 +1314,30 @@ const PROFILE_LABELS: Readonly<Record<string, string>> = {
   general_solid_foods_100g: "Packaged food (per 100 g)",
   produce_fruit_solids_100g: "Fruit & fruit prep (per 100 g)",
   non_dairy_beverages_100ml: "Drink (per 100 ml)",
+  non_dairy_beverages_100g: "Drink (per 100 g declared)",
   fruit_juices_100ml: "Juice (per 100 ml)",
+  fruit_juices_100g: "Juice (per 100 g declared)",
   plain_drinking_water_100ml: "Plain drinking water",
+  plain_drinking_water_100g: "Plain drinking water (per 100 g)",
+  dairy_yogurts_100g: "Dairy yogurt (per 100 g)",
+  ice_cream_and_frozen_desserts_100g: "Ice cream & frozen dessert (per 100 g)",
+  dairy_milk_100ml: "Dairy milk (per 100 ml)",
+  dairy_milk_100g: "Dairy milk (per 100 g declared)",
+  plant_milk_100ml: "Plant-based milk (per 100 ml)",
+  plant_milk_100g: "Plant-based milk (per 100 g declared)",
+  cheese_100g: "Cheese & fresh curd (per 100 g)",
+  oils_and_fats_100g: "Oils & solid fats (per 100 g)",
+  nuts_seeds_and_butters_100g: "Nuts, seeds & nut butters (per 100 g)",
+  animal_protein_mains_100g: "Meat, fish & eggs (per 100 g)",
+  processed_meat_100g: "Processed meat (per 100 g)",
+  plant_protein_mains_100g: "Plant-based protein (per 100 g)",
+  prepared_meals_100g: "Prepared meal (per 100 g)",
+  soups_sauces_condiments_100g: "Soup, sauce & condiment (per 100 g)",
+  soups_sauces_condiments_100ml: "Soup, sauce & condiment (per 100 ml)",
+  rehydrated_mixes_100ml: "Prepared dry mix & broth (per 100 ml as prepared)",
+  rehydrated_mixes_100g: "Prepared dry mix & broth (per 100 g as prepared)",
+  culinary_sweeteners_100g: "Sugar, honey & syrups (per 100 g)",
+  culinary_sweeteners_100ml: "Sugar, honey & syrups (per 100 ml)",
 };
 
 const ENGINE_LABELS: Readonly<Record<ScoringEngineVersion, string>> = {
@@ -1815,4 +1850,53 @@ export function resolveComparisonScoreBadgeClass(
     return "border border-border bg-surface-subtle text-foreground";
   }
   return null;
+}
+
+const IGNORED_DISPLAY_CATEGORY_SLUGS = new Set([
+  "food",
+  "foods",
+  "groceries",
+  "plant-based-foods",
+  "plant-based-foods-and-beverages",
+  "beverages-and-beverages-preparations",
+  "undefined",
+]);
+
+export function formatCategoryTagsForDisplay(
+  tags?: readonly string[] | null,
+  limit = 4
+): string[] {
+  if (!tags || tags.length === 0) {
+    return [];
+  }
+  const ordered = [
+    ...tags.filter((t) => t.startsWith("en:")),
+    ...tags.filter((t) => !t.startsWith("en:")),
+  ];
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const rawTag of ordered) {
+    const trimmed = rawTag.trim();
+    if (!trimmed) continue;
+    const colonIdx = trimmed.indexOf(":");
+    const slug =
+      colonIdx > 0 && colonIdx <= 4 && colonIdx < trimmed.length - 1
+        ? trimmed.slice(colonIdx + 1)
+        : trimmed;
+    const lowerSlug = slug.toLowerCase();
+    if (IGNORED_DISPLAY_CATEGORY_SLUGS.has(lowerSlug)) continue;
+    // Skip opaque non-Latin or punctuation-only slugs cleanly without breaking UI.
+    if (!/[a-zA-Z0-9]/.test(slug)) continue;
+    const human = slug
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!human || human.length < 2 || human.length > 48) continue;
+    const key = human.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    labels.push(human.charAt(0).toUpperCase() + human.slice(1));
+    if (labels.length >= limit) break;
+  }
+  return labels;
 }

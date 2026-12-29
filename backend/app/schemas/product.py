@@ -215,6 +215,7 @@ class ProductIdentityResponse(_StrictResponseSchema):
     primary_lang: str | None = None
     countries_tags: list[str] = Field(default_factory=list)
     languages_tags: list[str] = Field(default_factory=list)
+    categories_tags: list[str] = Field(default_factory=list)
 
 
 class NutritionValueResponse(_StrictResponseSchema):
@@ -648,6 +649,7 @@ class ProductResponse(_StrictResponseSchema):
                 primary_lang=result.primary_lang,
                 countries_tags=list(result.countries_tags),
                 languages_tags=list(result.languages_tags),
+                categories_tags=list(result.categories_tags),
             ),
             nutrition=ProductNutritionResponse(
                 facts=nutrition_facts,

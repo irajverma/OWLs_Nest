@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import {
+  formatCategoryTagsForDisplay,
   formatDisplayDecimal,
   type FormattedDataQualitySummary,
   type FormattedProvenanceSummary,
@@ -43,6 +44,8 @@ export function ProductIdentityCard({
           identity.serving_quantity_unit ? ` ${identity.serving_quantity_unit}` : ""
         }`
       : null);
+
+  const categoryLabels = formatCategoryTagsForDisplay(identity.categories_tags);
 
   return (
     <div className="flex flex-col gap-4">
@@ -182,6 +185,16 @@ export function ProductIdentityCard({
                   </span>
                 )}
               </div>
+
+              {categoryLabels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {categoryLabels.map((cat) => (
+                    <Badge key={cat} variant="outline" className="text-[11px] font-medium">
+                      {cat}
+                    </Badge>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </CardHeader>

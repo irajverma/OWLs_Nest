@@ -737,6 +737,15 @@ export function buildNutritionHighlights(
     formatHighlightRow("proteins", "Protein", rowMap.get("proteins")),
   ];
 
+  const caffeineRow = rowMap.get("caffeine");
+  if (caffeineRow && (caffeineRow.isAvailable || caffeineRow.isConflicting)) {
+    tiles.push(formatHighlightRow("caffeine", "Caffeine", caffeineRow));
+  }
+  const cholesterolRow = rowMap.get("cholesterol");
+  if (cholesterolRow && (cholesterolRow.isAvailable || cholesterolRow.isConflicting)) {
+    tiles.push(formatHighlightRow("cholesterol", "Cholesterol", cholesterolRow));
+  }
+
   return {
     basis,
     basisLabel: basis ? formatBasisLabel(basis) : null,

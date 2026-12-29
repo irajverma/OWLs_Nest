@@ -93,11 +93,14 @@ const INTEREST_METRIC_WEIGHTS: Readonly<
     allergens: 50,
     protein: 40,
     ingredients: 35,
+    cholesterol: 65,
+    caffeine: 45,
     sweeteners_alerts: 25,
     energy: 20,
   },
   caffeine_conscious: {
     sweeteners_alerts: 100,
+    caffeine: 95,
     added_sugars: 90,
     sugars: 85,
     serving_energy: 75,
@@ -114,7 +117,9 @@ const INTEREST_METRIC_WEIGHTS: Readonly<
     sodium: 70,
     fiber: 60,
     ingredients: 50,
+    caffeine: 45,
     saturated_fat: 40,
+    cholesterol: 35,
     added_sugars: 35,
     sweeteners_alerts: 20,
   },
@@ -229,12 +234,16 @@ export function buildPersonalizedInsights(
   const sodium = formatNutrientValue(product, basis, "sodium");
   const fiber = formatNutrientValue(product, basis, "fiber");
   const carbs = formatNutrientValue(product, basis, "carbohydrates");
+  const caffeine = formatNutrientValue(product, basis, "caffeine");
+  const cholesterol = formatNutrientValue(product, basis, "cholesterol");
   const servingEnergy = servingAvailable
     ? formatNutrientValue(product, "serving", "energy_kcal")
     : energy;
 
   const isNnsWithheld =
     scoringSummary.withholding?.code === "non_nutritive_sweeteners_not_scored";
+  const hasNnsPenalty = scoringSummary.warnings.includes("nns_penalty_applied");
+  const hasNnsSignal = isNnsWithheld || hasNnsPenalty;
   const hasQualityAlerts =
     product.data_quality.errors.length > 0 || product.data_quality.warnings.length > 0;
 
@@ -425,19 +434,51 @@ export function buildPersonalizedInsights(
         id: "sweeteners_alerts",
         categoryLabel: "Beverage & additives",
         title: "Sweeteners & alerts",
-        valueText: isNnsWithheld
-          ? "Artificial sweeteners"
+        valueText: hasNnsSignal
+          ? "Non-nutritive sweeteners"
           : hasQualityAlerts
             ? `${product.data_quality.errors.length + product.data_quality.warnings.length} label alert(s)`
             : "No sweetener alerts",
         detailText: isNnsWithheld
           ? "Artificially sweetened drinks are kept unrated."
-          : hasQualityAlerts
-            ? "Review the label alerts and ingredients below."
-            : "Check the pack for caffeine or sweeteners.",
-        tone: isNnsWithheld || hasQualityAlerts ? "warning" : "normal",
+          : hasNnsPenalty
+            ? "Contains non-nutritive sweeteners (factored into nutrition score)."
+            : hasQualityAlerts
+              ? "Review the label alerts and ingredients below."
+              : "Check the pack for caffeine or sweeteners.",
+        tone: hasNnsSignal || hasQualityAlerts ? "warning" : "normal",
       },
     },
+    ...(caffeine.text !== "Information unavailable"
+      ? [
+          {
+            key: "caffeine",
+            insight: {
+              id: "caffeine",
+              categoryLabel: "Stimulants",
+              title: "Caffeine",
+              valueText: caffeine.text,
+              detailText: caffeine.subText,
+              tone: caffeine.tone,
+            },
+          },
+        ]
+      : []),
+    ...(cholesterol.text !== "Information unavailable"
+      ? [
+          {
+            key: "cholesterol",
+            insight: {
+              id: "cholesterol",
+              categoryLabel: "Lipids",
+              title: "Cholesterol",
+              valueText: cholesterol.text,
+              detailText: cholesterol.subText,
+              tone: cholesterol.tone,
+            },
+          },
+        ]
+      : []),
     {
       key: "serving_energy",
       insight: {

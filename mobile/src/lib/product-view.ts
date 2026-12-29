@@ -448,6 +448,82 @@ export function formatSourceStatusLabel(status: SourceRecordStatus): string {
   }
 }
 
+export interface MobileNutritionHighlightTile {
+  nutrientKey: string;
+  label: string;
+  valueText: string;
+  detailText: string | null;
+  tone: "normal" | "warning" | "muted";
+}
+
+function selectHighlightsBasis(
+  nutrition: ProductNutritionResponse,
+  scoring: FormattedScoringSummary
+): NutritionBasis | null {
+  if (
+    scoring.basis &&
+    nutrition.facts.some((f) => f.basis === scoring.basis)
+  ) {
+    return scoring.basis;
+  }
+  for (const basis of BASIS_ORDER) {
+    if (nutrition.facts.some((f) => f.basis === basis)) {
+      return basis;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts optional quantified nutrition highlight tiles (e.g. caffeine, cholesterol)
+ * for parity with the Web highlights grid when reported or conflicting on the active basis.
+ */
+export function buildOptionalNutritionHighlights(
+  nutrition: ProductNutritionResponse,
+  scoring: FormattedScoringSummary
+): MobileNutritionHighlightTile[] {
+  const basis = selectHighlightsBasis(nutrition, scoring);
+  if (!basis) {
+    return [];
+  }
+  const rowMap = new Map<string, FormattedNutritionRow>();
+  for (const fact of nutrition.facts) {
+    if (fact.basis === basis) {
+      rowMap.set(fact.nutrient_key, formatNutritionRow(fact));
+    }
+  }
+
+  const out: MobileNutritionHighlightTile[] = [];
+  for (const [key, label] of [
+    ["caffeine", "Caffeine"],
+    ["cholesterol", "Cholesterol"],
+  ] as const) {
+    const row = rowMap.get(key);
+    if (!row || (!row.isAvailable && !row.isConflicting)) {
+      continue;
+    }
+    if (row.isAvailable && row.value !== null) {
+      const clean = formatDisplayDecimal(row.value) ?? row.value;
+      out.push({
+        nutrientKey: key,
+        label,
+        valueText: row.unit ? `${clean} ${row.unit}` : clean,
+        detailText: formatBasisLabel(basis),
+        tone: "normal",
+      });
+    } else if (row.isConflicting) {
+      out.push({
+        nutrientKey: key,
+        label,
+        valueText: "Conflicting info",
+        detailText: row.issueLabel ?? formatBasisLabel(basis),
+        tone: "warning",
+      });
+    }
+  }
+  return out;
+}
+
 export function summarizeSafetyStatus(product: ProductResponse): {
   allergens: ReturnType<typeof formatAllergensSummary>;
   ingredients: ReturnType<typeof formatIngredients>;

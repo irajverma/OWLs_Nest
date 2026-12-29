@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any, Literal
@@ -100,6 +101,7 @@ _CANONICAL_OFF_MAP_V3: dict[str, str] = {
     "added-sugars": "added_sugars",
     "sugars": "sugars",
     "lactose": "lactose",
+    "erythritol": "erythritol",
     "polyols": "polyols",
     "sodium": "sodium",
     "salt": "salt",
@@ -222,6 +224,7 @@ def _detect_multi_input_set_conflicts_v3(
     product_mapping: Mapping[str, Any],
     *,
     required_basis: ActiveBasis,
+    prepared_only: bool = False,
 ) -> dict[str, str]:
     """Cross-check multiple verified packaging/manufacturer input_sets for contradictory declarations."""
     nutrition = product_mapping.get("nutrition")
@@ -231,11 +234,12 @@ def _detect_multi_input_set_conflicts_v3(
     if not isinstance(input_sets, (list, tuple)):
         return {}
 
+    allowed_preps = ("as_prepared", "prepared") if prepared_only else (None, "as_sold")
     extracted_sets: list[dict[str, Decimal]] = []
     for iset in input_sets:
         if not isinstance(iset, Mapping):
             continue
-        if iset.get("preparation") not in (None, "as_sold"):
+        if iset.get("preparation") not in allowed_preps:
             continue
         if str(iset.get("source") or "").strip().lower() not in _ELIGIBLE_V36_SOURCES:
             continue
@@ -273,6 +277,126 @@ def _detect_multi_input_set_conflicts_v3(
             if dim_key is not None:
                 conflicts[dim_key] = f"multi_input_set_conflict:{canonical_key}={lo}vs{hi}"
     return conflicts
+
+
+def _build_snapshots_from_scaled_canonical(
+    scaled: Mapping[str, Decimal],
+    *,
+    required_basis: ActiveBasis,
+    origin: str,
+    source_note: str,
+    nutrition: Mapping[str, Any] | None = None,
+    allowed_agg_preps: tuple[Any, ...] = (None, "as_sold"),
+) -> tuple[ServingScalingStatusV2, dict[str, ScoringNutrientSnapshot]]:
+    """Build ScoringNutrientSnapshot map + derived energy/sodium from canonical values."""
+    derived_energy_kj: Decimal | None = None
+    if "energy_kj" not in scaled and "energy_kcal" in scaled:
+        derived_energy_kj = _canonicalize_zero(
+            (scaled["energy_kcal"] * _KJ_PER_KCAL).quantize(_QUANTIZER_4, rounding=ROUND_HALF_UP)
+        )
+        if derived_energy_kj >= _NUMERIC_12_4_LIMIT:
+            return "blocked_conflict", {}
+
+    derived_sodium: Decimal | None = None
+    if "sodium" not in scaled and "salt" in scaled:
+        derived_sodium = _canonicalize_zero(
+            (scaled["salt"] / _SALT_PER_SODIUM).quantize(_QUANTIZER_4, rounding=ROUND_HALF_UP)
+        )
+
+    scaled_for_agg = dict(scaled)
+    if derived_energy_kj is not None:
+        scaled_for_agg["energy_kj"] = derived_energy_kj
+    if derived_sodium is not None:
+        scaled_for_agg["sodium"] = derived_sodium
+
+    agg = nutrition.get("aggregated_set") if isinstance(nutrition, Mapping) else None
+    if (
+        isinstance(agg, Mapping)
+        and agg.get("per") == required_basis
+        and agg.get("preparation") in allowed_agg_preps
+    ):
+        agg_nutrients = agg.get("nutrients")
+        if isinstance(agg_nutrients, Mapping):
+            agg_ok, agg_canon = _extract_agg_canonical_values(agg_nutrients, _CANONICAL_OFF_MAP_V3)
+            if not agg_ok or not _cross_check_scaled_against_agg(scaled_for_agg, agg_canon):
+                return "blocked_conflict", {}
+
+    snapshots: dict[str, ScoringNutrientSnapshot] = {}
+    for key in TRACKED_NUTRIENT_KEYS_V3:
+        if key == "energy_kj" and derived_energy_kj is not None:
+            snapshots[key] = ScoringNutrientSnapshot(
+                nutrient_key=key,
+                row_present=True,
+                value=derived_energy_kj,
+                unit="kJ",
+                basis=required_basis,
+                data_state="known",
+                value_origin="derived",
+                derivation_note="derived_from_energy_kcal",
+                derivation_rule_version=DERIVATION_RULE_VERSION_M1C_V1,
+                upstream=UpstreamDerivationSnapshot(
+                    upstream_present=True,
+                    upstream_nutrient_key="energy_kcal",
+                    upstream_value=scaled["energy_kcal"],
+                    upstream_unit="kcal",
+                    upstream_basis=required_basis,
+                    upstream_data_state="known",
+                    upstream_value_origin=origin,
+                    upstream_derivation_note=source_note,
+                    upstream_derivation_rule_version=None,
+                ),
+            )
+        elif key == "sodium" and derived_sodium is not None:
+            snapshots[key] = ScoringNutrientSnapshot(
+                nutrient_key=key,
+                row_present=True,
+                value=derived_sodium,
+                unit="g",
+                basis=required_basis,
+                data_state="known",
+                value_origin="derived",
+                derivation_note="derived_from_salt",
+                derivation_rule_version=DERIVATION_RULE_VERSION_M1C_V1,
+                upstream=UpstreamDerivationSnapshot(
+                    upstream_present=True,
+                    upstream_nutrient_key="salt",
+                    upstream_value=scaled["salt"],
+                    upstream_unit="g",
+                    upstream_basis=required_basis,
+                    upstream_data_state="known",
+                    upstream_value_origin=origin,
+                    upstream_derivation_note=source_note,
+                    upstream_derivation_rule_version=None,
+                ),
+            )
+        elif key in scaled:
+            unit_str = "kJ" if key == "energy_kj" else ("kcal" if key == "energy_kcal" else "g")
+            snapshots[key] = ScoringNutrientSnapshot(
+                nutrient_key=key,
+                row_present=True,
+                value=scaled[key],
+                unit=unit_str,
+                basis=required_basis,
+                data_state="known",
+                value_origin=origin,
+                derivation_note=source_note,
+                derivation_rule_version=None,
+                upstream=None,
+            )
+        else:
+            snapshots[key] = ScoringNutrientSnapshot(
+                nutrient_key=key,
+                row_present=False,
+                value=None,
+                unit=None,
+                basis=required_basis,
+                data_state=None,
+                value_origin=None,
+                derivation_note=None,
+                derivation_rule_version=None,
+                upstream=None,
+            )
+    return "scaled_from_input_set", snapshots
 
 
 def resolve_unit_safe_serving_nutrients_v3(
@@ -317,115 +441,134 @@ def resolve_unit_safe_serving_nutrients_v3(
     chosen_set, scaled = candidate_sets[0]
     source_cls = str(chosen_set["source"])
     origin = "declared" if source_cls == "packaging" else "inferred"
+    return _build_snapshots_from_scaled_canonical(
+        scaled,
+        required_basis=required_basis,
+        origin=origin,
+        source_note="scaled_from_serving_input_set",
+        nutrition=nutrition,
+        allowed_agg_preps=(None, "as_sold"),
+    )
 
-    derived_energy_kj: Decimal | None = None
-    if "energy_kj" not in scaled and "energy_kcal" in scaled:
-        derived_energy_kj = _canonicalize_zero(
-            (scaled["energy_kcal"] * _KJ_PER_KCAL).quantize(_QUANTIZER_4, rounding=ROUND_HALF_UP)
-        )
-        if derived_energy_kj >= _NUMERIC_12_4_LIMIT:
-            return "blocked_conflict", {}
 
-    derived_sodium: Decimal | None = None
-    if "sodium" not in scaled and "salt" in scaled:
-        derived_sodium = _canonicalize_zero(
-            (scaled["salt"] / _SALT_PER_SODIUM).quantize(_QUANTIZER_4, rounding=ROUND_HALF_UP)
-        )
+def resolve_as_prepared_nutrients_v3(
+    raw_product: Mapping[str, Any],
+    *,
+    required_basis: ActiveBasis,
+) -> tuple[bool, ServingScalingStatusV2, dict[str, ScoringNutrientSnapshot]]:
+    """Extract verified packaging/manufacturer v3.6 `as_prepared` nutrients without inventing values."""
+    nutrition = raw_product.get("nutrition")
+    if not isinstance(nutrition, Mapping):
+        return False, "not_needed", {}
+    input_sets = nutrition.get("input_sets")
+    if not isinstance(input_sets, (list, tuple)):
+        return False, "not_needed", {}
 
-    scaled_for_agg = dict(scaled)
-    if derived_energy_kj is not None:
-        scaled_for_agg["energy_kj"] = derived_energy_kj
-    if derived_sodium is not None:
-        scaled_for_agg["sodium"] = derived_sodium
+    saw_unit_mismatch = False
+    candidate_sets: list[tuple[Mapping[str, Any], dict[str, Decimal]]] = []
 
-    agg = nutrition.get("aggregated_set")
-    if (
-        isinstance(agg, Mapping)
-        and agg.get("per") == required_basis
-        and agg.get("preparation") in (None, "as_sold")
+    for iset in sorted(
+        (s for s in input_sets if isinstance(s, Mapping)),
+        key=lambda s: (
+            0 if str(s.get("per") or "").strip().lower() == required_basis else 1,
+            0 if s.get("source") == "packaging" else 1,
+        ),
     ):
-        agg_nutrients = agg.get("nutrients")
-        if isinstance(agg_nutrients, Mapping):
-            agg_ok, agg_canon = _extract_agg_canonical_values(agg_nutrients, _CANONICAL_OFF_MAP_V3)
-            if not agg_ok or not _cross_check_scaled_against_agg(scaled_for_agg, agg_canon):
-                return "blocked_conflict", {}
+        if iset.get("preparation") not in ("as_prepared", "prepared"):
+            continue
+        if str(iset.get("source") or "").strip().lower() not in _ELIGIBLE_V36_SOURCES:
+            continue
+        per_mode = str(iset.get("per") or "").strip().lower()
+        if per_mode not in (required_basis, "serving"):
+            continue
+        status, vals = _extract_input_set_scaled_canonical(iset, required_basis=required_basis)
+        if status == "unit_mismatch":
+            saw_unit_mismatch = True
+        elif status == "conflict":
+            return True, "blocked_conflict", {}
+        elif status == "ok" and vals:
+            candidate_sets.append((iset, vals))
 
-    snapshots: dict[str, ScoringNutrientSnapshot] = {}
-    for key in TRACKED_NUTRIENT_KEYS_V3:
-        if key == "energy_kj" and derived_energy_kj is not None:
-            snapshots[key] = ScoringNutrientSnapshot(
-                nutrient_key=key,
-                row_present=True,
-                value=derived_energy_kj,
-                unit="kJ",
-                basis=required_basis,
-                data_state="known",
-                value_origin="derived",
-                derivation_note="derived_from_energy_kcal",
-                derivation_rule_version=DERIVATION_RULE_VERSION_M1C_V1,
-                upstream=UpstreamDerivationSnapshot(
-                    upstream_present=True,
-                    upstream_nutrient_key="energy_kcal",
-                    upstream_value=scaled["energy_kcal"],
-                    upstream_unit="kcal",
-                    upstream_basis=required_basis,
-                    upstream_data_state="known",
-                    upstream_value_origin=origin,
-                    upstream_derivation_note="scaled_from_serving_input_set",
-                    upstream_derivation_rule_version=None,
-                ),
-            )
-        elif key == "sodium" and derived_sodium is not None:
-            snapshots[key] = ScoringNutrientSnapshot(
-                nutrient_key=key,
-                row_present=True,
-                value=derived_sodium,
-                unit="g",
-                basis=required_basis,
-                data_state="known",
-                value_origin="derived",
-                derivation_note="derived_from_salt",
-                derivation_rule_version=DERIVATION_RULE_VERSION_M1C_V1,
-                upstream=UpstreamDerivationSnapshot(
-                    upstream_present=True,
-                    upstream_nutrient_key="salt",
-                    upstream_value=scaled["salt"],
-                    upstream_unit="g",
-                    upstream_basis=required_basis,
-                    upstream_data_state="known",
-                    upstream_value_origin=origin,
-                    upstream_derivation_note="scaled_from_serving_input_set",
-                    upstream_derivation_rule_version=None,
-                ),
-            )
-        elif key in scaled:
-            unit_str = "kJ" if key == "energy_kj" else ("kcal" if key == "energy_kcal" else "g")
-            snapshots[key] = ScoringNutrientSnapshot(
-                nutrient_key=key,
-                row_present=True,
-                value=scaled[key],
-                unit=unit_str,
-                basis=required_basis,
-                data_state="known",
-                value_origin=origin,
-                derivation_note="scaled_from_serving_input_set",
-                derivation_rule_version=None,
-                upstream=None,
-            )
-        else:
-            snapshots[key] = ScoringNutrientSnapshot(
-                nutrient_key=key,
-                row_present=False,
-                value=None,
-                unit=None,
-                basis=required_basis,
-                data_state=None,
-                value_origin=None,
-                derivation_note=None,
-                derivation_rule_version=None,
-                upstream=None,
-            )
-    return "scaled_from_input_set", snapshots
+    if not candidate_sets:
+        if saw_unit_mismatch:
+            return False, "blocked_unit_mismatch", {}
+        return False, "blocked_no_eligible_input_set", {}
+
+    chosen_set, scaled = candidate_sets[0]
+    source_cls = str(chosen_set["source"])
+    origin = "declared" if source_cls == "packaging" else "inferred"
+    note = (
+        "as_prepared_label"
+        if str(chosen_set.get("per") or "").strip().lower() == required_basis
+        else "scaled_from_serving_input_set"
+    )
+    build_status, snapshots = _build_snapshots_from_scaled_canonical(
+        scaled,
+        required_basis=required_basis,
+        origin=origin,
+        source_note=note,
+        nutrition=nutrition,
+        allowed_agg_preps=("as_prepared", "prepared"),
+    )
+    return (build_status == "scaled_from_input_set"), build_status, snapshots
+
+
+def _detect_declared_bases_v3(
+    normalized_product: NormalizedProduct,
+    product_mapping: Mapping[str, Any],
+    *,
+    source_api: str,
+) -> tuple[tuple[ActiveBasis, ...], tuple[ActiveBasis, ...]]:
+    """Return `(as_sold_bases, as_prepared_bases)` directly declared on product nutrition."""
+    as_sold: list[ActiveBasis] = []
+    for basis_cand in ("100ml", "100g"):
+        if any(
+            row.basis == basis_cand
+            and type(row.nutrient_key) is str
+            and row.data_state not in ("unknown", "not_declared")
+            for row in normalized_product.nutrition_facts
+        ):
+            as_sold.append(basis_cand)  # type: ignore[arg-type]
+
+    as_prepared: list[ActiveBasis] = []
+    if source_api == "v3.6":
+        nutrition = product_mapping.get("nutrition")
+        input_sets = nutrition.get("input_sets") if isinstance(nutrition, Mapping) else None
+        if isinstance(input_sets, (list, tuple)):
+            for basis_cand in ("100ml", "100g"):
+                if basis_cand not in as_sold:
+                    for iset in input_sets:
+                        if not isinstance(iset, Mapping):
+                            continue
+                        if iset.get("preparation") != "as_sold":
+                            continue
+                        if (
+                            str(iset.get("source") or "").strip().lower()
+                            not in _ELIGIBLE_V36_SOURCES
+                        ):
+                            continue
+                        status, vals = _extract_input_set_scaled_canonical(
+                            iset,
+                            required_basis=basis_cand,  # type: ignore[arg-type]
+                        )
+                        if status == "ok" and vals:
+                            as_sold.append(basis_cand)  # type: ignore[arg-type]
+                            break
+                for iset in input_sets:
+                    if not isinstance(iset, Mapping):
+                        continue
+                    if iset.get("preparation") not in ("as_prepared", "prepared"):
+                        continue
+                    if str(iset.get("source") or "").strip().lower() not in _ELIGIBLE_V36_SOURCES:
+                        continue
+                    status, vals = _extract_input_set_scaled_canonical(
+                        iset,
+                        required_basis=basis_cand,  # type: ignore[arg-type]
+                    )
+                    if status == "ok" and vals:
+                        as_prepared.append(basis_cand)  # type: ignore[arg-type]
+                        break
+    return tuple(as_sold), tuple(as_prepared)
 
 
 def _inspect_v3_nutriments_container(product_mapping: Mapping[str, Any]) -> tuple[bool, str]:
@@ -441,6 +584,8 @@ def _inspect_v3_nutriments_container(product_mapping: Mapping[str, Any]) -> tupl
 
 def _scan_unreliable_input_set_keys(
     product_mapping: Mapping[str, Any],
+    *,
+    allowed_preps: tuple[Any, ...] = (None, "as_sold"),
 ) -> tuple[set[str], bool, bool]:
     """Identify OFF v3.6 keys present only via estimate/rules/ml or ~/< /> modifiers."""
     nutrition = product_mapping.get("nutrition")
@@ -458,7 +603,7 @@ def _scan_unreliable_input_set_keys(
     for iset in input_sets:
         if not isinstance(iset, dict):
             continue
-        if iset.get("preparation") not in (None, "as_sold"):
+        if iset.get("preparation") not in allowed_preps:
             continue
         nutrients = iset.get("nutrients")
         if not isinstance(nutrients, dict):
@@ -483,15 +628,20 @@ def _extract_raw_extra_macro_grams(
     product_mapping: Mapping[str, Any],
     active_basis: ActiveBasis,
     off_key: str,
+    *,
+    prepared_only: bool = False,
 ) -> Decimal:
-    """Safely read optional polyols/alcohol grams from v3.6 aggregated_set or v3 nutriments."""
+    """Safely read optional polyols/erythritol/alcohol grams from v3.6 input sets or v3 nutriments."""
+    allowed_preps: tuple[Any, ...] = (
+        ("as_prepared", "prepared") if prepared_only else (None, "as_sold")
+    )
     nutrition = product_mapping.get("nutrition")
     if isinstance(nutrition, Mapping):
         agg = nutrition.get("aggregated_set")
         if (
             isinstance(agg, Mapping)
             and agg.get("per") == active_basis
-            and agg.get("preparation") in (None, "as_sold")
+            and agg.get("preparation") in allowed_preps
             and isinstance(agg.get("nutrients"), Mapping)
         ):
             entry = agg["nutrients"].get(off_key)
@@ -500,12 +650,28 @@ def _extract_raw_extra_macro_grams(
                 factor = _V36_MASS_UNIT_FACTORS.get(str(entry.get("unit") or ""))
                 if val is not None and val >= Decimal("0") and factor is not None:
                     return val * factor
-    nutriments = product_mapping.get("nutriments")
-    if isinstance(nutriments, Mapping):
-        suffix = f"_{active_basis}"
-        raw_val = _parse_finite_decimal(nutriments.get(f"{off_key}{suffix}"))
-        if raw_val is not None and raw_val >= Decimal("0"):
-            return raw_val
+        if prepared_only and isinstance(nutrition.get("input_sets"), (list, tuple)):
+            for iset in nutrition["input_sets"]:
+                if (
+                    isinstance(iset, Mapping)
+                    and iset.get("preparation") in allowed_preps
+                    and str(iset.get("source") or "").strip().lower() in _ELIGIBLE_V36_SOURCES
+                    and str(iset.get("per") or "").strip().lower() == active_basis
+                    and isinstance(iset.get("nutrients"), Mapping)
+                ):
+                    entry = iset["nutrients"].get(off_key)
+                    if isinstance(entry, Mapping) and entry.get("modifier") is None:
+                        val = _parse_finite_decimal(entry.get("value"))
+                        factor = _V36_MASS_UNIT_FACTORS.get(str(entry.get("unit") or ""))
+                        if val is not None and val >= Decimal("0") and factor is not None:
+                            return val * factor
+    if not prepared_only:
+        nutriments = product_mapping.get("nutriments")
+        if isinstance(nutriments, Mapping):
+            suffix = f"_{active_basis}"
+            raw_val = _parse_finite_decimal(nutriments.get(f"{off_key}{suffix}"))
+            if raw_val is not None and raw_val >= Decimal("0"):
+                return raw_val
     return Decimal("0")
 
 
@@ -514,62 +680,74 @@ def _check_macro_energy_conflict(
     active_basis: ActiveBasis,
     *,
     product_mapping: Mapping[str, Any] | None = None,
+    snapshots_override: Mapping[str, ScoringNutrientSnapshot] | None = None,
+    prepared_only: bool = False,
 ) -> str | None:
-    """Check Atwater macro-energy consistency tolerating high fiber, polyols, and alcohol."""
-    kcal = by_key_basis.get(("energy_kcal", active_basis))
-    kj = by_key_basis.get(("energy_kj", active_basis))
+    """Check Atwater macro-energy consistency tolerating high fiber, erythritol, polyols, and alcohol."""
 
-    declared_kcal: Decimal | None = None
-    if kcal is not None and kcal.data_state == "known" and kcal.value_numeric is not None:
-        declared_kcal = kcal.value_numeric
-    elif kj is not None and kj.data_state == "known" and kj.value_numeric is not None:
-        declared_kcal = kj.value_numeric / _KJ_PER_KCAL
+    def _read_known(key: str) -> Decimal | None:
+        if snapshots_override is not None:
+            snap = snapshots_override.get(key)
+            if snap is not None and snap.row_present and snap.data_state == "known":
+                return snap.value
+            return None
+        row = by_key_basis.get((key, active_basis))
+        if row is not None and row.data_state == "known":
+            return row.value_numeric
+        return None
+
+    declared_kcal = _read_known("energy_kcal")
+    if declared_kcal is None:
+        kj_val = _read_known("energy_kj")
+        if kj_val is not None:
+            declared_kcal = kj_val / _KJ_PER_KCAL
     if declared_kcal is None:
         return None
 
     if declared_kcal > _MAX_PHYSICAL_KCAL_PER_100:
         return f"energy_physically_impossible:declared={declared_kcal:.1f}kcal"
 
-    fat = by_key_basis.get(("fat", active_basis))
-    carbs = by_key_basis.get(("carbohydrates", active_basis))
-    prot = by_key_basis.get(("proteins", active_basis))
+    fat_val = _read_known("fat")
+    carbs_val = _read_known("carbohydrates")
+    prot_val = _read_known("proteins")
 
-    if (
-        fat is None
-        or fat.data_state != "known"
-        or fat.value_numeric is None
-        or carbs is None
-        or carbs.data_state != "known"
-        or carbs.value_numeric is None
-        or prot is None
-        or prot.data_state != "known"
-        or prot.value_numeric is None
-    ):
+    if fat_val is None or carbs_val is None or prot_val is None:
         return None
 
-    fiber = by_key_basis.get(("fiber", active_basis))
-    fiber_g = (
-        fiber.value_numeric
-        if fiber is not None and fiber.data_state == "known" and fiber.value_numeric is not None
+    fiber_g = _read_known("fiber") or Decimal("0")
+    polyols_g = (
+        _extract_raw_extra_macro_grams(
+            product_mapping, active_basis, "polyols", prepared_only=prepared_only
+        )
+        if product_mapping is not None
         else Decimal("0")
     )
-    polyols_g = (
-        _extract_raw_extra_macro_grams(product_mapping, active_basis, "polyols")
+    erythritol_g = (
+        _extract_raw_extra_macro_grams(
+            product_mapping, active_basis, "erythritol", prepared_only=prepared_only
+        )
         if product_mapping is not None
         else Decimal("0")
     )
     alcohol_g = (
-        _extract_raw_extra_macro_grams(product_mapping, active_basis, "alcohol")
+        _extract_raw_extra_macro_grams(
+            product_mapping, active_basis, "alcohol", prepared_only=prepared_only
+        )
         if product_mapping is not None
         else Decimal("0")
     )
 
-    min_avail_carbs = max(Decimal("0"), carbs.value_numeric - fiber_g - polyols_g)
+    non_digestible_polyol_g = max(polyols_g, erythritol_g)
+    effective_erythritol_g = min(non_digestible_polyol_g, erythritol_g)
+    other_polyols_g = max(Decimal("0"), non_digestible_polyol_g - effective_erythritol_g)
+
+    min_avail_carbs = max(Decimal("0"), carbs_val - fiber_g - non_digestible_polyol_g)
     expected_lower_kcal = (
-        fat.value_numeric * Decimal("9")
+        fat_val * Decimal("9")
         + min_avail_carbs * Decimal("4")
-        + polyols_g * Decimal("2.4")
-        + prot.value_numeric * Decimal("4")
+        + other_polyols_g * Decimal("2.4")
+        + effective_erythritol_g * Decimal("0.2")
+        + prot_val * Decimal("4")
         + alcohol_g * Decimal("7")
     )
     if (
@@ -582,10 +760,10 @@ def _check_macro_energy_conflict(
         )
 
     expected_upper_kcal = (
-        fat.value_numeric * Decimal("9")
-        + carbs.value_numeric * Decimal("4")
+        fat_val * Decimal("9")
+        + carbs_val * Decimal("4")
         + fiber_g * Decimal("2")
-        + prot.value_numeric * Decimal("4")
+        + prot_val * Decimal("4")
         + alcohol_g * Decimal("7")
     )
     if expected_upper_kcal >= Decimal("10") and declared_kcal > max(
@@ -1053,7 +1231,32 @@ def build_scoring_input_v3(
                 stop_substage = "nutrition_container" if not cont_ok else "none"
             raw_container_state = nutr_state
             raw_aggregated_preparation = prep_val
-            if not cont_ok:
+            as_sold_bases, as_prepared_bases = _detect_declared_bases_v3(
+                normalized_product,
+                product_mapping,
+                source_api=source_api,
+            )
+            allow_as_prepared_override = False
+            if not cont_ok and stop_substage == "nutrition_preparation" and source_api == "v3.6":
+                probe_res = registry.resolve(
+                    normalized_categories_tags=norm_cats,
+                    tags_sources_canonical=ts_canonical,
+                    source_api_version=source_api,
+                    available_bases=as_prepared_bases,
+                )
+                probe_spec = (
+                    registry.profile_registry.get(probe_res.profile_id)
+                    if probe_res.matched and probe_res.profile_id is not None
+                    else None
+                )
+                if (
+                    probe_spec is not None
+                    and probe_spec.requires_as_prepared_input_set
+                    and as_prepared_bases
+                ):
+                    allow_as_prepared_override = True
+
+            if not cont_ok and not allow_as_prepared_override:
                 assert stop_substage in ("nutrition_container", "nutrition_preparation")
                 gate1_stop = stop_substage  # type: ignore[assignment]
             else:
@@ -1062,34 +1265,160 @@ def build_scoring_input_v3(
                     normalized_categories_tags=norm_cats,
                     tags_sources_canonical=ts_canonical,
                     source_api_version=source_api,
+                    available_bases=as_prepared_bases
+                    if allow_as_prepared_override
+                    else as_sold_bases,
                 )
-                category_id = res.category_id
-                category_status = res.category_status
-                if res.category_status == "policy_excluded":
-                    completeness_stage = "withheld_gate2"
-                elif res.matched and res.withholding_reason is None:
-                    assert res.profile_id is not None and res.required_basis is not None
-                    active_basis = res.required_basis
-                    profile_spec = registry.profile_registry.get(res.profile_id)
-                    assert profile_spec is not None
-
-                    by_key_basis: dict[tuple[str, str], NormalizedNutritionItem] = {
-                        (row.nutrient_key, row.basis): row
-                        for row in normalized_product.nutrition_facts
-                    }
-                    has_active_rows = any(
-                        row.basis == active_basis
-                        and type(row.nutrient_key) is str
-                        and row.data_state not in ("unknown", "not_declared")
-                        for row in normalized_product.nutrition_facts
+                if (
+                    res.matched
+                    and res.profile_id is not None
+                    and (
+                        (spec_probe := registry.profile_registry.get(res.profile_id)) is not None
+                        and spec_probe.requires_as_prepared_input_set
                     )
-                    nutrient_snapshots: dict[str, ScoringNutrientSnapshot] = {}
-                    if has_active_rows:
-                        for key in TRACKED_NUTRIENT_KEYS_V3:
-                            row = by_key_basis.get((key, active_basis))
-                            if row is None:
-                                nutrient_snapshots[key] = ScoringNutrientSnapshot(
-                                    nutrient_key=key,
+                ):
+                    if source_api != "v3.6" or not as_prepared_bases:
+                        completeness_stage = "withheld_gate1"
+                        gate1_stop = "nutrition_preparation"
+                    else:
+                        res = registry.resolve(
+                            normalized_categories_tags=norm_cats,
+                            tags_sources_canonical=ts_canonical,
+                            source_api_version=source_api,
+                            available_bases=as_prepared_bases,
+                        )
+
+                if completeness_stage != "withheld_gate1":
+                    category_id = res.category_id
+                    category_status = res.category_status
+                    if res.category_status == "policy_excluded":
+                        completeness_stage = "withheld_gate2"
+                    elif res.matched and res.withholding_reason is None:
+                        assert res.profile_id is not None and res.required_basis is not None
+                        active_basis = res.required_basis
+                        profile_spec = registry.profile_registry.get(res.profile_id)
+                        assert profile_spec is not None
+
+                        by_key_basis: dict[tuple[str, str], NormalizedNutritionItem] = {
+                            (row.nutrient_key, row.basis): row
+                            for row in normalized_product.nutrition_facts
+                        }
+                        nutrient_snapshots: dict[str, ScoringNutrientSnapshot] = {}
+
+                        if profile_spec.requires_as_prepared_input_set:
+                            unreliable_off_keys, has_reliable_v36, has_unreliable_v36 = (
+                                _scan_unreliable_input_set_keys(
+                                    product_mapping,
+                                    allowed_preps=("as_prepared", "prepared"),
+                                )
+                            )
+                            any_v36_entries = has_reliable_v36 or has_unreliable_v36
+                            prep_found, prep_status, prep_snaps = resolve_as_prepared_nutrients_v3(
+                                product_mapping,
+                                required_basis=active_basis,
+                            )
+                            serving_scaling_status = prep_status
+                            if prep_found:
+                                nutrient_snapshots = prep_snaps
+                        else:
+                            has_active_rows = any(
+                                row.basis == active_basis
+                                and type(row.nutrient_key) is str
+                                and row.data_state not in ("unknown", "not_declared")
+                                for row in normalized_product.nutrition_facts
+                            )
+                            if has_active_rows:
+                                for key in TRACKED_NUTRIENT_KEYS_V3:
+                                    row = by_key_basis.get((key, active_basis))
+                                    if row is None:
+                                        nutrient_snapshots[key] = ScoringNutrientSnapshot(
+                                            nutrient_key=key,
+                                            row_present=False,
+                                            value=None,
+                                            unit=None,
+                                            basis=active_basis,
+                                            data_state=None,
+                                            value_origin=None,
+                                            derivation_note=None,
+                                            derivation_rule_version=None,
+                                            upstream=None,
+                                        )
+                                        continue
+                                    if row.value_origin == "derived":
+                                        upstream_snap, rule_ver = _build_upstream_snapshot(
+                                            key, row.notes, active_basis, by_key_basis
+                                        )
+                                    else:
+                                        upstream_snap = None
+                                        rule_ver = None
+                                    nutrient_snapshots[key] = ScoringNutrientSnapshot(
+                                        nutrient_key=key,
+                                        row_present=True,
+                                        value=row.value_numeric,
+                                        unit=row.unit,
+                                        basis=row.basis,
+                                        data_state=row.data_state,
+                                        value_origin=row.value_origin,
+                                        derivation_note=row.notes,
+                                        derivation_rule_version=rule_ver,
+                                        upstream=upstream_snap,
+                                    )
+                            elif source_api == "v3.6":
+                                scale_status, scaled_snaps = resolve_unit_safe_serving_nutrients_v3(
+                                    product_mapping,
+                                    required_basis=active_basis,
+                                )
+                                serving_scaling_status = scale_status
+                                if scale_status == "scaled_from_input_set":
+                                    nutrient_snapshots = scaled_snaps
+
+                        macro_energy_conflict_detail = _check_macro_energy_conflict(
+                            by_key_basis,
+                            active_basis,
+                            product_mapping=product_mapping,
+                            snapshots_override=(
+                                nutrient_snapshots
+                                if (
+                                    profile_spec.requires_as_prepared_input_set
+                                    or serving_scaling_status == "scaled_from_input_set"
+                                )
+                                else None
+                            ),
+                            prepared_only=profile_spec.requires_as_prepared_input_set,
+                        )
+                        multi_set_conflicts = (
+                            _detect_multi_input_set_conflicts_v3(
+                                product_mapping,
+                                required_basis=active_basis,
+                                prepared_only=profile_spec.requires_as_prepared_input_set,
+                            )
+                            if source_api == "v3.6"
+                            else {}
+                        )
+                        completeness_stage = "evaluated_gate4_or_5"
+                        profile_id = res.profile_id
+                        engine_family = res.engine_family or profile_spec.engine_family
+                        if nutrient_snapshots:
+                            sat_bound_conflict, sug_bound_conflict = (
+                                _apply_physical_macro_upper_bounds_v3(
+                                    nutrient_snapshots,
+                                    active_basis=active_basis,
+                                    profile_spec=profile_spec,
+                                    source_api_version=source_api,
+                                )
+                            )
+                            sugar_basis = _compute_sugar_basis_v3(
+                                nutrient_snapshots,
+                                profile_spec=profile_spec,
+                            )
+                            nutrients = tuple(
+                                nutrient_snapshots[k] for k in TRACKED_NUTRIENT_KEYS_V3
+                            )
+                        else:
+                            sat_bound_conflict, sug_bound_conflict = None, None
+                            nutrients = tuple(
+                                ScoringNutrientSnapshot(
+                                    nutrient_key=k,
                                     row_present=False,
                                     value=None,
                                     unit=None,
@@ -1100,107 +1429,33 @@ def build_scoring_input_v3(
                                     derivation_rule_version=None,
                                     upstream=None,
                                 )
-                                continue
-                            if row.value_origin == "derived":
-                                upstream_snap, rule_ver = _build_upstream_snapshot(
-                                    key, row.notes, active_basis, by_key_basis
-                                )
-                            else:
-                                upstream_snap = None
-                                rule_ver = None
-                            nutrient_snapshots[key] = ScoringNutrientSnapshot(
-                                nutrient_key=key,
-                                row_present=True,
-                                value=row.value_numeric,
-                                unit=row.unit,
-                                basis=row.basis,
-                                data_state=row.data_state,
-                                value_origin=row.value_origin,
-                                derivation_note=row.notes,
-                                derivation_rule_version=rule_ver,
-                                upstream=upstream_snap,
+                                for k in TRACKED_NUTRIENT_KEYS_V3
                             )
-                    elif source_api == "v3.6":
-                        scale_status, scaled_snaps = resolve_unit_safe_serving_nutrients_v3(
-                            product_mapping,
-                            required_basis=active_basis,
-                        )
-                        serving_scaling_status = scale_status
-                        if scale_status == "scaled_from_input_set":
-                            nutrient_snapshots = scaled_snaps
+                            nutrient_snapshots = {n.nutrient_key: n for n in nutrients}
 
-                    macro_energy_conflict_detail = _check_macro_energy_conflict(
-                        by_key_basis,
-                        active_basis,
-                        product_mapping=product_mapping,
-                    )
-                    multi_set_conflicts = (
-                        _detect_multi_input_set_conflicts_v3(
-                            product_mapping,
-                            required_basis=active_basis,
-                        )
-                        if source_api == "v3.6"
-                        else {}
-                    )
-                    completeness_stage = "evaluated_gate4_or_5"
-                    profile_id = res.profile_id
-                    engine_family = res.engine_family or profile_spec.engine_family
-                    if nutrient_snapshots:
-                        sat_bound_conflict, sug_bound_conflict = (
-                            _apply_physical_macro_upper_bounds_v3(
-                                nutrient_snapshots,
-                                active_basis=active_basis,
-                                profile_spec=profile_spec,
-                                source_api_version=source_api,
-                            )
-                        )
-                        sugar_basis = _compute_sugar_basis_v3(
-                            nutrient_snapshots,
+                        dimension_evidence = _resolve_dimension_evidence(
+                            by_key=nutrient_snapshots,
                             profile_spec=profile_spec,
+                            sugar_basis=sugar_basis,
+                            source_api_version=source_api,
+                            unreliable_off_keys=unreliable_off_keys,
+                            macro_energy_conflict_detail=macro_energy_conflict_detail,
+                            multi_set_conflicts=multi_set_conflicts,
+                            sat_fat_bound_conflict=sat_bound_conflict,
+                            sugars_bound_conflict=sug_bound_conflict,
                         )
-                        nutrients = tuple(nutrient_snapshots[k] for k in TRACKED_NUTRIENT_KEYS_V3)
-                    else:
-                        sat_bound_conflict, sug_bound_conflict = None, None
-                        nutrients = tuple(
-                            ScoringNutrientSnapshot(
-                                nutrient_key=k,
-                                row_present=False,
-                                value=None,
-                                unit=None,
-                                basis=active_basis,
-                                data_state=None,
-                                value_origin=None,
-                                derivation_note=None,
-                                derivation_rule_version=None,
-                                upstream=None,
-                            )
-                            for k in TRACKED_NUTRIENT_KEYS_V3
+                        has_usable_dim = any(
+                            d.status in ("direct_label", "derived_from_label", "proxy_substituted")
+                            for d in dimension_evidence
                         )
-                        nutrient_snapshots = {n.nutrient_key: n for n in nutrients}
-
-                    dimension_evidence = _resolve_dimension_evidence(
-                        by_key=nutrient_snapshots,
-                        profile_spec=profile_spec,
-                        sugar_basis=sugar_basis,
-                        source_api_version=source_api,
-                        unreliable_off_keys=unreliable_off_keys,
-                        macro_energy_conflict_detail=macro_energy_conflict_detail,
-                        multi_set_conflicts=multi_set_conflicts,
-                        sat_fat_bound_conflict=sat_bound_conflict,
-                        sugars_bound_conflict=sug_bound_conflict,
-                    )
-                    has_usable_dim = any(
-                        d.status in ("direct_label", "derived_from_label", "proxy_substituted")
-                        for d in dimension_evidence
-                    )
-                    has_unreliable_dim = any(
-                        d.status == "excluded_unreliable" for d in dimension_evidence
-                    )
-                    has_unreliable_estimate_only = (
-                        (not has_usable_dim)
-                        and (not has_reliable_v36)
-                        and (has_unreliable_dim or has_unreliable_v36)
-                    )
+                        has_unreliable_dim = any(
+                            d.status == "excluded_unreliable" for d in dimension_evidence
+                        )
+                        has_unreliable_estimate_only = (
+                            (not has_usable_dim)
+                            and (not has_reliable_v36)
+                            and (has_unreliable_dim or has_unreliable_v36)
+                        )
 
     return ScoringInputV3(
         input_schema_version=INPUT_SCHEMA_VERSION_V3,
@@ -1244,7 +1499,41 @@ def build_scoring_input_v3(
         macro_energy_conflict_detail=macro_energy_conflict_detail,
         has_unreliable_estimate_only_nutrition=has_unreliable_estimate_only,
         has_any_v36_nutrition_entries=any_v36_entries,
+        has_verified_plain_dairy_ingredients=_has_verified_plain_dairy_ingredients_v3(
+            product_mapping, normalized_product
+        ),
     )
+
+
+_PLAIN_DAIRY_POSITIVE_INGREDIENT_RE = re.compile(
+    r"\b(?:milk|whole milk|skimmed milk|semi-skimmed milk|skim milk|yogurt|yoghurt|curd|dahi|kefir|buttermilk|cream|lait|milch|leche|yaourt)\b",
+    re.IGNORECASE,
+)
+_PLAIN_DAIRY_DISQUALIFYING_INGREDIENT_RE = re.compile(
+    r"\b(?:sugar|sugars|cane sugar|brown sugar|sucrose|glucose|fructose|dextrose|maltose|syrup|honey|jaggery|molasses|maltodextrin|starch|modified starch|sweetener|sweeteners|aspartame|sucralose|acesulfame|stevia|steviol|saccharin|cyclamate|erythritol|xylitol|sorbitol|flavour|flavor|flavouring|flavoring|aroma|vanilla|chocolate|cocoa|caramel|strawberry|mango|blueberry|raspberry|peach|banana|pineapple|apple|berry|fruit|puree|concentrate|juice|sucre|zucker|azucar)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_verified_plain_dairy_ingredients_v3(
+    product_mapping: Mapping[str, Any],
+    normalized_product: Any,
+) -> bool:
+    """Confirm non-empty ingredient text describes plain unflavored dairy without sweeteners/flavorings."""
+    candidates: list[str] = []
+    raw_text = product_mapping.get("ingredients_text")
+    if isinstance(raw_text, str) and raw_text.strip():
+        candidates.append(raw_text.strip())
+    for stmt in getattr(normalized_product, "ingredients", ()) or ():
+        stmt_text = getattr(stmt, "raw_text", None)
+        if isinstance(stmt_text, str) and stmt_text.strip():
+            candidates.append(stmt_text.strip())
+    if not candidates:
+        return False
+    combined = " ".join(candidates)
+    if not _PLAIN_DAIRY_POSITIVE_INGREDIENT_RE.search(combined):
+        return False
+    return not _PLAIN_DAIRY_DISQUALIFYING_INGREDIENT_RE.search(combined)
 
 
 def _compute_sugar_basis_v3(

@@ -15,9 +15,15 @@ from typing import Any
 from app.services.scoring.categories_v3_hierarchy import CATEGORIES_GOVERNED_ANCESTORS_V3
 from app.services.scoring.engines_v3 import (
     BeverageEngineStrategy,
+    CheeseEngineStrategy,
+    DairyPlantMilkEngineStrategy,
     EngineFamilyStrategy,
+    FatsNutsSeedsEngineStrategy,
+    PreparedCompositeEngineStrategy,
+    ProteinMainsEngineStrategy,
     ScoringEvaluationContextV3,
     SolidCoreEngineStrategy,
+    SweetenerRefEngineStrategy,
 )
 from app.services.scoring.engines_v3.base import _USABLE_STATUSES, DIM_TO_DISPLAY_NAME
 from app.services.scoring.hashing import (
@@ -52,7 +58,13 @@ _QUANT2 = Decimal("0.01")
 
 _ENGINE_FAMILY_STRATEGIES: dict[str, EngineFamilyStrategy] = {
     "solid_core": SolidCoreEngineStrategy(),
+    "dairy_plant_milk": DairyPlantMilkEngineStrategy(),
+    "cheese": CheeseEngineStrategy(),
+    "fats_nuts_seeds": FatsNutsSeedsEngineStrategy(),
+    "protein_mains": ProteinMainsEngineStrategy(),
     "beverage": BeverageEngineStrategy(),
+    "prepared_composite": PreparedCompositeEngineStrategy(),
+    "sweetener_ref": SweetenerRefEngineStrategy(),
 }
 
 
@@ -119,6 +131,9 @@ def scoring_input_v3_to_payload(scoring_input: ScoringInputV3) -> dict[str, Any]
         "has_any_v36_nutrition_entries": scoring_input.has_any_v36_nutrition_entries,
         "has_unreliable_estimate_only_nutrition": (
             scoring_input.has_unreliable_estimate_only_nutrition
+        ),
+        "has_verified_plain_dairy_ingredients": (
+            scoring_input.has_verified_plain_dairy_ingredients
         ),
         "input_completeness_stage": scoring_input.input_completeness_stage,
         "input_schema_version": scoring_input.input_schema_version,
@@ -295,6 +310,7 @@ class ScoreEngineV3:
             normalized_categories_tags=scoring_input.normalized_categories_tags,
             tags_sources_canonical=scoring_input.tags_sources_canonical,
             source_api_version=scoring_input.source_api_version,
+            available_bases=(scoring_input.basis,) if scoring_input.basis is not None else (),
         )
         if resolution.withholding_reason is not None:
             return _withhold(
@@ -484,6 +500,10 @@ def _default_withholding_explanation(reason: WithholdingReasonV3) -> str:
         ),
         "non_nutritive_sweeteners_not_scored": (
             "Contains non-nutritive sweeteners; withheld until a dedicated sweetener policy is set."
+        ),
+        "unsupported_nutrition_preparation": (
+            "This product is listed only as a dry mix or concentrate and needs verified prepared "
+            "nutrition data to rate."
         ),
         "no_verified_nutrition_facts": (
             "No usable nutrition facts were found on this Open Food Facts listing."

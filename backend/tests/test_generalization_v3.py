@@ -263,7 +263,7 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
     assert lentils.result.scoreable is True
     assert lentils.result.category_id == "provisional_staple_solids_100g"
 
-    # 3. Oat milk (en:oat-based-drinks inherits en:cereals-and-their-products AND en:plant-based-milk-alternatives) MUST stay deferred!
+    # 3. Oat milk (en:oat-based-drinks inherits en:plant-based-milk-alternatives) routes to plant milk!
     oat_milk = _eval_raw(
         _v36_payload(
             code="3000000000003",
@@ -275,13 +275,23 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
                 "sugars": {"value": "3.2", "unit": "g", "source": "packaging"},
                 "sodium": {"value": "0.04", "unit": "g", "source": "packaging"},
             },
-            input_sets=[_pack_set({"energy-kj": ("190", "kJ"), "sugars": ("3.2", "g")})],
+            input_sets=[
+                _pack_set(
+                    {
+                        "energy-kj": ("190", "kJ"),
+                        "saturated-fat": ("0.2", "g"),
+                        "sugars": ("3.2", "g"),
+                        "sodium": ("0.04", "g"),
+                    }
+                )
+            ],
         )
     )
-    assert oat_milk.result.scoreable is False
-    assert oat_milk.result.withholding_reason == "category_pending_scientific_review"
+    assert oat_milk.result.scoreable is True
+    assert oat_milk.result.category_id == "provisional_plant_milks_100ml"
+    assert oat_milk.result.engine_family == "dairy_plant_milk"
 
-    # 4. Cheese spread (en:cheese-spreads has en:cheeses + en:salted-spreads) stays deferred!
+    # 4. Cheese spread routes to cheese_100g (withholds if missing mandatory saturated_fat & sodium)
     cheese_spread = _eval_raw(
         _v36_payload(
             code="3000000000004",
@@ -292,9 +302,10 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
         )
     )
     assert cheese_spread.result.scoreable is False
-    assert cheese_spread.result.withholding_reason == "category_pending_scientific_review"
+    assert cheese_spread.result.category_id == "provisional_cheeses_100g"
+    assert cheese_spread.result.withholding_reason == "missing_mandatory_category_nutrient"
 
-    # 5. Peanut butter (en:peanut-butters has en:legume-butters + en:oilseed-purees) stays deferred!
+    # 5. Peanut butter routes to nuts_seeds_and_butters_100g (withholds when mandatory fats/salt missing)
     pb = _eval_raw(
         _v36_payload(
             code="3000000000005",
@@ -305,21 +316,34 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
         )
     )
     assert pb.result.scoreable is False
-    assert pb.result.withholding_reason == "category_pending_scientific_review"
+    assert pb.result.category_id == "provisional_nuts_seeds_and_butters_100g"
+    assert pb.result.withholding_reason == "missing_mandatory_category_nutrient"
 
-    # 6. Cocoa powder stays separate from chocolate bars; honey stays separate from jams!
-    for code, tag in (("3000000000006", "en:cocoa-powders"), ("3000000000007", "en:honeys")):
-        out = _eval_raw(
-            _v36_payload(
-                code=code,
-                categories_tags=[tag],
-                ts_cats={"packaging": {"tags": [tag]}},
-                agg_nutrients={"energy-kj": {"value": "1200", "unit": "kJ", "source": "packaging"}},
-                input_sets=[_pack_set({"energy-kj": ("1200", "kJ")})],
-            )
+    # 6. Dry cocoa powder requires verified as_prepared data; sparse honey requires sugars too
+    cocoa_dry = _eval_raw(
+        _v36_payload(
+            code="3000000000006",
+            categories_tags=["en:cocoa-powders"],
+            ts_cats={"packaging": {"tags": ["en:cocoa-powders"]}},
+            agg_nutrients={"energy-kj": {"value": "1200", "unit": "kJ", "source": "packaging"}},
+            input_sets=[_pack_set({"energy-kj": ("1200", "kJ")})],
         )
-        assert out.result.scoreable is False
-        assert out.result.withholding_reason == "category_pending_scientific_review"
+    )
+    assert cocoa_dry.result.scoreable is False
+    assert cocoa_dry.result.withholding_reason == "unsupported_nutrition_preparation"
+
+    sparse_honey = _eval_raw(
+        _v36_payload(
+            code="3000000000007",
+            categories_tags=["en:honeys"],
+            ts_cats={"packaging": {"tags": ["en:honeys"]}},
+            agg_nutrients={"energy-kj": {"value": "1200", "unit": "kJ", "source": "packaging"}},
+            input_sets=[_pack_set({"energy-kj": ("1200", "kJ")})],
+        )
+    )
+    assert sparse_honey.result.scoreable is False
+    assert sparse_honey.result.category_id == "provisional_culinary_sweeteners_100g"
+    assert sparse_honey.result.withholding_reason == "missing_mandatory_category_nutrient"
 
     # 7. Soy-milk yogurt (en:soy-milk-yogurts -> en:non-dairy-yogurts) scores under yogurts, never blocked by dairies!
     soy_yogurt = _eval_raw(
@@ -350,7 +374,7 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
     assert soy_yogurt.result.scoreable is True
     assert soy_yogurt.result.category_id == "provisional_yogurts_100g"
 
-    # 8. Diet soda child (en:diet-sodas) fails closed for NNS exclusion even without additive tags
+    # 8. Diet soda child (en:diet-sodas) routes to beverage NNS scoring (or insufficient if < 3 dims)
     diet_soda = _eval_raw(
         _v36_payload(
             code="3000000000009",
@@ -360,12 +384,19 @@ def test_hierarchical_off_taxonomy_generalization_and_precedence() -> None:
             agg_nutrients={
                 "energy-kj": {"value": "2", "unit": "kJ", "source": "packaging"},
                 "sugars": {"value": "0", "unit": "g", "source": "packaging"},
+                "sodium": {"value": "0.01", "unit": "g", "source": "packaging"},
             },
-            input_sets=[_pack_set({"energy-kj": ("2", "kJ"), "sugars": ("0", "g")}, per="100ml")],
+            input_sets=[
+                _pack_set(
+                    {"energy-kj": ("2", "kJ"), "sugars": ("0", "g"), "sodium": ("0.01", "g")},
+                    per="100ml",
+                )
+            ],
         )
     )
-    assert diet_soda.result.scoreable is False
-    assert diet_soda.result.withholding_reason == "non_nutritive_sweeteners_not_scored"
+    assert diet_soda.result.scoreable is True
+    assert "nns_penalty_applied" in diet_soda.result.warnings
+    assert diet_soda.result.score is not None and diet_soda.result.score < Decimal("80.00")
 
     # 9. Product name NEVER induces food classification when categories_tags missing or broad-only (`en:food`, `en:snacks`)
     for code, cats in (
@@ -781,12 +812,12 @@ def test_stage1_expanded_categories_and_mineral_water_disambiguation() -> None:
     assert coco_water.category_id == "provisional_fruit_juices_100ml"
     assert coco_water.engine_family == "beverage"
 
-    # 3. Nut bars MUST remain deferred under nuts/fats even though en:bars is active
+    # 3. Nut bars route cleanly under fats_nuts_seeds (`provisional_nuts_seeds_and_butters_100g`), NOT snack_bars
     for code, tags in (
         ("3300000000010", ["en:bars", "en:nut-bars"]),
         ("3300000000011", ["en:bars", "en:cereal-bars", "en:cereal-bars-with-nuts"]),
     ):
-        deferred = _eval_raw(
+        nut_bar = _eval_raw(
             _v36_payload(
                 code=code,
                 categories_tags=tags,
@@ -795,9 +826,9 @@ def test_stage1_expanded_categories_and_mineral_water_disambiguation() -> None:
                 input_sets=[_pack_set({"energy-kj": ("2100", "kJ")})],
             )
         ).result
-        assert deferred.scoreable is False
-        assert deferred.withholding_reason == "category_pending_scientific_review"
-        assert deferred.scoreability_tier == "insufficient"
+        assert nut_bar.scoreable is False
+        assert nut_bar.category_id == "provisional_nuts_seeds_and_butters_100g"
+        assert nut_bar.withholding_reason == "missing_mandatory_category_nutrient"
 
     # 4. Carbonated mineral waters (Perrier / San Pellegrino OFF tag combination) resolve as water, NOT soda or ambiguous
     perrier_tags = [
@@ -1012,7 +1043,8 @@ def test_intrinsic_fruit_sugars_and_three_state_scoreability() -> None:
     assert raisins.profile == "produce_fruit_solids_100g"
     assert raisins.engine_family == "solid_core"
     assert raisins.sugar_basis == "intrinsic_fruit_sugars"
-    assert raisins.dimension_breakdown["sugars_metric"] == "missing"
+    assert "sugars_metric" not in raisins.dimension_breakdown
+    assert len(raisins.dimension_breakdown) == raisins.total_dimensions_count == 5
     assert raisins.scoreability_tier == "partial"
     assert "intrinsic_fruit_sugars_excluded" in raisins.warnings
     assert raisins.score >= Decimal("75.00")

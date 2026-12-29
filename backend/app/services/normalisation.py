@@ -558,9 +558,10 @@ def normalize_product(
 
     categories_tags: tuple[str, ...] = ()
     category_tags_source_summary: CategoryTagsSourceSummary | None = None
+    raw_categories = getattr(product, "categories_tags", None)
+    categories_tags = _collect_sorted_tags(raw_categories)
     if is_v36:
         raw_nutrition = product.nutrition if isinstance(product, OFFProductV36Raw) else None
-        raw_categories = product.categories_tags if isinstance(product, OFFProductV36Raw) else None
         nutrition_result = normalize_v36_nutrition(
             raw_nutrition,
             states_tags=product.states_tags,
@@ -568,7 +569,6 @@ def normalize_product(
         category_tags_source_summary = extract_category_tags_source_summary(
             product.tags_sources, warnings
         )
-        categories_tags = _collect_sorted_tags(raw_categories)
         effective_api_version = "v3.6"
         norm_contract_version = "norm-propb-v1"
         norm_generation = CONTRACT_REGISTRY[norm_contract_version]

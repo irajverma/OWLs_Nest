@@ -45,7 +45,7 @@ from app.services.scoring.types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +82,17 @@ class ProfileThresholdSpecV3:
     distinguishes_intrinsic_fruit_sugars: bool = False
     allows_zero_macro_upper_bound: bool = True
     excludes_nns_beverages: bool = False
+    non_applicable_fiber: bool = False
+    nns_penalty_points: Decimal | None = None
+    policy_max_score_override: Decimal | None = None
+    policy_cap_warning: str | None = None
+    applies_plain_dairy_lactose_attenuation: bool = False
+    max_lactose_attenuation_g: Decimal = Decimal("4.8")
+    requires_as_prepared_input_set: bool = False
+    zero_positive_points: bool = False
+    excludes_protein_bonus: bool = False
+    saturated_fat_ratio_tiers: tuple[Decimal, ...] = ()
+    saturated_fat_energy_kj_tiers: tuple[Decimal, ...] = ()
     provisional_policy_ref: str | None = None
 
     def __post_init__(self) -> None:
@@ -114,6 +125,7 @@ class ProfileThresholdSpecV3:
         return {
             "allows_total_sugars_fallback": self.allows_total_sugars_fallback,
             "allows_zero_macro_upper_bound": self.allows_zero_macro_upper_bound,
+            "applies_plain_dairy_lactose_attenuation": self.applies_plain_dairy_lactose_attenuation,
             "basis": self.basis,
             "calibration_status": self.calibration_status,
             "cap_on_observed": self.cap_on_observed,
@@ -124,20 +136,35 @@ class ProfileThresholdSpecV3:
             "energy_kj_tiers": [str(x) for x in self.energy_kj_tiers],
             "engine_family": self.engine_family,
             "excludes_nns_beverages": self.excludes_nns_beverages,
+            "excludes_protein_bonus": self.excludes_protein_bonus,
             "expected_units": {k: self.expected_units[k] for k in sorted(self.expected_units)},
             "fiber_tiers": [str(x) for x in self.fiber_tiers],
             "forbid_grade_a_when_partial_negative": self.forbid_grade_a_when_partial_negative,
+            "max_lactose_attenuation_g": str(self.max_lactose_attenuation_g),
             "min_negative_dimensions": self.min_negative_dimensions,
             "min_total_dimensions": self.min_total_dimensions,
+            "nns_penalty_points": (
+                str(self.nns_penalty_points) if self.nns_penalty_points is not None else None
+            ),
+            "non_applicable_fiber": self.non_applicable_fiber,
             "partial_negative_max_score": str(self.partial_negative_max_score),
+            "policy_cap_warning": self.policy_cap_warning,
+            "policy_max_score_override": (
+                str(self.policy_max_score_override)
+                if self.policy_max_score_override is not None
+                else None
+            ),
             "profile_display_label": self.profile_display_label,
             "profile_id": self.profile_id,
             "profile_version": self.profile_version,
             "protein_cap_min_negative_points": self.protein_cap_min_negative_points,
             "proteins_tiers": [str(x) for x in self.proteins_tiers],
             "provisional_policy_ref": self.provisional_policy_ref,
+            "requires_as_prepared_input_set": self.requires_as_prepared_input_set,
             "requires_strict_zero_energy_macros": self.requires_strict_zero_energy_macros,
             "requires_total_sugars_metric": self.requires_total_sugars_metric,
+            "saturated_fat_energy_kj_tiers": [str(x) for x in self.saturated_fat_energy_kj_tiers],
+            "saturated_fat_ratio_tiers": [str(x) for x in self.saturated_fat_ratio_tiers],
             "saturated_fat_tiers": [str(x) for x in self.saturated_fat_tiers],
             "scale_spec": self.scale_spec.to_hash_payload(),
             "scientific_approval_ref": self.scientific_approval_ref,
@@ -145,6 +172,7 @@ class ProfileThresholdSpecV3:
             "shrinkage_anchor": str(self.shrinkage_anchor),
             "sodium_mg_tiers": [str(x) for x in self.sodium_mg_tiers],
             "sugars_tiers": [str(x) for x in self.sugars_tiers],
+            "zero_positive_points": self.zero_positive_points,
         }
 
 
@@ -189,12 +217,19 @@ class CategoryDefinitionV3:
     excluded_child_tags: frozenset[str] = field(default_factory=frozenset)
     allowed_tag_sources: frozenset[str] = field(default_factory=frozenset)
     allows_v3_legacy_categories: bool = True
+    specificity_priority: int = 10
+    alternate_basis_profile_ids: Mapping[ActiveBasis, str] = field(default_factory=dict)
     policy_exclusion_reason: str | None = None
     scientific_approval_ref: str | None = None
     provisional_policy_ref: str | None = None
     rationale: str = ""
 
     def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "alternate_basis_profile_ids",
+            MappingProxyType(dict(self.alternate_basis_profile_ids)),
+        )
         if len(self.category_id) == 0 or len(self.category_id) > MAX_REGISTRY_IDENTIFIER_LEN:
             raise ValueError(f"Invalid category_id length: {self.category_id!r}")
         if self.domain != "human_edible":
@@ -242,6 +277,10 @@ class CategoryDefinitionV3:
         return {
             "allowed_tag_sources": sorted(self.allowed_tag_sources),
             "allows_v3_legacy_categories": self.allows_v3_legacy_categories,
+            "alternate_basis_profile_ids": {
+                k: self.alternate_basis_profile_ids[k]
+                for k in sorted(self.alternate_basis_profile_ids.keys())
+            },
             "category_id": self.category_id,
             "domain": self.domain,
             "excluded_child_tags": sorted(self.excluded_child_tags),
@@ -253,6 +292,7 @@ class CategoryDefinitionV3:
             "rationale": self.rationale,
             "required_basis": self.required_basis,
             "scientific_approval_ref": self.scientific_approval_ref,
+            "specificity_priority": self.specificity_priority,
             "status": self.status,
         }
 
@@ -335,6 +375,7 @@ class CategoryRegistrySnapshotV3:
         normalized_categories_tags: tuple[str, ...],
         tags_sources_canonical: Mapping[str, tuple[str, ...]],
         source_api_version: str = "v3.6",
+        available_bases: Iterable[ActiveBasis] = (),
     ) -> CategoryResolutionV3:
         """Resolve canonical product tags against registry entries fail-closed."""
         direct_candidates = [
@@ -421,7 +462,40 @@ class CategoryRegistrySnapshotV3:
             if attributed_sources:
                 active_matches.append((cat, {res for _, res in matching_pairs}))
 
-        # If both a specific deferred category (like dairy-drinks or sauces) and an active parent matched, fail closed
+        avail_bases_set = set(available_bases)
+
+        def _finalize_active(
+            chosen_cat: CategoryDefinitionV3,
+            matched_tags: tuple[str, ...],
+            mandatory_keys: tuple[str, ...],
+        ) -> CategoryResolutionV3:
+            chosen_basis = chosen_cat.required_basis
+            chosen_profile_id = chosen_cat.profile_id
+            if avail_bases_set and chosen_basis is not None and chosen_basis not in avail_bases_set:
+                for alt_basis in ("100ml", "100g"):
+                    alt_prof = chosen_cat.alternate_basis_profile_ids.get(alt_basis)  # type: ignore[arg-type]
+                    if alt_basis in avail_bases_set and alt_prof is not None:
+                        chosen_basis = alt_basis  # type: ignore[assignment]
+                        chosen_profile_id = alt_prof
+                        break
+            prof = (
+                self.profile_registry.get(chosen_profile_id)
+                if chosen_profile_id is not None
+                else None
+            )
+            return CategoryResolutionV3(
+                matched=True,
+                category_id=chosen_cat.category_id,
+                category_status=chosen_cat.status,
+                profile_id=chosen_profile_id,
+                engine_family=prof.engine_family if prof is not None else None,
+                required_basis=chosen_basis,
+                mandatory_negative_keys=mandatory_keys,
+                withholding_reason=None,
+                matched_tags=matched_tags,
+            )
+
+        # If both a specific deferred category and an active parent matched, fail closed
         if review_matches and not active_matches:
             chosen_rev = sorted(review_matches, key=lambda c: c.category_id)[0]
             return CategoryResolutionV3(
@@ -438,29 +512,29 @@ class CategoryRegistrySnapshotV3:
 
         if len(active_matches) == 1 and not review_matches:
             chosen_cat, matched_res = active_matches[0]
-            prof = (
-                self.profile_registry.get(chosen_cat.profile_id)
-                if chosen_cat.profile_id is not None
-                else None
-            )
-            return CategoryResolutionV3(
-                matched=True,
-                category_id=chosen_cat.category_id,
-                category_status=chosen_cat.status,
-                profile_id=chosen_cat.profile_id,
-                engine_family=prof.engine_family if prof is not None else None,
-                required_basis=chosen_cat.required_basis,
-                mandatory_negative_keys=chosen_cat.mandatory_negative_keys,
-                withholding_reason=None,
-                matched_tags=tuple(sorted(matched_res)),
+            return _finalize_active(
+                chosen_cat,
+                tuple(sorted(matched_res)),
+                chosen_cat.mandatory_negative_keys,
             )
 
         if len(active_matches) > 1:
-            # Prefer non-generic snack/staple category when a specific Wave-1 category also matched on same profile & basis
+            # Specificity hierarchy cleanly disambiguates narrow categories (e.g. bouillons vs soups,
+            # sweeteners vs spreads, processed meats vs fresh meats, yogurt vs general dairy)
+            # while equal-specificity conflicting categories (e.g. waters + fruit-juices) stay ambiguous.
+            max_prio = max(c.specificity_priority for c, _ in active_matches)
+            top_matches = [(c, m) for c, m in active_matches if c.specificity_priority == max_prio]
+            if len(top_matches) == 1 and not review_matches:
+                chosen_cat, matched_res = top_matches[0]
+                return _finalize_active(
+                    chosen_cat,
+                    tuple(sorted(matched_res)),
+                    chosen_cat.mandatory_negative_keys,
+                )
+
+            # Prefer non-generic snack/staple category when a specific solid category also matched
             specific_active = [
-                (c, m)
-                for c, m in active_matches
-                if c.category_id != "provisional_savory_snacks_100g"
+                (c, m) for c, m in top_matches if c.category_id != "provisional_savory_snacks_100g"
             ]
             if (
                 len(specific_active) == 1
@@ -468,25 +542,13 @@ class CategoryRegistrySnapshotV3:
                 and not review_matches
             ):
                 chosen_cat, matched_res = specific_active[0]
-                prof = (
-                    self.profile_registry.get(chosen_cat.profile_id)
-                    if chosen_cat.profile_id is not None
-                    else None
+                return _finalize_active(
+                    chosen_cat,
+                    tuple(sorted(matched_res)),
+                    chosen_cat.mandatory_negative_keys,
                 )
-                return CategoryResolutionV3(
-                    matched=True,
-                    category_id=chosen_cat.category_id,
-                    category_status=chosen_cat.status,
-                    profile_id=chosen_cat.profile_id,
-                    engine_family=prof.engine_family if prof is not None else None,
-                    required_basis=chosen_cat.required_basis,
-                    mandatory_negative_keys=chosen_cat.mandatory_negative_keys,
-                    withholding_reason=None,
-                    matched_tags=tuple(sorted(matched_res)),
-                )
-            # If all active matches share the identical profile & basis (e.g., chocolate + biscuit wafers), still verify distinct mandatory keys
-            profiles = {c.profile_id for c, _ in active_matches}
-            bases = {c.required_basis for c, _ in active_matches}
+            profiles = {c.profile_id for c, _ in top_matches}
+            bases = {c.required_basis for c, _ in top_matches}
             if len(profiles) > 1 or len(bases) > 1 or review_matches:
                 return CategoryResolutionV3(
                     matched=False,
@@ -499,27 +561,15 @@ class CategoryRegistrySnapshotV3:
                     withholding_reason="ambiguous_category",
                     matched_tags=tuple(sorted(resolved_tags_only)),
                 )
-            # Pick deterministically by unioning mandatory negative keys if multiple solid sub-categories overlap
-            ordered = sorted(active_matches, key=lambda pair: pair[0].category_id)
+            ordered = sorted(top_matches, key=lambda pair: pair[0].category_id)
             chosen_cat = ordered[0][0]
-            prof = (
-                self.profile_registry.get(chosen_cat.profile_id)
-                if chosen_cat.profile_id is not None
-                else None
-            )
             union_mandatory = tuple(
                 sorted({k for c, _ in ordered for k in c.mandatory_negative_keys})
             )
-            return CategoryResolutionV3(
-                matched=True,
-                category_id=chosen_cat.category_id,
-                category_status=chosen_cat.status,
-                profile_id=chosen_cat.profile_id,
-                engine_family=prof.engine_family if prof is not None else None,
-                required_basis=chosen_cat.required_basis,
-                mandatory_negative_keys=union_mandatory,
-                withholding_reason=None,
-                matched_tags=tuple(sorted({t for _, tags in ordered for t in tags})),
+            return _finalize_active(
+                chosen_cat,
+                tuple(sorted({t for _, tags in ordered for t in tags})),
+                union_mandatory,
             )
 
         if review_matches:
@@ -571,6 +621,61 @@ class CategoryRegistrySnapshotV3:
             withholding_reason="unsupported_category",
             matched_tags=tuple(sorted(resolved_tags_only)),
         )
+
+
+_SOLID_ENERGY_TIERS = tuple(Decimal(335 * i) for i in range(1, 11))
+_BEV_ENERGY_TIERS = tuple(Decimal(30 * i) for i in range(1, 11))
+_SAT_FAT_TIERS = tuple(Decimal(str(i)) for i in range(1, 11))
+_SODIUM_MG_TIERS = tuple(Decimal(90 * i) for i in range(1, 11))
+_SOLID_SUGARS_TIERS = tuple(Decimal("2.5") * i for i in range(1, 11))
+_BEV_SUGARS_TIERS = tuple(Decimal(str(i)) for i in range(0, 10))
+_FIBER_TIERS = (
+    Decimal("0.9"),
+    Decimal("1.8"),
+    Decimal("2.7"),
+    Decimal("3.6"),
+    Decimal("4.5"),
+)
+_SOLID_PROTEINS_TIERS = (
+    Decimal("1.6"),
+    Decimal("3.2"),
+    Decimal("4.8"),
+    Decimal("6.4"),
+    Decimal("8.0"),
+)
+_BEV_PROTEINS_TIERS = (
+    Decimal("1.2"),
+    Decimal("1.6"),
+    Decimal("2.0"),
+    Decimal("2.4"),
+    Decimal("2.8"),
+)
+_CORE_EXPECTED_UNITS = {
+    "energy_kj": "kJ",
+    "saturated_fat": "g",
+    "added_sugars": "g",
+    "sugars": "g",
+    "sodium": "g",
+    "fiber": "g",
+    "proteins": "g",
+}
+_OIL_EXPECTED_UNITS = {
+    **_CORE_EXPECTED_UNITS,
+    "fat": "g",
+}
+
+# Lipid-only scale for pure oils & fats (0..24 negative points across energy/sat-fat +
+# optional sugar/sodium, keeping OWL's 4/5 = 80.00 Grade A boundary and 20-point grade bands).
+_OWL_FATS_OILS_SCALE_V3 = ScoreScaleSpec(
+    scale_id="owl_fats_oils_v3",
+    n_max=24,
+    p_max=0,
+    span=Decimal("30"),
+    min_score=Decimal("0"),
+    max_score=Decimal("100"),
+    quantize_step=Decimal("0.01"),
+    grade_bands=_OWL_PROVISIONAL_SCALE_V2.grade_bands,
+)
 
 
 DEFAULT_PROFILE_REGISTRY_V3 = ProfileRegistrySnapshotV3(
@@ -702,7 +807,34 @@ DEFAULT_PROFILE_REGISTRY_V3 = ProfileRegistrySnapshotV3(
             profile_display_label="Drink (per 100 ml)",
             allows_total_sugars_fallback=True,
             requires_total_sugars_metric=False,
-            excludes_nns_beverages=True,
+            excludes_nns_beverages=False,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="non_dairy_beverages_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="beverage",
+            profile_display_label="Drink (per 100 g declared)",
+            allows_total_sugars_fallback=True,
+            requires_total_sugars_metric=False,
+            excludes_nns_beverages=False,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
         ),
         ProfileThresholdSpecV3(
             profile_id="fruit_juices_100ml",
@@ -712,40 +844,47 @@ DEFAULT_PROFILE_REGISTRY_V3 = ProfileRegistrySnapshotV3(
             scientific_approval_ref=None,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
             scale_spec=_OWL_PROVISIONAL_SCALE_V2,
-            energy_kj_tiers=tuple(Decimal(30 * i) for i in range(1, 11)),
-            saturated_fat_tiers=tuple(Decimal(str(i)) for i in range(1, 11)),
-            sodium_mg_tiers=tuple(Decimal(90 * i) for i in range(1, 11)),
-            sugars_tiers=tuple(Decimal(str(i)) for i in range(0, 10)),
-            fiber_tiers=(
-                Decimal("0.9"),
-                Decimal("1.8"),
-                Decimal("2.7"),
-                Decimal("3.6"),
-                Decimal("4.5"),
-            ),
-            proteins_tiers=(
-                Decimal("1.2"),
-                Decimal("1.6"),
-                Decimal("2.0"),
-                Decimal("2.4"),
-                Decimal("2.8"),
-            ),
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
             protein_cap_min_negative_points=11,
-            expected_units={
-                "energy_kj": "kJ",
-                "saturated_fat": "g",
-                "added_sugars": "g",
-                "sugars": "g",
-                "sodium": "g",
-                "fiber": "g",
-                "proteins": "g",
-            },
+            expected_units=_CORE_EXPECTED_UNITS,
             derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
             engine_family="beverage",
             profile_display_label="Juice (per 100 ml)",
             allows_total_sugars_fallback=False,
             requires_total_sugars_metric=True,
-            excludes_nns_beverages=True,
+            excludes_nns_beverages=False,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="fruit_juices_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="beverage",
+            profile_display_label="Juice (per 100 g declared)",
+            allows_total_sugars_fallback=False,
+            requires_total_sugars_metric=True,
+            excludes_nns_beverages=False,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
         ),
         ProfileThresholdSpecV3(
             profile_id="plain_drinking_water_100ml",
@@ -757,7 +896,7 @@ DEFAULT_PROFILE_REGISTRY_V3 = ProfileRegistrySnapshotV3(
             scale_spec=_OWL_PROVISIONAL_SCALE_V2,
             energy_kj_tiers=(),
             saturated_fat_tiers=(),
-            sodium_mg_tiers=tuple(Decimal(90 * i) for i in range(1, 11)),
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
             sugars_tiers=(),
             fiber_tiers=(),
             proteins_tiers=(),
@@ -779,6 +918,468 @@ DEFAULT_PROFILE_REGISTRY_V3 = ProfileRegistrySnapshotV3(
             allows_total_sugars_fallback=False,
             requires_total_sugars_metric=False,
         ),
+        ProfileThresholdSpecV3(
+            profile_id="plain_drinking_water_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=(),
+            saturated_fat_tiers=(),
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=(),
+            fiber_tiers=(),
+            proteins_tiers=(),
+            protein_cap_min_negative_points=None,
+            min_negative_dimensions=1,
+            min_total_dimensions=1,
+            forbid_grade_a_when_partial_negative=False,
+            expected_units={
+                "energy_kj": "kJ",
+                "saturated_fat": "g",
+                "added_sugars": "g",
+                "sugars": "g",
+                "sodium": "g",
+            },
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="beverage",
+            profile_display_label="Plain drinking water (per 100 g declared)",
+            requires_strict_zero_energy_macros=True,
+            allows_total_sugars_fallback=False,
+            requires_total_sugars_metric=False,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="dairy_yogurts_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="solid_core",
+            profile_display_label="Dairy yogurt (per 100 g)",
+            non_applicable_fiber=True,
+            applies_plain_dairy_lactose_attenuation=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="ice_cream_and_frozen_desserts_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="solid_core",
+            profile_display_label="Ice cream & frozen dessert (per 100 g)",
+            non_applicable_fiber=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="dairy_milk_100ml",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="dairy_plant_milk",
+            profile_display_label="Dairy milk (per 100 ml)",
+            non_applicable_fiber=True,
+            applies_plain_dairy_lactose_attenuation=True,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="dairy_milk_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="dairy_plant_milk",
+            profile_display_label="Dairy milk (per 100 g declared)",
+            non_applicable_fiber=True,
+            applies_plain_dairy_lactose_attenuation=True,
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="plant_milk_100ml",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="dairy_plant_milk",
+            profile_display_label="Plant-based milk (per 100 ml)",
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="plant_milk_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_BEV_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_BEV_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_BEV_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="dairy_plant_milk",
+            profile_display_label="Plant-based milk (per 100 g declared)",
+            nns_penalty_points=Decimal("12"),
+            policy_cap_warning="nns_penalty_applied",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="cheese_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="cheese",
+            profile_display_label="Cheese & fresh curd (per 100 g)",
+            non_applicable_fiber=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="oils_and_fats_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_FATS_OILS_SCALE_V3,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=tuple(Decimal(3 * i) for i in range(1, 11)),
+            saturated_fat_energy_kj_tiers=tuple(Decimal(120 * i) for i in range(1, 11)),
+            saturated_fat_ratio_tiers=(
+                Decimal("0.10"),
+                Decimal("0.16"),
+                Decimal("0.22"),
+                Decimal("0.28"),
+                Decimal("0.34"),
+                Decimal("0.40"),
+                Decimal("0.48"),
+                Decimal("0.56"),
+                Decimal("0.64"),
+                Decimal("0.72"),
+            ),
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=None,
+            min_negative_dimensions=2,
+            min_total_dimensions=2,
+            expected_units=_OIL_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="fats_nuts_seeds",
+            profile_display_label="Oils & solid fats (per 100 g)",
+            non_applicable_fiber=True,
+            excludes_protein_bonus=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="nuts_seeds_and_butters_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="fats_nuts_seeds",
+            profile_display_label="Nuts, seeds & nut butters (per 100 g)",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="animal_protein_mains_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="protein_mains",
+            profile_display_label="Meat, fish & eggs (per 100 g)",
+            non_applicable_fiber=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="processed_meat_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=None,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="protein_mains",
+            profile_display_label="Processed meat (per 100 g)",
+            non_applicable_fiber=True,
+            excludes_protein_bonus=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="plant_protein_mains_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="protein_mains",
+            profile_display_label="Plant-based protein (per 100 g)",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="prepared_meals_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="prepared_composite",
+            profile_display_label="Prepared meal (per 100 g)",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="soups_sauces_condiments_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="prepared_composite",
+            profile_display_label="Soup, sauce & condiment (per 100 g)",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="soups_sauces_condiments_100ml",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="prepared_composite",
+            profile_display_label="Soup, sauce & condiment (per 100 ml)",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="rehydrated_mixes_100ml",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="prepared_composite",
+            profile_display_label="Prepared dry mix & broth (per 100 ml as prepared)",
+            requires_as_prepared_input_set=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="rehydrated_mixes_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=11,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="prepared_composite",
+            profile_display_label="Prepared dry mix & broth (per 100 g as prepared)",
+            requires_as_prepared_input_set=True,
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="culinary_sweeteners_100g",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100g",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=None,
+            min_negative_dimensions=2,
+            min_total_dimensions=2,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="sweetener_ref",
+            profile_display_label="Sugar, honey & syrups (per 100 g)",
+            non_applicable_fiber=True,
+            zero_positive_points=True,
+            policy_max_score_override=Decimal("39.99"),
+            policy_cap_warning="culinary_sweetener_reference_cap_d_e",
+        ),
+        ProfileThresholdSpecV3(
+            profile_id="culinary_sweeteners_100ml",
+            profile_version="v3.0.0-provisional-launch",
+            basis="100ml",
+            calibration_status="provisional_launch",
+            scientific_approval_ref=None,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-PROVISIONAL",
+            scale_spec=_OWL_PROVISIONAL_SCALE_V2,
+            energy_kj_tiers=_SOLID_ENERGY_TIERS,
+            saturated_fat_tiers=_SAT_FAT_TIERS,
+            sodium_mg_tiers=_SODIUM_MG_TIERS,
+            sugars_tiers=_SOLID_SUGARS_TIERS,
+            fiber_tiers=_FIBER_TIERS,
+            proteins_tiers=_SOLID_PROTEINS_TIERS,
+            protein_cap_min_negative_points=None,
+            min_negative_dimensions=2,
+            min_total_dimensions=2,
+            expected_units=_CORE_EXPECTED_UNITS,
+            derived_target_specs=_PROVISIONAL_DERIVED_SPECS_V2,
+            engine_family="sweetener_ref",
+            profile_display_label="Sugar, honey & syrups (per 100 ml)",
+            non_applicable_fiber=True,
+            zero_positive_points=True,
+            policy_max_score_override=Decimal("39.99"),
+            policy_cap_warning="culinary_sweetener_reference_cap_d_e",
+        ),
     ),
 )
 
@@ -795,6 +1396,7 @@ _SOLIDS_EXCLUSIONS_V3: frozenset[str] = frozenset(
         "en:meat-preparations",
         "en:seafood",
         "en:fishes",
+        "en:eggs",
         "en:meat-alternatives",
         "en:sauces",
         "en:condiments",
@@ -826,14 +1428,23 @@ _SOLIDS_EXCLUSIONS_V3: frozenset[str] = frozenset(
         "en:nut-based-snacks",
         "en:nut-bars",
         "en:cereal-bars-with-nuts",
-        "en:curd-snacks",
         "en:frozen-bars",
         "en:ice-cream-candy-chocolate-bars",
         "en:coconut-milks",
+        "en:ice-creams",
         "en:ice-creams-and-sorbets",
         "en:sweeteners",
+        "en:honeys",
+        "en:sugars",
+        "en:syrups",
+        "en:molasses",
         "en:cocoa-and-chocolate-powders",
         "en:beverage-preparations",
+        "en:bouillons",
+        "en:broths",
+        "en:stocks",
+        "en:coffees",
+        "en:teas",
     }
 )
 
@@ -891,13 +1502,14 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                     "en:spices",
                     "en:herbs",
                     "en:herbs-and-spices",
+                    "en:seasonings",
                     "en:salt",
                     "en:salts",
                     "en:food-additives",
                 }
             ),
             policy_exclusion_reason="unprocessed_single_spices_herbs_salt_excluded",
-            rationale="Single culinary spices, herbs, salt, and food additives are outside per-100g grading.",
+            rationale="Single culinary spices, herbs, seasonings, salt, and food additives are outside per-100g grading.",
         ),
         CategoryDefinitionV3(
             category_id="policy_excluded_meal_kits",
@@ -921,7 +1533,15 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             ),
             mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
             excluded_child_tags=_SOLIDS_EXCLUSIONS_V3
-            | frozenset({"en:extruded-crispbreads", "en:crispbreads"}),
+            | frozenset(
+                {
+                    "en:extruded-crispbreads",
+                    "en:crispbreads",
+                    "en:dehydrated-soups",
+                    "en:instant-noodle-soups",
+                    "en:dried-meals",
+                }
+            ),
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
             rationale="Noodles and pasta as-sold per 100g with mandatory sodium, energy, and saturated fat.",
@@ -951,6 +1571,7 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             | frozenset({"en:extruded-crispbreads", "en:crispbreads"}),
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
+            specificity_priority=5,
             rationale="Chips, crisps, crackers, popcorn, and savoury snacks requiring energy, saturated fat, and sodium.",
         ),
         CategoryDefinitionV3(
@@ -1076,12 +1697,67 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             status="provisional_launch",
             profile_id="general_solid_foods_100g",
             required_basis="100g",
-            included_canonical_tags=frozenset({"en:yogurts", "en:non-dairy-yogurts"}),
+            included_canonical_tags=frozenset({"en:non-dairy-yogurts"}),
             mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
             excluded_child_tags=_SOLIDS_EXCLUSIONS_V3,
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
-            rationale="Spoonable dairy & plant yogurts evaluated under general solid profile per 100g.",
+            rationale="Spoonable plant-based yogurts evaluated per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_dairy_yogurts_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="dairy_yogurts_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {"en:yogurts", "en:plain-yogurts", "en:flavored-yogurts", "en:fruit-yogurts"}
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
+            excluded_child_tags=_SOLIDS_EXCLUSIONS_V3 | frozenset({"en:non-dairy-yogurts"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Spoonable dairy yogurts with non-applicable fiber and plain-dairy lactose attenuation.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_dairy_desserts_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="general_solid_foods_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {"en:dairy-desserts", "en:curd-snacks", "en:dairies"}
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
+            excluded_child_tags=_SOLIDS_EXCLUSIONS_V3
+            | frozenset({"en:yogurts", "en:non-dairy-yogurts"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=5,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Dairy desserts and chilled dairy snacks evaluated per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_ice_cream_and_frozen_desserts_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="ice_cream_and_frozen_desserts_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:ice-creams",
+                    "en:ice-creams-and-sorbets",
+                    "en:frozen-bars",
+                    "en:ice-cream-candy-chocolate-bars",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
+            excluded_child_tags=frozenset(),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=30,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Ice creams and frozen desserts strictly evaluated per 100g without density conversion.",
         ),
         CategoryDefinitionV3(
             category_id="provisional_fruit_solids_100g",
@@ -1151,6 +1827,7 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             status="provisional_launch",
             profile_id="non_dairy_beverages_100ml",
             required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "non_dairy_beverages_100g"},
             included_canonical_tags=frozenset(
                 {
                     "en:sodas",
@@ -1168,6 +1845,9 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                     "en:flavored-waters",
                     "en:flavored-sparkling-waters",
                     "en:vitamin-waters",
+                    "en:artificially-sweetened-beverages",
+                    "en:diet-beverages",
+                    "en:non-alcoholic-beverages",
                 }
             ),
             mandatory_negative_keys=("energy_kj", "sugars_metric"),
@@ -1181,8 +1861,9 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                 }
             ),
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=10,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
-            rationale="Soft drinks, iced teas, flavored/vitamin waters, and sweetened beverages (excludes plain/mineral sparkling water & NNS).",
+            rationale="Soft drinks, iced teas, flavored/vitamin waters, and NNS beverages with penalty-based NNS scoring.",
         ),
         CategoryDefinitionV3(
             category_id="provisional_fruit_juices_100ml",
@@ -1190,6 +1871,7 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             status="provisional_launch",
             profile_id="fruit_juices_100ml",
             required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "fruit_juices_100g"},
             included_canonical_tags=frozenset(
                 {
                     "en:fruit-juices",
@@ -1201,9 +1883,9 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                 }
             ),
             mandatory_negative_keys=("energy_kj", "sugars_metric"),
-            excluded_child_tags=_SOLIDS_EXCLUSIONS_V3
-            | frozenset({"en:artificially-sweetened-beverages", "en:diet-beverages"}),
+            excluded_child_tags=_SOLIDS_EXCLUSIONS_V3,
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
             rationale="Fruit/vegetable juices, nectars, smoothies, and coconut water scored on free/total sugars.",
         ),
@@ -1213,6 +1895,7 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
             status="provisional_launch",
             profile_id="plain_drinking_water_100ml",
             required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "plain_drinking_water_100g"},
             included_canonical_tags=frozenset(
                 {
                     "en:waters",
@@ -1239,19 +1922,314 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                 }
             ),
             allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
             provisional_policy_ref="OWL-LAUNCH-2026-V3-WAVE1",
             rationale="Plain still and carbonated mineral waters with sodium deduction above 90 mg/100ml.",
         ),
-        # Deferred categories awaiting dedicated profile calibration
+        # Stage 2B comprehensive human-edible category families
         CategoryDefinitionV3(
-            category_id="deferred_bouillons_and_compound_seasonings",
+            category_id="provisional_dairy_milks_100ml",
             domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
+            status="provisional_launch",
+            profile_id="dairy_milk_100ml",
+            required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "dairy_milk_100g"},
             included_canonical_tags=frozenset(
                 {
-                    "en:seasonings",
+                    "en:milks",
+                    "en:milks-liquid-and-powder",
+                    "en:dairy-drinks",
+                    "en:condensed-milks",
+                    "en:evaporated-milks",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
+            excluded_child_tags=frozenset(
+                {
+                    "en:milk-powders",
+                    "en:milk-substitutes",
+                    "en:plant-based-milk-alternatives",
+                    "en:plant-based-milks",
+                    "en:baby-foods",
+                    "en:infant-formulas",
+                    "en:plant-based-beverages-for-babies",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Liquid dairy milks and dairy drinks with plain-dairy lactose attenuation on declared label basis.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_plant_milks_100ml",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="plant_milk_100ml",
+            required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "plant_milk_100g"},
+            included_canonical_tags=frozenset(
+                {
+                    "en:plant-based-milks",
+                    "en:milk-substitutes",
+                    "en:plant-based-milk-alternatives",
+                    "en:coconut-milks",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sugars_metric"),
+            excluded_child_tags=frozenset(
+                {
+                    "en:baby-foods",
+                    "en:infant-formulas",
+                    "en:plant-based-beverages-for-babies",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=25,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Plant-based milk alternatives on declared label basis without dairy lactose attenuation.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_cheeses_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="cheese_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:cheeses",
+                    "en:fromages-blancs-petit-suisses-and-skyr",
+                    "en:cheese-substitutes",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset(),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Cheeses, cottage cheeses, quark, and skyr evaluated per 100g with non-applicable fiber.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_oils_and_fats_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="oils_and_fats_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:fats",
+                    "en:vegetable-oils",
+                    "en:olive-oils",
+                    "en:butters",
+                    "en:margarines",
+                    "en:spreadable-fats",
+                    "en:creams",
+                }
+            ),
+            mandatory_negative_keys=("saturated_fat",),
+            excluded_child_tags=frozenset({"en:nut-butters", "en:legume-butters"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=25,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Cooking oils, butter, creams, and spreading fats strictly per 100g using saturated-fat energy and ratio.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_nuts_seeds_and_butters_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="nuts_seeds_and_butters_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:nuts",
+                    "en:nuts-and-their-products",
+                    "en:peanuts",
+                    "en:nut-butters",
+                    "en:legume-butters",
+                    "en:oilseed-purees",
+                    "en:nut-based-snacks",
+                    "en:nut-bars",
+                    "en:cereal-bars-with-nuts",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset({"en:vegetable-oils", "en:olive-oils"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Whole nuts, peanuts, nut bars, and nut/seed butters per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_seeds_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="nuts_seeds_and_butters_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset({"en:seeds"}),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset(
+                {
+                    "en:vegetable-oils",
+                    "en:olive-oils",
+                    "en:legumes",
+                    "en:breads",
+                    "en:cereals-and-their-products",
+                    "en:pastries",
+                    "en:biscuits",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=15,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Standalone edible oilseeds (pumpkin, chia, sunflower, flax, sesame) per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_processed_meats_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="processed_meat_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:prepared-meats",
+                    "en:sausages",
+                    "en:hams",
+                    "en:bacons",
+                    "en:salamis",
+                    "en:charcuteries",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset({"en:meat-alternatives"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=30,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Cured and processed meats per 100g with protein bonus excluded.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_animal_protein_mains_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="animal_protein_mains_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:meats-and-their-products",
+                    "en:meats",
+                    "en:meat-preparations",
+                    "en:seafood",
+                    "en:fishes",
+                    "en:eggs",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset(
+                {
+                    "en:prepared-meats",
+                    "en:sausages",
+                    "en:hams",
+                    "en:bacons",
+                    "en:salamis",
+                    "en:charcuteries",
+                    "en:meat-alternatives",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Unprocessed meats, poultry, seafood, fish, and eggs per 100g with non-applicable fiber.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_plant_protein_mains_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="plant_protein_mains_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {"en:meat-alternatives", "en:tofus", "en:tempehs", "en:seitans"}
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset(
+                {"en:cheeses", "en:cheese-substitutes", "en:sliced-cheese-substitutes"}
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=20,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Tofu, tempeh, and plant-based protein mains per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_prepared_meals_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="prepared_meals_100g",
+            required_basis="100g",
+            included_canonical_tags=frozenset(
+                {
+                    "en:meals",
+                    "en:prepared-meals",
+                    "en:pizzas-pies-and-quiches",
+                    "en:sandwiches",
+                    "en:pasta-dishes",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "saturated_fat", "sodium"),
+            excluded_child_tags=frozenset({"en:dried-products-to-be-rehydrated"}),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=15,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Ready meals, sandwiches, pizzas, and composite dishes per 100g.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_soups_sauces_condiments_100g",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="soups_sauces_condiments_100g",
+            required_basis="100g",
+            alternate_basis_profile_ids={"100ml": "soups_sauces_condiments_100ml"},
+            included_canonical_tags=frozenset(
+                {
+                    "en:soups",
+                    "en:sauces",
+                    "en:condiments",
+                    "en:salted-spreads",
+                    "en:pasta-sauces",
+                    "en:dressings",
+                    "en:ketchups",
+                    "en:mayonnaises",
+                    "en:mustards",
+                }
+            ),
+            mandatory_negative_keys=("energy_kj", "sodium"),
+            excluded_child_tags=frozenset(
+                {
+                    "en:dried-products-to-be-rehydrated",
+                    "en:dehydrated-soups",
+                    "en:bouillons",
+                    "en:bouillon-cubes",
+                    "en:broths",
+                    "en:stocks",
+                    "en:spices",
+                    "en:herbs",
+                    "en:herbs-and-spices",
+                    "en:salts",
+                }
+            ),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=10,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Ready-to-eat soups, sauces, dressings, and savory condiments on declared label basis.",
+        ),
+        CategoryDefinitionV3(
+            category_id="provisional_rehydrated_mixes_100ml",
+            domain="human_edible",
+            status="provisional_launch",
+            profile_id="rehydrated_mixes_100ml",
+            required_basis="100ml",
+            alternate_basis_profile_ids={"100g": "rehydrated_mixes_100g"},
+            included_canonical_tags=frozenset(
+                {
+                    "en:dehydrated-soups",
+                    "en:instant-noodle-soups",
+                    "en:dried-meals",
                     "en:bouillons",
                     "en:bouillon-cubes",
                     "en:bouillon-pots",
@@ -1261,113 +2239,50 @@ DEFAULT_CATEGORY_REGISTRY_V3 = CategoryRegistrySnapshotV3(
                     "en:stocks",
                     "en:cocoa-and-chocolate-powders",
                     "en:beverage-preparations",
+                    "en:milk-powders",
                     "en:coffees",
                     "en:teas",
-                    "en:sweeteners",
+                    "en:drink-powders",
+                    "en:instant-beverages",
+                    "en:dry-mixes",
                 }
             ),
-            rationale="Dry bouillons, compound seasonings, cocoa/beverage mixes, and pure sweeteners deferred.",
+            mandatory_negative_keys=("energy_kj",),
+            excluded_child_tags=frozenset(),
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=35,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Dehydrated mixes, bouillons, and drink powders scored ONLY when verified OFF v3.6 as_prepared nutrition exists.",
         ),
         CategoryDefinitionV3(
-            category_id="deferred_sauces_condiments_and_meats",
+            category_id="provisional_culinary_sweeteners_100g",
             domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
+            status="provisional_launch",
+            profile_id="culinary_sweeteners_100g",
             required_basis="100g",
+            alternate_basis_profile_ids={"100ml": "culinary_sweeteners_100ml"},
             included_canonical_tags=frozenset(
                 {
-                    "en:meals",
-                    "en:prepared-meals",
-                    "en:pizzas-pies-and-quiches",
-                    "en:sandwiches",
-                    "en:soups",
-                    "en:meats-and-their-products",
-                    "en:meats",
-                    "en:prepared-meats",
-                    "en:meat-preparations",
-                    "en:seafood",
-                    "en:fishes",
-                    "en:meat-alternatives",
-                    "en:sauces",
-                    "en:condiments",
-                    "en:salted-spreads",
-                    "en:pasta-sauces",
-                    "en:pasta-dishes",
+                    "en:sweeteners",
+                    "en:honeys",
+                    "en:sugars",
+                    "en:syrups",
+                    "en:molasses",
                 }
             ),
-            rationale="Sauces, condiments, meats, seafood, prepared meals, and soups deferred until policy finalization.",
-        ),
-        CategoryDefinitionV3(
-            category_id="deferred_dairy_milks_and_cheeses",
-            domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
-            included_canonical_tags=frozenset(
+            mandatory_negative_keys=("energy_kj", "sugars_metric"),
+            excluded_child_tags=frozenset(
                 {
-                    "en:milks",
-                    "en:milks-liquid-and-powder",
-                    "en:milk-powders",
-                    "en:condensed-milks",
-                    "en:evaporated-milks",
-                    "en:dairy-drinks",
-                    "en:creams",
-                    "en:plant-based-milks",
-                    "en:milk-substitutes",
-                    "en:plant-based-milk-alternatives",
-                    "en:cheeses",
-                    "en:fromages-blancs-petit-suisses-and-skyr",
-                    "en:cheese-substitutes",
-                    "en:ice-creams",
-                    "en:ice-creams-and-sorbets",
+                    "en:artificially-sweetened-beverages",
+                    "en:diet-beverages",
+                    "en:beverage-preparations",
+                    "en:sodas",
                 }
             ),
-            rationale="Dairy/plant milk beverages, cheeses, creams, and ice creams deferred.",
-        ),
-        CategoryDefinitionV3(
-            category_id="deferred_other_dairy_desserts",
-            domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
-            included_canonical_tags=frozenset({"en:dairies", "en:dairy-desserts"}),
-            excluded_child_tags=frozenset({"en:yogurts", "en:non-dairy-yogurts"}),
-            rationale="Dairy desserts (excluding yogurts) deferred for dedicated dessert/dairy calibration.",
-        ),
-        CategoryDefinitionV3(
-            category_id="deferred_fats_oils_nuts_and_butters",
-            domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
-            included_canonical_tags=frozenset(
-                {
-                    "en:fats",
-                    "en:vegetable-oils",
-                    "en:butters",
-                    "en:margarines",
-                    "en:spreadable-fats",
-                    "en:nuts",
-                    "en:nuts-and-their-products",
-                    "en:nut-butters",
-                    "en:legume-butters",
-                    "en:oilseed-purees",
-                    "en:nut-based-snacks",
-                    "en:nut-bars",
-                    "en:cereal-bars-with-nuts",
-                }
-            ),
-            rationale="Fats, oils, nuts, nut-bars, and nut/legume/seed butters deferred pending saturates-ratio calibration.",
-        ),
-        CategoryDefinitionV3(
-            category_id="deferred_oilseeds",
-            domain="human_edible",
-            status="scientific_review",
-            profile_id=None,
-            required_basis=None,
-            included_canonical_tags=frozenset({"en:seeds"}),
-            excluded_child_tags=frozenset({"en:legumes", "en:breads"}),
-            rationale="Oilseeds deferred pending dedicated calibration (excludes culinary legumes).",
+            allowed_tag_sources=_PROVISIONAL_ALLOWED_SOURCES_V2,
+            specificity_priority=30,
+            provisional_policy_ref="OWL-LAUNCH-2026-V3-STAGE2B",
+            rationale="Pure sugars, honey, syrups, and molasses capped to Grade D/E culinary reference band.",
         ),
     ),
 )

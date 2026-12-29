@@ -8,6 +8,7 @@ import time
 import uuid
 from asyncio import Lock
 from collections import OrderedDict
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -85,7 +86,7 @@ from app.services.scoring.types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+    from collections.abc import AsyncIterator, Callable, Sequence
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -487,6 +488,7 @@ class ProductLookupResult:
     cache_status: LookupCacheStatus
     stale_reason: str | None = None
     scoring: ProductLookupScoring | None = None
+    categories_tags: tuple[str, ...] = ()
 
     def field_states_dict(self) -> dict[str, str]:
         """Return a fresh mutable dictionary copy of normalized product field states."""
@@ -790,6 +792,7 @@ def build_lookup_result_from_normalized(
         cache_status=cache_status,
         stale_reason=stale_reason,
         scoring=scoring,
+        categories_tags=normalized.categories_tags,
     )
 
 
@@ -935,6 +938,21 @@ def build_lookup_result_from_models(
     )
     field_states = tuple(sorted((str(k), str(v)) for k, v in product.field_states.items()))
 
+    raw_payload_obj = (
+        source_record.raw_payload if isinstance(source_record.raw_payload, Mapping) else {}
+    )
+    product_slice = (
+        raw_payload_obj.get("product")
+        if isinstance(raw_payload_obj.get("product"), Mapping)
+        else {}
+    )
+    raw_cats = product_slice.get("categories_tags") if isinstance(product_slice, Mapping) else None
+    extracted_categories: tuple[str, ...] = (
+        tuple(sorted({item.strip() for item in raw_cats if isinstance(item, str) and item.strip()}))
+        if isinstance(raw_cats, (list, tuple))
+        else ()
+    )
+
     return ProductLookupResult(
         gtin14=product.gtin14,
         barcode=product.barcode,
@@ -980,6 +998,7 @@ def build_lookup_result_from_models(
             product.current_scoring_result if scoring_exposed else None,
             exposed=scoring_exposed,
         ),
+        categories_tags=extracted_categories,
     )
 
 

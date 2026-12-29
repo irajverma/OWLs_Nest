@@ -160,14 +160,18 @@ async def test_live_lifespan_http_to_postgres_cache_hit_and_shutdown(
     transport = httpx.MockTransport(off_handler)
     mocked_upstream_http = real_async_client_cls(transport=transport, follow_redirects=False)
 
+    real_base_getaddrinfo = asyncio.BaseEventLoop.getaddrinfo
+
     async def fake_getaddrinfo(
-        _self: object,
-        _host: str,
-        port: int,
-        *_args: object,
-        **_kwargs: object,
+        loop_self: asyncio.BaseEventLoop,
+        host: Any,
+        port: Any,
+        *args: Any,
+        **kwargs: Any,
     ) -> list[Any]:
-        return [(2, 1, 6, "", ("213.36.253.178", port))]
+        if isinstance(host, str) and "openfoodfacts.org" in host:
+            return [(2, 1, 6, "", ("213.36.253.178", port))]
+        return await real_base_getaddrinfo(loop_self, host, port, *args, **kwargs)
 
     app.dependency_overrides.clear()
     with (
@@ -175,7 +179,7 @@ async def test_live_lifespan_http_to_postgres_cache_hit_and_shutdown(
             "app.integrations.open_food_facts.client.httpx.AsyncClient",
             return_value=mocked_upstream_http,
         ),
-        patch.object(asyncio.AbstractEventLoop, "getaddrinfo", new=fake_getaddrinfo),
+        patch.object(asyncio.BaseEventLoop, "getaddrinfo", new=fake_getaddrinfo),
     ):
         async with app.router.lifespan_context(app):
             service_instance = app.state.product_lookup_service

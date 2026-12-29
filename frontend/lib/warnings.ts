@@ -347,12 +347,11 @@ export function buildConsumerWarnings(product: ProductResponse): ConsumerWarning
     .join(" ");
   const searchCorpus = `${combinedRawIngredients} ${nodeSearchText}`;
 
-  if (
+  const hasNnsScoringSignal =
     product.scoring?.withholding_reason === "non_nutritive_sweeteners_not_scored" ||
-    NNS_PATTERN.test(searchCorpus)
-  ) {
-    const isWithheldByGate =
-      product.scoring?.withholding_reason === "non_nutritive_sweeteners_not_scored";
+    (product.scoring?.warnings?.includes("nns_penalty_applied") ?? false);
+
+  if (hasNnsScoringSignal || NNS_PATTERN.test(searchCorpus)) {
     warnings.push({
       id: "ingredient-artificial-sweeteners",
       category: "ingredient",
@@ -360,8 +359,8 @@ export function buildConsumerWarnings(product: ProductResponse): ConsumerWarning
       title: "Artificial or non-nutritive sweeteners",
       detail:
         "Contains non-nutritive sweeteners (such as E950–E969, sucralose, aspartame, or steviol glycosides).",
-      evidenceType: isWithheldByGate ? "source_reported" : "inferred",
-      evidenceLabel: isWithheldByGate
+      evidenceType: hasNnsScoringSignal ? "source_reported" : "inferred",
+      evidenceLabel: hasNnsScoringSignal
         ? "Community-reported"
         : "Detected in ingredients",
     });

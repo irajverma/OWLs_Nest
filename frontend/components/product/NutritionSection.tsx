@@ -209,7 +209,7 @@ export function NutritionSection({
           <DisclosureSection
             title="View full nutrition details"
             subtitle="Complete nutrition facts across available serving sizes"
-            defaultOpen={false}
+            defaultOpen={scoring === null || !scoring.scoreable}
           >
             <div className="space-y-5 pt-1">
               {tabOptions.length > 0 && (

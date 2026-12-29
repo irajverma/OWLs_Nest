@@ -497,7 +497,7 @@ def test_benchmark_all_13_production_products() -> None:
     assert energy_drink.result.scoreable is False
     assert energy_drink.result.withholding_reason == "insufficient_classification_evidence"
 
-    # 12. Pizza Chilli Flakes -> deferred condiment category
+    # 12. Pizza Chilli Flakes -> active condiments profile withholds estimate-only energy
     chilli_flakes = _eval_v3_raw(
         _v36_payload(
             code="8906066206191",
@@ -508,7 +508,7 @@ def test_benchmark_all_13_production_products() -> None:
         )
     )
     assert chilli_flakes.result.scoreable is False
-    assert chilli_flakes.result.withholding_reason == "category_pending_scientific_review"
+    assert chilli_flakes.result.withholding_reason == "only_estimated_nutrition_available"
 
     # 13. Hershey's empty stub -> withheld
     hersheys = _eval_v3_raw(_v36_payload(code="8901071701938", categories_tags=None))
@@ -618,7 +618,7 @@ def test_newly_supported_and_deferred_categories() -> None:
     assert water.result.score == Decimal("80.00")
     assert water.result.grade == "A"
 
-    # NNS Diet Soda -> withheld
+    # NNS Diet Soda -> receives dedicated penalty-based score strictly below plain water
     diet_soda = _eval_v3_raw(
         _v36_payload(
             code="0012345678929",
@@ -639,22 +639,29 @@ def test_newly_supported_and_deferred_categories() -> None:
             ],
         )
     )
-    assert diet_soda.result.scoreable is False
-    assert diet_soda.result.withholding_reason == "non_nutritive_sweeteners_not_scored"
+    assert diet_soda.result.scoreable is True
+    assert "nns_penalty_applied" in diet_soda.result.warnings
+    assert diet_soda.result.score is not None and diet_soda.result.score < Decimal("80.00")
+    assert diet_soda.result.grade != "A"
 
-    # Deferred: Dairy milks, cheeses, olive oil
-    for cat_tag in ("en:milks", "en:cheeses", "en:vegetable-oils"):
-        deferred = _eval_v3_raw(
+    # Stage 2B active families (milk, cheese, oils) still withhold when mandatory facts are missing
+    for cat_tag, expected_reason in (
+        ("en:milks", "missing_mandatory_category_nutrient"),
+        ("en:cheeses", "missing_mandatory_category_nutrient"),
+        ("en:vegetable-oils", "missing_mandatory_category_nutrient"),
+    ):
+        sparse = _eval_v3_raw(
             _v36_payload(
                 code="0012345678936",
+                per="100g",
                 categories_tags=[cat_tag],
                 ts_cats={"packaging": {"tags": [cat_tag]}},
                 agg_nutrients={"energy-kj": {"value": "250", "unit": "kJ", "source": "packaging"}},
-                input_sets=[_pack_set({"energy-kj": ("250", "kJ")})],
+                input_sets=[_pack_set({"energy-kj": ("250", "kJ")}, per="100g")],
             )
         )
-        assert deferred.result.scoreable is False
-        assert deferred.result.withholding_reason == "category_pending_scientific_review"
+        assert sparse.result.scoreable is False
+        assert sparse.result.withholding_reason == expected_reason
 
 
 # ---------------------------------------------------------------------------

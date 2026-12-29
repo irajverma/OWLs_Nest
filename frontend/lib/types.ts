@@ -161,6 +161,7 @@ export interface ProductIdentityResponse {
   primary_lang: string | null;
   countries_tags: string[];
   languages_tags: string[];
+  categories_tags?: string[];
 }
 
 export interface NutritionValueResponse {

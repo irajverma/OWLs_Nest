@@ -1231,6 +1231,14 @@ export function parseProductResponse(payload: unknown): ProductResponse {
         payload.identity.languages_tags,
         "identity.languages_tags"
       ),
+      categories_tags:
+        payload.identity.categories_tags === undefined ||
+        payload.identity.categories_tags === null
+          ? []
+          : asStringArray(
+              payload.identity.categories_tags,
+              "identity.categories_tags"
+            ),
     },
     nutrition: {
       facts: payload.nutrition.facts.map((item, idx) =>

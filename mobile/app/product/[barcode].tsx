@@ -28,6 +28,7 @@ import { useAppState } from "../../src/context/AppStateContext";
 import { fetchProductByBarcode } from "../../src/lib/api";
 import {
   formatAllergensSummary,
+  formatCategoryTagsForDisplay,
   formatDataQualitySummary,
   formatDisplayDecimal,
   formatIngredients,
@@ -38,6 +39,7 @@ import { buildPersonalizedInsights } from "../../src/lib/personalization";
 import {
   buildGaugeDisplayModel,
   buildNutritionBasisSections,
+  buildOptionalNutritionHighlights,
   buildScoreInterpretation,
   formatCacheStatusLabel,
   formatIsoTimestamp,
@@ -73,6 +75,7 @@ export default function ProductDetailScreen() {
     setLoading(false);
 
     if (res.ok) {
+      setShowFullNutrition(!res.product.scoring?.scoreable);
       const scoringSummary = formatScoringSummary(res.product.scoring);
       await recordScan({
         barcode: res.product.barcode,
@@ -195,6 +198,10 @@ export default function ProductDetailScreen() {
     scoringSummary,
     preferences
   );
+  const optionalHighlights = buildOptionalNutritionHighlights(
+    product.nutrition,
+    scoringSummary
+  );
 
   const needsReview =
     dataQuality.errors.length > 0 ||
@@ -261,6 +268,23 @@ export default function ProductDetailScreen() {
                   ? ` · ${product.identity.quantity_text}`
                   : ""}
               </Text>
+              {formatCategoryTagsForDisplay(product.identity.categories_tags).length > 0 ? (
+                <View style={[styles.coveragePillRow, { justifyContent: "flex-start", marginTop: 4 }]}>
+                  {formatCategoryTagsForDisplay(product.identity.categories_tags).map((cat) => (
+                    <View
+                      key={cat}
+                      style={[
+                        styles.provisionalBadge,
+                        { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.provisionalBadgeText, { color: colors.foreground }]}>
+                        {cat}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
           </View>
 
@@ -441,6 +465,67 @@ export default function ProductDetailScreen() {
 
         {/* 3. Top Personalized Highlights + Expandable Nutrition Overview */}
         <PersonalizedInsightsCard insights={topInsights} />
+
+        {optionalHighlights.length > 0 ? (
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              Additional nutrition details
+            </Text>
+            <View style={styles.highlightGrid}>
+              {optionalHighlights.map((tile) => (
+                <View
+                  key={tile.nutrientKey}
+                  style={[
+                    styles.highlightTile,
+                    {
+                      backgroundColor:
+                        tile.tone === "warning" ? colors.warningBg : colors.surfaceSubtle,
+                      borderColor:
+                        tile.tone === "warning" ? colors.warningBorder : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.highlightLabel,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    {tile.label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.highlightVal,
+                      {
+                        color:
+                          tile.tone === "warning"
+                            ? colors.warningFg
+                            : colors.foreground,
+                      },
+                    ]}
+                  >
+                    {tile.valueText}
+                  </Text>
+                  {tile.detailText ? (
+                    <Text
+                      style={[
+                        styles.nutritionOrigin,
+                        { color: colors.mutedForeground },
+                      ]}
+                    >
+                      {tile.detailText}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         <View
           style={[

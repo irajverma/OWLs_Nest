@@ -5,7 +5,9 @@ import { fetchProductByBarcode, parseProductResponse } from "../src/lib/api";
 import { safeValidateBarcode } from "../src/lib/barcode";
 import { buildPairwiseComparison } from "../src/lib/compare";
 import {
+  formatCategoryTagsForDisplay,
   formatIngredients,
+  formatNutrientLabel,
   formatScoreOutOf10,
   formatScoringSummary,
   getWithholdingReasonExplanation,
@@ -21,6 +23,7 @@ import {
 } from "../src/lib/personalization";
 import {
   buildGaugeDisplayModel,
+  buildOptionalNutritionHighlights,
   buildScoreInterpretation,
   getProductErrorPresentation,
 } from "../src/lib/product-view";
@@ -887,5 +890,150 @@ test("mobile policy-cap disclosure, point explanationSummary, and generic fallba
   assert.equal(
     missingInterp.body.includes("calories, saturated fat, added sugars, sodium, fiber, and protein"),
     false
+  );
+});
+
+test("Stage 2B mobile helpers format category chips, caffeine/cholesterol labels, and Stage 2B profile labels", () => {
+  assert.deepEqual(
+    formatCategoryTagsForDisplay(["en:food", "en:dairy-milks", "en:whole-milks"]),
+    ["Dairy milks", "Whole milks"]
+  );
+  assert.equal(formatNutrientLabel("caffeine"), "Caffeine");
+  assert.equal(formatNutrientLabel("cholesterol"), "Cholesterol");
+  const oilSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "oils_and_fats_100g",
+    engine_family: "fats_nuts_seeds",
+    scoreability_tier: "reliable",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "68.00",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [],
+    negative_points: 6,
+    positive_points_min: 0,
+    positive_points_max: 0,
+    protein_capped: false,
+    computed_at: "2026-12-29T12:00:00Z",
+    disclaimer: "Provisional",
+  });
+  assert.equal(oilSummary.profileLabel, "Oils & solid fats (per 100 g)");
+});
+
+test("Stage 2B mobile NNS penalty signal, caffeine/cholesterol highlights, and non-NNS negative check", () => {
+  const nnsBeverage = makeSampleProduct({
+    ingredients: [],
+    nutrition: {
+      facts: [
+        {
+          nutrient_key: "caffeine",
+          basis: "100ml",
+          value: "0.0320",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.032",
+          raw_unit: "g",
+          issue: null,
+        },
+        {
+          nutrient_key: "cholesterol",
+          basis: "100ml",
+          value: "0.0150",
+          reported_value: null,
+          unit: "g",
+          data_state: "known",
+          value_origin: "declared",
+          source_name: "open_food_facts",
+          raw_value_text: "0.015",
+          raw_unit: "g",
+          issue: null,
+        },
+      ],
+      missing_fields: [],
+    },
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "non_dairy_beverages_100ml",
+      engine_family: "beverage",
+      scoreability_tier: "reliable",
+      basis: "100ml",
+      sugar_basis: "added_sugars",
+      is_interval: false,
+      score: "56.00",
+      score_min: null,
+      score_max: null,
+      grade: "C",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: [],
+      warnings: ["nns_penalty_applied"],
+      negative_points: 12,
+      positive_points_min: 0,
+      positive_points_max: 0,
+      protein_capped: false,
+      computed_at: "2026-12-29T12:00:00Z",
+      disclaimer: "Provisional",
+    },
+  });
+
+  const warnings = buildConsumerWarnings(nnsBeverage);
+  const nnsWarning = warnings.find(
+    (w) => w.id === "ingredient-artificial-sweeteners"
+  );
+  assert.ok(nnsWarning);
+  assert.equal(nnsWarning.evidenceType, "source_reported");
+  assert.ok(warnings.some((w) => w.id === "nutrient-high-caffeine"));
+
+  const summary = formatScoringSummary(nnsBeverage.scoring);
+  const highlights = buildOptionalNutritionHighlights(
+    nnsBeverage.nutrition,
+    summary
+  );
+  assert.deepEqual(
+    highlights.map((h) => [h.label, h.valueText]),
+    [
+      ["Caffeine", "0.032 g"],
+      ["Cholesterol", "0.015 g"],
+    ]
+  );
+
+  const insights = buildPersonalizedInsights(nnsBeverage, summary, {
+    onboardingCompleted: true,
+    interests: ["caffeine_conscious"],
+    updatedAt: "2026-12-29T12:00:00Z",
+  });
+  assert.equal(insights[0].id, "sweeteners_alerts");
+  assert.equal(insights[0].valueText, "Non-nutritive sweeteners");
+  assert.equal(insights[1].id, "caffeine");
+  assert.equal(insights[1].valueText, "0.032 g");
+
+  // Unrated regular beverage without NNS warnings/ingredients must stay negative on NNS
+  const plainMissingBev = makeSampleProduct({
+    ingredients: [],
+    scoring: null,
+  });
+  assert.equal(
+    buildConsumerWarnings(plainMissingBev).some(
+      (w) => w.id === "ingredient-artificial-sweeteners"
+    ),
+    false
+  );
+  assert.equal(
+    buildOptionalNutritionHighlights(plainMissingBev.nutrition, formatScoringSummary(null))
+      .length,
+    0
   );
 });
