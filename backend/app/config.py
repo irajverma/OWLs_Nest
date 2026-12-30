@@ -10,7 +10,7 @@ import ipaddress
 from typing import Literal, Self
 from urllib.parse import parse_qs, urlsplit
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -80,6 +80,18 @@ class Settings(BaseSettings):
     scoring_v36_engine_version: Literal["v1.1.0", "v2.0.0", "v3.0.0"] = "v2.0.0"
 
     # ------------------------------------------------------------------
+    # AI-Assisted Scoring Fallback (Phase A — disabled by default)
+    # ------------------------------------------------------------------
+    ai_scoring_enabled: bool = False
+    ai_scoring_provider: Literal["gemini"] = "gemini"
+    ai_scoring_model_id: str = "gemini-3.5-flash-lite"
+    ai_scoring_api_key: SecretStr | None = None
+    ai_scoring_base_url: str = "https://generativelanguage.googleapis.com"
+    ai_scoring_timeout_seconds: float = 3.5
+    ai_scoring_max_requests_per_minute: int = 30
+    ai_scoring_daily_max_calls: int = 1000
+
+    # ------------------------------------------------------------------
     # M4 Stage A HTTP Ingress Rate Limiting & Reverse-Proxy Trust
     # ------------------------------------------------------------------
     http_rate_limit_enabled: bool = True
@@ -105,6 +117,32 @@ class Settings(BaseSettings):
             raise ValueError("http_rate_limit_per_minute must be >= 1.")
         if self.http_rate_limit_max_clients < 1:
             raise ValueError("http_rate_limit_max_clients must be >= 1.")
+        if self.ai_scoring_timeout_seconds <= 0 or self.ai_scoring_timeout_seconds > 30:
+            raise ValueError("ai_scoring_timeout_seconds must be in (0, 30].")
+        if self.ai_scoring_max_requests_per_minute < 1:
+            raise ValueError("ai_scoring_max_requests_per_minute must be >= 1.")
+        if self.ai_scoring_daily_max_calls < 1:
+            raise ValueError("ai_scoring_daily_max_calls must be >= 1.")
+        parsed_ai_url = urlsplit(self.ai_scoring_base_url)
+        if (
+            parsed_ai_url.scheme.lower() != "https"
+            or parsed_ai_url.hostname is None
+            or parsed_ai_url.hostname.lower() != "generativelanguage.googleapis.com"
+            or parsed_ai_url.username is not None
+            or parsed_ai_url.password is not None
+            or parsed_ai_url.port not in (None, 443)
+            or parsed_ai_url.path not in ("", "/")
+            or parsed_ai_url.query
+            or parsed_ai_url.fragment
+        ):
+            raise ValueError(
+                "ai_scoring_base_url must be https://generativelanguage.googleapis.com."
+            )
+        if self.ai_scoring_enabled and (
+            self.ai_scoring_api_key is None
+            or not self.ai_scoring_api_key.get_secret_value().strip()
+        ):
+            raise ValueError("ai_scoring_api_key is required when ai_scoring_enabled=True.")
         # Validate CIDR formatting upfront even outside production
         _ = self.trusted_proxy_networks
 

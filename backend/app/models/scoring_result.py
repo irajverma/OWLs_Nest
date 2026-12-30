@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.ai_scoring_evaluation import AiScoringEvaluation
     from app.models.product import Product
     from app.models.source_record import ProductSourceRecord
 
@@ -152,6 +153,19 @@ class ScoringResultRecord(Base):
             name="ck_scoring_results_score_ceiling_range",
         ),
         CheckConstraint(
+            "evaluation_pathway IN ('deterministic', 'ai_assisted')",
+            name="ck_scoring_results_evaluation_pathway",
+        ),
+        CheckConstraint(
+            "(evaluation_pathway = 'deterministic' AND ai_evaluation_id IS NULL "
+            "AND ai_methodology_version IS NULL) "
+            "OR "
+            "(evaluation_pathway = 'ai_assisted' AND ai_evaluation_id IS NOT NULL "
+            "AND ai_methodology_version IS NOT NULL)",
+            name="ck_scoring_results_ai_pathway_consistency",
+        ),
+        Index("ix_scoring_results_ai_evaluation_id", "ai_evaluation_id"),
+        CheckConstraint(
             "("
             "scoreable = false "
             "AND withholding_reason IS NOT NULL "
@@ -261,6 +275,23 @@ class ScoringResultRecord(Base):
     score_floor: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     score_ceiling: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     explanation_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evaluation_pathway: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="deterministic",
+        server_default=text("'deterministic'"),
+    )
+    ai_evaluation_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey(
+            "ai_scoring_evaluations.id",
+            ondelete="RESTRICT",
+            name="fk_scoring_results_ai_evaluation_id",
+            use_alter=True,
+        ),
+        nullable=True,
+    )
+    ai_methodology_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     input_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -276,4 +307,8 @@ class ScoringResultRecord(Base):
     source_record: Mapped["ProductSourceRecord | None"] = relationship(
         "ProductSourceRecord",
         foreign_keys=[source_record_id],
+    )
+    ai_evaluation: Mapped["AiScoringEvaluation | None"] = relationship(
+        "AiScoringEvaluation",
+        foreign_keys=[ai_evaluation_id],
     )

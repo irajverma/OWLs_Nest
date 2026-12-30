@@ -12,7 +12,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import pool, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 import app.models  # noqa: F401
@@ -29,10 +29,10 @@ def _alembic_config() -> Config:
 
 
 def test_alembic_has_single_head_revision() -> None:
-    """Verify migration graph has single head 0006 chained cleanly from 0001 -> ... -> 0006."""
+    """Verify migration graph has single head 0007 chained cleanly from 0001 -> ... -> 0007."""
     script = ScriptDirectory.from_config(_alembic_config())
     heads = script.get_heads()
-    assert heads == ["0006"]
+    assert heads == ["0007"]
     rev_0001 = script.get_revision("0001")
     assert rev_0001 is not None
     assert rev_0001.down_revision is None
@@ -62,6 +62,11 @@ def test_alembic_has_single_head_revision() -> None:
     assert rev_0006 is not None
     assert rev_0006.down_revision == "0005"
     assert Path(rev_0006.path).name == "0006_scoring_v3.py"
+
+    rev_0007 = script.get_revision("0007")
+    assert rev_0007 is not None
+    assert rev_0007.down_revision == "0006"
+    assert Path(rev_0007.path).name == "0007_ai_scoring_fallback.py"
 
 
 def test_alembic_offline_upgrade_and_downgrade_sql(
@@ -95,15 +100,35 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
         "ck_scoring_results_classification_domain",
         "ck_scoring_results_policy_status",
         "fk_products_current_scoring_result_id",
+        "ck_ai_eval_status",
+        "ck_ai_budget_window_kind",
+        "ck_scoring_results_evaluation_pathway",
+        "ck_scoring_results_ai_pathway_consistency",
+        "fk_scoring_results_ai_evaluation_id",
     ):
         assert constraint_name in up_sql
 
+    assert "CREATE TRIGGER tr_ai_scoring_evaluations_immutable" in up_sql
+    assert "CREATE TRIGGER tr_scoring_results_ai_no_update" in up_sql
+    assert "CREATE TRIGGER tr_scoring_results_ai_no_delete" in up_sql
+    assert "CREATE TRIGGER tr_products_ai_audit_cascade_order" in up_sql
     assert "ALTER COLUMN value_numeric TYPE NUMERIC" in up_sql
     assert "ADD CONSTRAINT ck_product_nutrition_value_magnitude" in up_sql
     assert "ADD COLUMN classification_domain VARCHAR(32)" in up_sql
     assert "ADD COLUMN registry_hash CHAR(64)" in up_sql
     assert "ADD COLUMN direct_coverage_percent NUMERIC(5, 2)" in up_sql
     assert "ADD COLUMN explanation_summary TEXT" in up_sql
+    assert "ADD COLUMN evaluation_pathway VARCHAR(16)" in up_sql
+
+    command.downgrade(_alembic_config(), "0007:0006", sql=True)
+    down_0007_sql = capsys.readouterr().out
+    assert "DROP TRIGGER IF EXISTS tr_products_ai_audit_cascade_order" in down_0007_sql
+    assert "DROP TRIGGER IF EXISTS tr_scoring_results_ai_no_delete" in down_0007_sql
+    assert "DROP TRIGGER IF EXISTS tr_scoring_results_ai_no_update" in down_0007_sql
+    assert "DROP TRIGGER IF EXISTS tr_ai_scoring_evaluations_immutable" in down_0007_sql
+    assert "DROP TABLE ai_scoring_evaluations" in down_0007_sql
+    assert "DROP TABLE ai_budget_counters" in down_0007_sql
+    assert "DROP COLUMN evaluation_pathway" in down_0007_sql
 
     command.downgrade(_alembic_config(), "0006:0005", sql=True)
     down_0006_sql = capsys.readouterr().out
@@ -132,7 +157,9 @@ def test_alembic_offline_upgrade_and_downgrade_sql(
 
     command.downgrade(_alembic_config(), "0001:base", sql=True)
     down_sql = capsys.readouterr().out
-    combined_down_sql = down_0005_sql + down_0004_sql + down_0003_sql + down_sql
+    combined_down_sql = (
+        down_0007_sql + down_0006_sql + down_0005_sql + down_0004_sql + down_0003_sql + down_sql
+    )
     for table_name in Base.metadata.tables:
         assert f"DROP TABLE {table_name}" in combined_down_sql
 
@@ -167,8 +194,8 @@ def test_live_postgres_schema_matches_models() -> None:
         )
 
     expected = set(Base.metadata.tables.keys())
-    if not expected.issubset(tables) or rev != "0006":
-        pytest.skip("Migration 0006 has not been applied to local PostgreSQL public schema yet.")
+    if not expected.issubset(tables) or rev != "0007":
+        pytest.skip("Migration 0007 has not been applied to local PostgreSQL public schema yet.")
 
     command.check(_alembic_config())
 
@@ -576,8 +603,7 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
                 {"sid": v2_sid, "pid": pid, "h1": hex64, "h2": "b" * 64, "h3": "c" * 64},
             )
         )
-        command.upgrade(cfg, "head")
-        command.check(cfg)
+        command.upgrade(cfg, "0006")
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0006"
 
         v3_sid = uuid.uuid4()
@@ -605,6 +631,81 @@ def test_live_db_migration_0004_scoring_results_and_pointer_downgrade() -> None:
         asyncio.run(_run_temp_sql("DELETE FROM scoring_results WHERE id = :sid", {"sid": v3_sid}))
         command.downgrade(cfg, "0005")
         assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0005"
+
+        # Verify 0005 -> 0006 -> 0007 upgrade preserves existing deterministic v3 rows alongside v2 rows
+        command.upgrade(cfg, "0006")
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0006"
+        v3_persist_sid = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO scoring_results "
+                "(id, product_id, engine_version, classification_domain, category_id, policy_status, "
+                "registry_hash, classifier_rule_hash, input_hash, profile, engine_family, "
+                "scoreability_tier, basis, sugar_basis, scoreable, is_interval, score, grade, "
+                "direct_coverage_percent, effective_coverage_percent, coverage_tier, "
+                "available_dimensions_count, total_dimensions_count, dimension_breakdown, "
+                "score_floor, score_ceiling, explanation_summary, input_snapshot) "
+                "VALUES (:sid, :pid, 'v3.0.0', 'human_edible', 'provisional_fruit_solids_100g', "
+                "'provisional_launch', :h1, :h2, :h3, 'produce_fruit_solids_100g', 'solid_core', "
+                "'partial', '100g', 'intrinsic_fruit_sugars', true, false, 82.00, 'A', 83.33, 83.33, "
+                "'high_partial', 5, 6, '{\"energy\":\"direct_label\"}'::jsonb, 82.00, 82.00, "
+                "'Preserved 0006 deterministic v3 row.', '{}'::jsonb)",
+                {"sid": v3_persist_sid, "pid": pid, "h1": hex64, "h2": "b" * 64, "h3": "e" * 64},
+            )
+        )
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0007"
+        assert (
+            asyncio.run(
+                _run_temp_sql(
+                    "SELECT evaluation_pathway FROM scoring_results WHERE id = :sid",
+                    {"sid": v3_persist_sid},
+                )
+            )
+            == "deterministic"
+        )
+
+        ai_eval_id = uuid.uuid4()
+        asyncio.run(
+            _run_temp_sql(
+                "INSERT INTO ai_scoring_evaluations "
+                "(id, product_id, ai_methodology_version, prompt_version, provider, model_id, "
+                "input_payload_hash, deterministic_withholding_reason, status, "
+                "recovered_category_id, sanitized_input_snapshot) "
+                "VALUES (:aid, :pid, 'ai-fallback-v1.0.0', 'cat-classify-v1', 'gemini', "
+                "'gemini-3.5-flash-lite', :h1, 'missing_categories_tags', 'recovered_scored', "
+                "'provisional_noodles_and_pasta_100g', '{}'::jsonb)",
+                {"aid": ai_eval_id, "pid": pid, "h1": hex64},
+            )
+        )
+        with pytest.raises(RuntimeError, match="Refusing lossy downgrade from 0007 to 0006"):
+            command.downgrade(cfg, "0006")
+
+        # Direct DELETE without explicit purge GUC must fail via DB immutability trigger
+        with pytest.raises(DBAPIError, match="forbids DELETE"):
+            asyncio.run(
+                _run_temp_sql(
+                    "DELETE FROM ai_scoring_evaluations WHERE id = :aid",
+                    {"aid": ai_eval_id},
+                )
+            )
+
+        async def _purge_ai_row_with_opt_in() -> None:
+            eng = create_async_engine(temp_url, poolclass=pool.NullPool)
+            try:
+                async with eng.begin() as conn:
+                    await conn.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+                    await conn.execute(
+                        text("DELETE FROM ai_scoring_evaluations WHERE id = :aid"),
+                        {"aid": ai_eval_id},
+                    )
+            finally:
+                await eng.dispose()
+
+        asyncio.run(_purge_ai_row_with_opt_in())
+        command.downgrade(cfg, "0006")
+        assert asyncio.run(_run_temp_sql("SELECT version_num FROM alembic_version")) == "0006"
         command.upgrade(cfg, "head")
         command.check(cfg)
     finally:

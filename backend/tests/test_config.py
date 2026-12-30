@@ -248,3 +248,39 @@ def test_production_forbids_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
             debug=True,
             cors_origins_raw="https://app.owlsnest.example",
         )
+
+
+def test_ai_scoring_defaults_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    s_default = _isolated_settings(monkeypatch)
+    assert s_default.ai_scoring_enabled is False
+    assert s_default.ai_scoring_provider == "gemini"
+    assert s_default.ai_scoring_model_id == "gemini-3.5-flash-lite"
+    assert s_default.ai_scoring_base_url == "https://generativelanguage.googleapis.com"
+
+    with pytest.raises(ValueError, match="ai_scoring_api_key"):
+        _isolated_settings(monkeypatch, ai_scoring_enabled=True, ai_scoring_api_key=None)
+
+    for bad_url in (
+        "http://generativelanguage.googleapis.com",
+        "https://evil.example.com",
+        "https://169.254.169.254",
+        "https://generativelanguage.googleapis.com:8443",
+        "https://user:pass@generativelanguage.googleapis.com",
+        "https://generativelanguage.googleapis.com/custom",
+    ):
+        with pytest.raises(ValueError, match="generativelanguage.googleapis.com"):
+            _isolated_settings(
+                monkeypatch,
+                ai_scoring_enabled=True,
+                ai_scoring_api_key="test-key",
+                ai_scoring_base_url=bad_url,
+            )
+
+    s_ok = _isolated_settings(
+        monkeypatch,
+        ai_scoring_enabled=True,
+        ai_scoring_api_key="test-key",
+    )
+    assert s_ok.ai_scoring_enabled is True
+    assert s_ok.ai_scoring_api_key is not None
+    assert s_ok.ai_scoring_api_key.get_secret_value() == "test-key"
