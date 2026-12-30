@@ -36,7 +36,73 @@ import type {
 } from "./types";
 import { buildConsumerWarnings } from "./warnings";
 
+import { isSafeHttpUrl } from "./urls";
+
 export { isSafeHttpUrl } from "./urls";
+
+export interface ProductImageLoadState {
+  primaryFailedKey: string | null;
+  allFailedKey: string | null;
+}
+
+export const INITIAL_PRODUCT_IMAGE_LOAD_STATE: ProductImageLoadState = {
+  primaryFailedKey: null,
+  allFailedKey: null,
+};
+
+export function resolveProductImageRender(
+  imageUrl: string | null,
+  thumbUrl: string | null,
+  state: ProductImageLoadState
+): {
+  urlKey: string;
+  primary: string | null;
+  fallback: string | null;
+  activeSrc: string | null;
+  useFallback: boolean;
+  failedAll: boolean;
+} {
+  const primary = isSafeHttpUrl(imageUrl) ? imageUrl : null;
+  const fallback =
+    isSafeHttpUrl(thumbUrl) && thumbUrl !== primary ? thumbUrl : null;
+  const urlKey = `${primary ?? ""}|${fallback ?? ""}`;
+  const useFallback =
+    primary !== null &&
+    fallback !== null &&
+    state.primaryFailedKey === urlKey;
+  const failedAll = state.allFailedKey === urlKey;
+  const activeSrc = useFallback ? fallback : primary ?? fallback;
+  return {
+    urlKey,
+    primary,
+    fallback,
+    activeSrc,
+    useFallback,
+    failedAll,
+  };
+}
+
+export function advanceProductImageOnError(
+  imageUrl: string | null,
+  thumbUrl: string | null,
+  state: ProductImageLoadState
+): ProductImageLoadState {
+  const resolved = resolveProductImageRender(imageUrl, thumbUrl, state);
+  if (
+    !resolved.useFallback &&
+    resolved.fallback !== null &&
+    resolved.activeSrc === resolved.primary
+  ) {
+    return {
+      primaryFailedKey: resolved.urlKey,
+      allFailedKey: null,
+    };
+  }
+  return {
+    primaryFailedKey: state.primaryFailedKey,
+    allFailedKey: resolved.urlKey,
+  };
+}
 
 const BASIS_ORDER: readonly NutritionBasis[] = ["100g", "100ml", "serving"];
 

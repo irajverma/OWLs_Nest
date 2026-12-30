@@ -208,6 +208,7 @@ function SideSummarySlot({
         <div className="flex items-start gap-4">
           <div className="shrink-0 rounded-2xl border border-border bg-surface-subtle p-1.5">
             <ProductImage
+              key={`${product.identity.image_url ?? ""}|${product.identity.image_thumb_url ?? ""}`}
               imageUrl={product.identity.image_url}
               thumbUrl={product.identity.image_thumb_url}
               alt={displayName}

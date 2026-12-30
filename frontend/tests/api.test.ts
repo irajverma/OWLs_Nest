@@ -4,13 +4,18 @@ import assert from "node:assert/strict";
 import {
   checkBackendHealth,
   checkProxyHealth,
+  checkProxyHealthWithSessionCache,
+  clearHealthSessionCache,
   fetchProductByBarcode,
   getHealthConnectionState,
+  HEALTH_SESSION_CACHE_TTL_MS,
   parseHealthResponse,
   parseProductResponse,
   parseProxyHealthResponse,
   parseRetryAfterHeader,
+  readHealthSessionCache,
   resolveApiBaseUrl,
+  type HealthStorageAdapter,
 } from "../lib/api";
 import type { ProductResponse } from "../lib/types";
 
@@ -1257,4 +1262,107 @@ test("parseProductResponse parses ai_assisted scoring fields and rejects invalid
       }),
     /AI-assisted scoring response must be scoreable/
   );
+});
+
+test("Stage 2C-2 checkProxyHealthWithSessionCache coalesces within 30s TTL, honors forceRefresh, and clears cache on outage", async () => {
+  const mem = new Map<string, string>();
+  const storage: HealthStorageAdapter = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => {
+      mem.set(k, v);
+    },
+    removeItem: (k) => {
+      mem.delete(k);
+    },
+  };
+
+  let now = 1_000_000;
+  let fetchCalls = 0;
+  let backendUp = true;
+
+  const mockFetch: typeof fetch = async () => {
+    fetchCalls += 1;
+    if (!backendUp) {
+      return makeResponse(
+        {
+          status: "unavailable",
+          backend: "unreachable",
+          database: "not_checked",
+          error: "Backend unreachable",
+        },
+        { status: 503 }
+      );
+    }
+    return makeResponse({
+      status: "ok",
+      backend: "reachable",
+      database: "not_checked",
+      service: "owls-nest-backend",
+      version: "0.1.0",
+      note: "Backend HTTP liveness verified",
+    });
+  };
+
+  // First call hits live endpoint and stores session entry
+  const r1 = await checkProxyHealthWithSessionCache({
+    fetchImpl: mockFetch,
+    storage,
+    nowMs: () => now,
+  });
+  assert.equal(r1.status, "ok");
+  assert.equal(fetchCalls, 1);
+
+  // Within 30s TTL reuses cached entry without network fetch
+  now += 15_000;
+  const r2 = await checkProxyHealthWithSessionCache({
+    fetchImpl: mockFetch,
+    storage,
+    nowMs: () => now,
+  });
+  assert.equal(r2.status, "ok");
+  assert.equal(fetchCalls, 1);
+
+  // Explicit forceRefresh bypasses cache even within TTL
+  const r3 = await checkProxyHealthWithSessionCache({
+    forceRefresh: true,
+    fetchImpl: mockFetch,
+    storage,
+    nowMs: () => now,
+  });
+  assert.equal(r3.status, "ok");
+  assert.equal(fetchCalls, 2);
+
+  // Outage clears cache and surfaces error instead of masking downtime
+  backendUp = false;
+  await assert.rejects(
+    () =>
+      checkProxyHealthWithSessionCache({
+        forceRefresh: true,
+        fetchImpl: mockFetch,
+        storage,
+        nowMs: () => now,
+      }),
+    /Backend unreachable/
+  );
+  assert.equal(readHealthSessionCache(storage, now), null);
+
+  // Recovery after outage succeeds immediately
+  backendUp = true;
+  const r4 = await checkProxyHealthWithSessionCache({
+    fetchImpl: mockFetch,
+    storage,
+    nowMs: () => now,
+  });
+  assert.equal(r4.status, "ok");
+  assert.equal(fetchCalls, 4);
+
+  // TTL boundary (> 30_000 ms) revalidates cleanly
+  now += HEALTH_SESSION_CACHE_TTL_MS + 1;
+  await checkProxyHealthWithSessionCache({
+    fetchImpl: mockFetch,
+    storage,
+    nowMs: () => now,
+  });
+  assert.equal(fetchCalls, 5);
+  clearHealthSessionCache(storage);
 });

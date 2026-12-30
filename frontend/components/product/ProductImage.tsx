@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Package } from "lucide-react";
 import { cn } from "cn";
-import { isSafeHttpUrl } from "@/lib/urls";
+import {
+  advanceProductImageOnError,
+  INITIAL_PRODUCT_IMAGE_LOAD_STATE,
+  resolveProductImageRender,
+  type ProductImageLoadState,
+} from "@/lib/product-view";
 
 interface ProductImageProps {
   imageUrl: string | null;
@@ -18,6 +23,8 @@ interface ProductImageProps {
  * Displays a product photo using a standard `<img>` element with
  * `referrerPolicy="no-referrer"`, falling back safely to the thumbnail URL and
  * finally an accessible icon placeholder without Next.js image proxying.
+ * Failure state is keyed to the active URL pair so slot changes reset cleanly,
+ * and pre-hydration image failures (`complete && naturalWidth === 0`) recover cleanly.
  */
 export function ProductImage({
   imageUrl,
@@ -27,14 +34,32 @@ export function ProductImage({
   priority = false,
   className,
 }: ProductImageProps) {
-  const primary = isSafeHttpUrl(imageUrl) ? imageUrl : null;
-  const fallback =
-    isSafeHttpUrl(thumbUrl) && thumbUrl !== primary ? thumbUrl : null;
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loadState, setLoadState] = useState<ProductImageLoadState>(
+    INITIAL_PRODUCT_IMAGE_LOAD_STATE
+  );
 
-  const [useFallback, setUseFallback] = useState(false);
-  const [failedAll, setFailedAll] = useState(false);
+  const { activeSrc, failedAll } = resolveProductImageRender(
+    imageUrl,
+    thumbUrl,
+    loadState
+  );
 
-  const activeSrc = useFallback ? fallback : primary ?? fallback;
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img || failedAll || !activeSrc) {
+      return;
+    }
+    if (img.complete && img.naturalWidth === 0) {
+      const frameId = requestAnimationFrame(() => {
+        setLoadState((prev) =>
+          advanceProductImageOnError(imageUrl, thumbUrl, prev)
+        );
+      });
+      return () => cancelAnimationFrame(frameId);
+    }
+  }, [activeSrc, failedAll, imageUrl, thumbUrl]);
+
   const containerSize =
     size === "sm"
       ? "size-16 shrink-0 rounded-xl p-1.5"
@@ -72,17 +97,17 @@ export function ProductImage({
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- Explicit M1 requirement: standard <img> with no-referrer and no image proxy. */}
       <img
+        ref={imgRef}
         src={activeSrc}
         alt={alt}
         loading={priority ? "eager" : "lazy"}
+        decoding="async"
         referrerPolicy="no-referrer"
         className="max-h-full max-w-full rounded-lg object-contain"
         onError={() => {
-          if (!useFallback && fallback !== null && activeSrc === primary) {
-            setUseFallback(true);
-            return;
-          }
-          setFailedAll(true);
+          setLoadState((prev) =>
+            advanceProductImageOnError(imageUrl, thumbUrl, prev)
+          );
         }}
       />
     </div>

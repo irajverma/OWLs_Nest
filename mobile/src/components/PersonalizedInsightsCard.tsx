@@ -1,7 +1,8 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SlidersHorizontal, Sparkles } from "lucide-react-native";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import Sparkles from "lucide-react-native/icons/sparkles";
 import { useAppState } from "../context/AppStateContext";
 import { getInterestLabel } from "../lib/personalization";
 import type { PersonalizedInsight } from "../lib/types";

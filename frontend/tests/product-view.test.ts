@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  advanceProductImageOnError,
   buildCalculatedServingTableSection,
   buildGaugeDisplayModel,
   buildNutritionAtAGlance,
@@ -16,8 +17,10 @@ import {
   formatSourceStatusLabel,
   formatTagLabel,
   getProductErrorPresentation,
+  INITIAL_PRODUCT_IMAGE_LOAD_STATE,
   isSafeHttpUrl,
   loadProductForRoute,
+  resolveProductImageRender,
 } from "../lib/product-view";
 import {
   AI_CATEGORY_POLICY_CAP_DISCLOSURE,
@@ -1423,4 +1426,42 @@ test("buildScoreInterpretation and buildGaugeDisplayModel preserve unified OWL S
 
   const aiOnlyInterp = buildScoreInterpretation(aiOnlyCapSummary);
   assert.ok(aiOnlyInterp.body.includes(AI_CATEGORY_POLICY_CAP_DISCLOSURE));
+});
+
+test("Stage 2C-1 ProductImage state handles fallback, placeholder, and resets cleanly when slot image URLs change", () => {
+  const brokenUrl = "https://images.openfoodfacts.org/broken.jpg";
+  const thumbUrl = "https://images.openfoodfacts.org/thumb.jpg";
+  const validUrl = "https://images.openfoodfacts.org/valid.jpg";
+
+  // 1. Thumbnail fallback then complete failure on broken product
+  let state = INITIAL_PRODUCT_IMAGE_LOAD_STATE;
+  let render = resolveProductImageRender(brokenUrl, thumbUrl, state);
+  assert.equal(render.activeSrc, brokenUrl);
+  assert.equal(render.useFallback, false);
+  assert.equal(render.failedAll, false);
+
+  state = advanceProductImageOnError(brokenUrl, thumbUrl, state);
+  render = resolveProductImageRender(brokenUrl, thumbUrl, state);
+  assert.equal(render.activeSrc, thumbUrl);
+  assert.equal(render.useFallback, true);
+  assert.equal(render.failedAll, false);
+
+  state = advanceProductImageOnError(brokenUrl, thumbUrl, state);
+  render = resolveProductImageRender(brokenUrl, thumbUrl, state);
+  assert.equal(render.failedAll, true);
+
+  // 2. Broken image -> valid image resets failure state immediately
+  const switchedToValid = resolveProductImageRender(validUrl, null, state);
+  assert.equal(switchedToValid.activeSrc, validUrl);
+  assert.equal(switchedToValid.useFallback, false);
+  assert.equal(switchedToValid.failedAll, false);
+
+  // 3. Valid image -> broken image retries cleanly instead of inheriting stale state
+  const switchedToBroken = resolveProductImageRender(
+    "https://images.openfoodfacts.org/broken-b.jpg",
+    "https://images.openfoodfacts.org/thumb-b.jpg",
+    state
+  );
+  assert.equal(switchedToBroken.activeSrc, "https://images.openfoodfacts.org/broken-b.jpg");
+  assert.equal(switchedToBroken.failedAll, false);
 });

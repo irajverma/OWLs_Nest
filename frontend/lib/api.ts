@@ -558,6 +558,152 @@ export function parseProxyHealthResponse(payload: unknown): ProxyHealthResponse 
   };
 }
 
+export const HEALTH_SESSION_STORAGE_KEY = "owls-nest-health-session-v1";
+export const HEALTH_SESSION_CACHE_TTL_MS = 30_000;
+
+interface CachedHealthRecord {
+  checkedAt: number;
+  payload: ProxyHealthResponse;
+}
+
+export interface HealthStorageAdapter {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+let inFlightProxyHealth: Promise<ProxyHealthResponse> | null = null;
+
+function resolveDefaultSessionStorage(): HealthStorageAdapter | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readHealthSessionCache(
+  storage: HealthStorageAdapter | null = resolveDefaultSessionStorage(),
+  nowMs: number = Date.now(),
+  ttlMs: number = HEALTH_SESSION_CACHE_TTL_MS
+): ProxyHealthResponse | null {
+  if (!storage || ttlMs <= 0) {
+    return null;
+  }
+  try {
+    const raw = storage.getItem(HEALTH_SESSION_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<CachedHealthRecord>;
+    if (
+      typeof parsed.checkedAt !== "number" ||
+      !Number.isFinite(parsed.checkedAt)
+    ) {
+      storage.removeItem(HEALTH_SESSION_STORAGE_KEY);
+      return null;
+    }
+    const ageMs = nowMs - parsed.checkedAt;
+    if (ageMs < 0 || ageMs >= ttlMs) {
+      storage.removeItem(HEALTH_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parseProxyHealthResponse(parsed.payload);
+  } catch {
+    try {
+      storage.removeItem(HEALTH_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup failures.
+    }
+    return null;
+  }
+}
+
+export function writeHealthSessionCache(
+  payload: ProxyHealthResponse,
+  storage: HealthStorageAdapter | null = resolveDefaultSessionStorage(),
+  nowMs: number = Date.now()
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    const record: CachedHealthRecord = { checkedAt: nowMs, payload };
+    storage.setItem(HEALTH_SESSION_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota / privacy mode restrictions.
+  }
+}
+
+export function clearHealthSessionCache(
+  storage: HealthStorageAdapter | null = resolveDefaultSessionStorage()
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.removeItem(HEALTH_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
+
+export async function checkProxyHealthWithSessionCache(options: {
+  forceRefresh?: boolean;
+  fetchImpl?: typeof fetch;
+  storage?: HealthStorageAdapter | null;
+  nowMs?: () => number;
+  ttlMs?: number;
+} = {}): Promise<ProxyHealthResponse> {
+  const forceRefresh = options.forceRefresh ?? false;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const storage =
+    options.storage === undefined ? resolveDefaultSessionStorage() : options.storage;
+  const nowFn = options.nowMs ?? (() => Date.now());
+  const ttlMs = Math.min(
+    HEALTH_SESSION_CACHE_TTL_MS,
+    Math.max(0, options.ttlMs ?? HEALTH_SESSION_CACHE_TTL_MS)
+  );
+
+  if (!forceRefresh) {
+    const cached = readHealthSessionCache(storage, nowFn(), ttlMs);
+    if (cached !== null) {
+      return cached;
+    }
+    if (inFlightProxyHealth !== null && fetchImpl === fetch && storage === resolveDefaultSessionStorage()) {
+      return inFlightProxyHealth;
+    }
+  } else {
+    clearHealthSessionCache(storage);
+  }
+
+  const runLiveCheck = async (): Promise<ProxyHealthResponse> => {
+    try {
+      const payload = await checkProxyHealth(fetchImpl);
+      writeHealthSessionCache(payload, storage, nowFn());
+      return payload;
+    } catch (err) {
+      clearHealthSessionCache(storage);
+      throw err;
+    }
+  };
+
+  if (fetchImpl === fetch && storage === resolveDefaultSessionStorage() && !forceRefresh) {
+    const shared = runLiveCheck().finally(() => {
+      if (inFlightProxyHealth === shared) {
+        inFlightProxyHealth = null;
+      }
+    });
+    inFlightProxyHealth = shared;
+    return shared;
+  }
+
+  return runLiveCheck();
+}
+
 export async function checkProxyHealth(
   fetchImpl: typeof fetch = fetch
 ): Promise<ProxyHealthResponse> {

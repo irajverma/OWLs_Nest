@@ -9,14 +9,12 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  ArrowRight,
-  Camera,
-  Clock,
-  Search,
-  SlidersHorizontal,
-  WifiOff,
-} from "lucide-react-native";
+import ArrowRight from "lucide-react-native/icons/arrow-right";
+import Camera from "lucide-react-native/icons/camera";
+import Clock from "lucide-react-native/icons/clock";
+import Search from "lucide-react-native/icons/search";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import WifiOff from "lucide-react-native/icons/wifi-off";
 
 import { BrandMark } from "../../src/components/BrandMark";
 import { useAppState } from "../../src/context/AppStateContext";
@@ -53,6 +51,7 @@ const SAMPLE_BARCODES = [
 export default function HomeScreen() {
   const router = useRouter();
   const {
+    hydrated,
     preferences,
     recentScans,
     apiUrlOverride,
@@ -65,6 +64,9 @@ export default function HomeScreen() {
   const [health, setHealth] = useState<MobileHealthCheckResult | null>(null);
 
   useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
     let active = true;
     void checkBackendHealth({ baseUrl: apiUrlOverride ?? undefined }).then((res) => {
       if (active) {
@@ -74,7 +76,7 @@ export default function HomeScreen() {
     return () => {
       active = false;
     };
-  }, [apiUrlOverride]);
+  }, [hydrated, apiUrlOverride]);
 
   function handleLookup(rawBarcode?: string) {
     const candidate = rawBarcode ?? barcodeInput;

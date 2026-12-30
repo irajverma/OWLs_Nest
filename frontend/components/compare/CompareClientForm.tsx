@@ -11,17 +11,26 @@ import { buildCompareUrl } from "@/lib/compare";
 interface CompareClientFormProps {
   initialBarcodeA: string | null;
   initialBarcodeB: string | null;
+  onSubmitBarcodes?: (
+    barcodeA: string | null,
+    barcodeB: string | null
+  ) => Promise<void> | void;
+  externalPending?: boolean;
 }
 
 export function CompareClientForm({
   initialBarcodeA,
   initialBarcodeB,
+  onSubmitBarcodes,
+  externalPending = false,
 }: CompareClientFormProps) {
   const router = useRouter();
   const [barcodeA, setBarcodeA] = useState(initialBarcodeA ?? "");
   const [barcodeB, setBarcodeB] = useState(initialBarcodeB ?? "");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isTransitionPending, startTransition] = useTransition();
+
+  const isPending = isTransitionPending || externalPending;
 
   function handleSwap() {
     if (isPending) {
@@ -66,6 +75,10 @@ export function CompareClientForm({
     }
 
     setErrorMsg(null);
+    if (onSubmitBarcodes) {
+      void onSubmitBarcodes(validatedA, validatedB);
+      return;
+    }
     const targetUrl = buildCompareUrl(validatedA, validatedB);
     startTransition(() => {
       router.push(targetUrl);

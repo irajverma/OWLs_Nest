@@ -10,7 +10,9 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AlertTriangle, ArrowLeftRight, Scale } from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/alert-triangle";
+import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
+import Scale from "lucide-react-native/icons/scale";
 
 import { ConsumerWarningsCard } from "../../src/components/ConsumerWarningsCard";
 import { useAppState } from "../../src/context/AppStateContext";

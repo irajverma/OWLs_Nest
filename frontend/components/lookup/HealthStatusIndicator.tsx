@@ -6,7 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   checkProxyHealth,
+  checkProxyHealthWithSessionCache,
+  clearHealthSessionCache,
   getHealthConnectionState,
+  writeHealthSessionCache,
   type HealthBadgeKind,
   type ProxyHealthResponse,
 } from "@/lib/api";
@@ -40,11 +43,14 @@ export function HealthStatusIndicator({
   const recheckHealth = () => {
     setLoading(true);
     setError(null);
+    clearHealthSessionCache();
     checkProxyHealth()
       .then((data) => {
+        writeHealthSessionCache(data);
         setHealth(data);
       })
       .catch((err: unknown) => {
+        clearHealthSessionCache();
         setError(
           err instanceof Error ? err.message : "Lookup service check failed"
         );
@@ -57,7 +63,7 @@ export function HealthStatusIndicator({
 
   useEffect(() => {
     let ignore = false;
-    checkProxyHealth()
+    checkProxyHealthWithSessionCache()
       .then((data) => {
         if (!ignore) {
           setHealth(data);

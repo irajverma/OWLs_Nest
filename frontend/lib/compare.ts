@@ -16,8 +16,19 @@ import {
   type FormattedProvenanceSummary,
   type FormattedScoringSummary,
 } from "./formatters";
-import { decodeBarcodeParam, type ProductRouteViewModel } from "./product-view";
-import type { NutritionBasis, ProductResponse } from "./types";
+import type { FetchProductOptions } from "./api";
+import { MAX_RAW_BARCODE_LENGTH, safeValidateBarcode } from "./barcode";
+import {
+  decodeBarcodeParam,
+  getProductErrorPresentation,
+  loadProductForRoute,
+  type ProductRouteViewModel,
+} from "./product-view";
+import type {
+  NutritionBasis,
+  ProductLookupResult,
+  ProductResponse,
+} from "./types";
 
 const BASIS_PREFERENCE: readonly NutritionBasis[] = ["100g", "100ml", "serving"];
 
@@ -156,6 +167,123 @@ function buildSideSnapshot(product: ProductResponse): SideComparisonSnapshot {
     dataQuality: formatDataQualitySummary(product.data_quality),
     provenance: formatProvenanceSummary(product.provenance),
   };
+}
+
+export function isCacheableCompareView(
+  view: ProductRouteViewModel | null | undefined
+): view is Extract<ProductRouteViewModel, { kind: "ok" }> {
+  if (!view || view.kind !== "ok") {
+    return false;
+  }
+  return (
+    view.product.provenance.freshness_warning !== true &&
+    view.product.provenance.cache_status !== "stale_fallback"
+  );
+}
+
+/**
+ * Updates the in-session comparison cache, retaining only successful lookups
+ * without freshness concerns so stale fallbacks always retry on slot edits.
+ */
+export function updateCompareSessionCache(
+  cacheMap: Map<string, ProductRouteViewModel>,
+  barcodeA: string | null,
+  leftView: ProductRouteViewModel | null,
+  barcodeB: string | null,
+  rightView: ProductRouteViewModel | null
+): void {
+  if (barcodeA) {
+    if (isCacheableCompareView(leftView)) {
+      cacheMap.set(barcodeA, leftView);
+    } else {
+      cacheMap.delete(barcodeA);
+    }
+  }
+  if (barcodeB && barcodeB !== barcodeA) {
+    if (isCacheableCompareView(rightView)) {
+      cacheMap.set(barcodeB, rightView);
+    } else {
+      cacheMap.delete(barcodeB);
+    }
+  }
+}
+
+function sanitizeCompareErrorView(
+  submittedBarcode: string,
+  failure: Extract<ProductLookupResult, { ok: false }>
+): Extract<ProductRouteViewModel, { kind: "error" }> {
+  const presentation = getProductErrorPresentation(failure);
+  return {
+    kind: "error",
+    submittedBarcode,
+    failure: {
+      ok: false,
+      status: failure.status,
+      kind: failure.kind,
+      error: {
+        code: presentation.code,
+        message: presentation.description,
+        details: null,
+      },
+      retryAfterSeconds: presentation.retryAfterSeconds,
+    },
+    presentation,
+  };
+}
+
+/**
+ * Server-action boundary helper for `/compare`: enforces string typing and
+ * strict GS1 validation before contacting the backend, and strips raw error
+ * messages/details before returning across the wire.
+ */
+export async function executeCompareSlotLookup(
+  rawBarcode: unknown,
+  loader: (
+    barcode: string,
+    options?: FetchProductOptions
+  ) => Promise<ProductRouteViewModel> = loadProductForRoute,
+  options?: FetchProductOptions
+): Promise<ProductRouteViewModel> {
+  if (typeof rawBarcode !== "string") {
+    return sanitizeCompareErrorView("", {
+      ok: false,
+      status: 422,
+      kind: "invalid_barcode",
+      error: {
+        code: "INVALID_BARCODE",
+        message: "Barcode must be a string.",
+        details: null,
+      },
+      retryAfterSeconds: null,
+    });
+  }
+
+  const normalized = decodeBarcodeParam(rawBarcode);
+  const boundedSubmitted =
+    normalized.length > MAX_RAW_BARCODE_LENGTH
+      ? normalized.slice(0, MAX_RAW_BARCODE_LENGTH)
+      : normalized;
+
+  const check = safeValidateBarcode(normalized);
+  if (!check.ok) {
+    return sanitizeCompareErrorView(boundedSubmitted, {
+      ok: false,
+      status: 422,
+      kind: "invalid_barcode",
+      error: {
+        code: check.code,
+        message: check.message,
+        details: null,
+      },
+      retryAfterSeconds: null,
+    });
+  }
+
+  const view = await loader(check.barcode.submitted, options);
+  if (view.kind === "ok") {
+    return view;
+  }
+  return sanitizeCompareErrorView(check.barcode.submitted, view.failure);
 }
 
 export function buildPairwiseComparison(

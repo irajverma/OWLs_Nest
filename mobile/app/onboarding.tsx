@@ -8,15 +8,13 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  Check,
-  Coffee,
-  Dumbbell,
-  HeartPulse,
-  ShieldCheck,
-  Sparkles,
-  UtensilsCrossed,
-} from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import Coffee from "lucide-react-native/icons/coffee";
+import Dumbbell from "lucide-react-native/icons/dumbbell";
+import HeartPulse from "lucide-react-native/icons/heart-pulse";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
+import Sparkles from "lucide-react-native/icons/sparkles";
+import UtensilsCrossed from "lucide-react-native/icons/utensils-crossed";
 
 import { BrandMark } from "../src/components/BrandMark";
 import { useAppState } from "../src/context/AppStateContext";

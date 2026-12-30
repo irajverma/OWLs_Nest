@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -10,16 +10,14 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Database,
-  Package,
-  RefreshCw,
-  ShieldAlert,
-} from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/alert-triangle";
+import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import Database from "lucide-react-native/icons/database";
+import Package from "lucide-react-native/icons/package";
+import RefreshCw from "lucide-react-native/icons/refresh-cw";
+import ShieldAlert from "lucide-react-native/icons/shield-alert";
 
 import { ConsumerWarningsCard } from "../../src/components/ConsumerWarningsCard";
 import { NutritionScoreGauge } from "../../src/components/NutritionScoreGauge";
@@ -53,11 +51,12 @@ import { buildConsumerWarnings, buildPositiveHighlights } from "../../src/lib/wa
 export default function ProductDetailScreen() {
   const { barcode } = useLocalSearchParams<{ barcode: string }>();
   const router = useRouter();
-  const { preferences, recordScan, apiUrlOverride, colors } = useAppState();
+  const { hydrated, preferences, recordScan, apiUrlOverride, colors } = useAppState();
 
   const barcodeStr = typeof barcode === "string" ? barcode : "";
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<ProductLookupResult | null>(null);
+  const [usingFallbackImage, setUsingFallbackImage] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
   const [showFullNutrition, setShowFullNutrition] = useState(false);
@@ -65,8 +64,9 @@ export default function ProductDetailScreen() {
   const [showTechnicalDiagnostics, setShowTechnicalDiagnostics] = useState(false);
 
   const loadProduct = useCallback(async () => {
-    if (!barcodeStr) return;
+    if (!hydrated || !barcodeStr) return;
     setLoading(true);
+    setUsingFallbackImage(false);
     setImageFailed(false);
     const res = await fetchProductByBarcode(barcodeStr, {
       baseUrl: apiUrlOverride ?? undefined,
@@ -87,11 +87,64 @@ export default function ProductDetailScreen() {
         scannedAt: new Date().toISOString(),
       });
     }
-  }, [apiUrlOverride, barcodeStr, recordScan]);
+  }, [apiUrlOverride, barcodeStr, hydrated, recordScan]);
 
   useEffect(() => {
     void loadProduct();
   }, [loadProduct]);
+
+  const product = result?.ok ? result.product : null;
+  const derived = useMemo(() => {
+    if (!product) {
+      return null;
+    }
+    const scoringSummary = formatScoringSummary(product.scoring);
+    const gaugeModel = buildGaugeDisplayModel(scoringSummary);
+    const interpretation = buildScoreInterpretation(scoringSummary);
+    const nutritionSections = buildNutritionBasisSections(product.nutrition);
+    const positiveHighlights = buildPositiveHighlights(product);
+    const consumerWarnings = buildConsumerWarnings(product);
+    const allergens = formatAllergensSummary(product.allergens);
+    const ingredients = formatIngredients(product.ingredients);
+    const dataQuality = formatDataQualitySummary(product.data_quality);
+    const provenance = formatProvenanceSummary(product.provenance);
+    const topInsights = buildPersonalizedInsights(
+      product,
+      scoringSummary,
+      preferences
+    );
+    const optionalHighlights = buildOptionalNutritionHighlights(
+      product.nutrition,
+      scoringSummary
+    );
+    const categoryTags = formatCategoryTagsForDisplay(
+      product.identity.categories_tags
+    );
+    const needsReview =
+      dataQuality.errors.length > 0 ||
+      provenance.freshnessWarning ||
+      product.nutrition.facts.some(
+        (f) => f.data_state === "conflicting" || f.data_state === "invalid"
+      );
+    const mayBeIncomplete = product.nutrition.missing_fields.length > 0;
+    return {
+      scoringSummary,
+      gaugeModel,
+      interpretation,
+      nutritionSections,
+      positiveHighlights,
+      consumerWarnings,
+      allergens,
+      ingredients,
+      dataQuality,
+      provenance,
+      topInsights,
+      optionalHighlights,
+      categoryTags,
+      needsReview,
+      mayBeIncomplete,
+    };
+  }, [product, preferences]);
 
   if (loading) {
     return (
@@ -182,39 +235,41 @@ export default function ProductDetailScreen() {
     );
   }
 
-  const product = result.product;
-  const scoringSummary = formatScoringSummary(product.scoring);
-  const gaugeModel = buildGaugeDisplayModel(scoringSummary);
-  const interpretation = buildScoreInterpretation(scoringSummary);
-  const nutritionSections = buildNutritionBasisSections(product.nutrition);
-  const positiveHighlights = buildPositiveHighlights(product);
-  const consumerWarnings = buildConsumerWarnings(product);
-  const allergens = formatAllergensSummary(product.allergens);
-  const ingredients = formatIngredients(product.ingredients);
-  const dataQuality = formatDataQualitySummary(product.data_quality);
-  const provenance = formatProvenanceSummary(product.provenance);
-  const topInsights = buildPersonalizedInsights(
-    product,
+  if (!product || !derived) {
+    return null;
+  }
+
+  const {
     scoringSummary,
-    preferences
-  );
-  const optionalHighlights = buildOptionalNutritionHighlights(
-    product.nutrition,
-    scoringSummary
-  );
+    gaugeModel,
+    interpretation,
+    nutritionSections,
+    positiveHighlights,
+    consumerWarnings,
+    allergens,
+    ingredients,
+    dataQuality,
+    provenance,
+    topInsights,
+    optionalHighlights,
+    categoryTags,
+    needsReview,
+    mayBeIncomplete,
+  } = derived;
 
-  const needsReview =
-    dataQuality.errors.length > 0 ||
-    provenance.freshnessWarning ||
-    product.nutrition.facts.some(
-      (f) => f.data_state === "conflicting" || f.data_state === "invalid"
-    );
-  const mayBeIncomplete = product.nutrition.missing_fields.length > 0;
-
-  const rawImageUrl =
-    product.identity.image_url ?? product.identity.image_thumb_url;
-  const safeImageUrl =
-    !imageFailed && isSafeHttpUrl(rawImageUrl) ? rawImageUrl : null;
+  const primaryImageUrl = isSafeHttpUrl(product.identity.image_url)
+    ? product.identity.image_url
+    : null;
+  const fallbackThumbUrl =
+    isSafeHttpUrl(product.identity.image_thumb_url) &&
+    product.identity.image_thumb_url !== primaryImageUrl
+      ? product.identity.image_thumb_url
+      : null;
+  const safeImageUrl = imageFailed
+    ? null
+    : usingFallbackImage
+      ? fallbackThumbUrl
+      : primaryImageUrl ?? fallbackThumbUrl;
 
   return (
     <SafeAreaView
@@ -241,7 +296,17 @@ export default function ProductDetailScreen() {
                   { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
                 ]}
                 resizeMode="contain"
-                onError={() => setImageFailed(true)}
+                onError={() => {
+                  if (
+                    !usingFallbackImage &&
+                    fallbackThumbUrl &&
+                    safeImageUrl === primaryImageUrl
+                  ) {
+                    setUsingFallbackImage(true);
+                    return;
+                  }
+                  setImageFailed(true);
+                }}
               />
             ) : (
               <View
@@ -268,9 +333,9 @@ export default function ProductDetailScreen() {
                   ? ` · ${product.identity.quantity_text}`
                   : ""}
               </Text>
-              {formatCategoryTagsForDisplay(product.identity.categories_tags).length > 0 ? (
+              {categoryTags.length > 0 ? (
                 <View style={[styles.coveragePillRow, { justifyContent: "flex-start", marginTop: 4 }]}>
-                  {formatCategoryTagsForDisplay(product.identity.categories_tags).map((cat) => (
+                  {categoryTags.map((cat) => (
                     <View
                       key={cat}
                       style={[

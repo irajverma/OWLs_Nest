@@ -1,11 +1,9 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  ShieldAlert,
-} from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/alert-triangle";
+import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
+import Info from "lucide-react-native/icons/info";
+import ShieldAlert from "lucide-react-native/icons/shield-alert";
 import { useAppState } from "../context/AppStateContext";
 import type { ConsumerWarning } from "../lib/warnings";
 

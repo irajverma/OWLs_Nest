@@ -13,14 +13,12 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "ex
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  AlertTriangle,
-  Camera,
-  Flashlight,
-  FlashlightOff,
-  Search,
-  Settings,
-} from "lucide-react-native";
+import AlertTriangle from "lucide-react-native/icons/alert-triangle";
+import Camera from "lucide-react-native/icons/camera";
+import Flashlight from "lucide-react-native/icons/flashlight";
+import FlashlightOff from "lucide-react-native/icons/flashlight-off";
+import Search from "lucide-react-native/icons/search";
+import Settings from "lucide-react-native/icons/settings";
 
 import { useAppState } from "../../src/context/AppStateContext";
 import { safeValidateBarcode } from "../../src/lib/barcode";

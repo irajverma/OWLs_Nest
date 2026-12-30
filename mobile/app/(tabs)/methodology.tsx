@@ -10,15 +10,13 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Server,
-  ShieldAlert,
-  SlidersHorizontal,
-  SunMoon,
-} from "lucide-react-native";
+import CheckCircle2 from "lucide-react-native/icons/check-circle-2";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import Server from "lucide-react-native/icons/server";
+import ShieldAlert from "lucide-react-native/icons/shield-alert";
+import SlidersHorizontal from "lucide-react-native/icons/sliders-horizontal";
+import SunMoon from "lucide-react-native/icons/sun-moon";
 
 import { useAppState } from "../../src/context/AppStateContext";
 import {

@@ -1,5 +1,8 @@
 import { Tabs } from "expo-router";
-import { BookOpen, Home, Scale, ScanBarcode } from "lucide-react-native";
+import BookOpen from "lucide-react-native/icons/book-open";
+import Home from "lucide-react-native/icons/home";
+import Scale from "lucide-react-native/icons/scale";
+import ScanBarcode from "lucide-react-native/icons/scan-barcode";
 
 import { useAppState } from "../../src/context/AppStateContext";
 

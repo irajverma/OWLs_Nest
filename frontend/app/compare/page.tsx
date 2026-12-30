@@ -1,17 +1,14 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowLeft, HelpCircle } from "lucide-react";
-import { CompareClientForm } from "@/components/compare/CompareClientForm";
-import { ProductComparisonView } from "@/components/compare/ProductComparisonView";
+import { CompareWorkspace } from "@/components/compare/CompareWorkspace";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { parseCompareSearchParams } from "@/lib/compare";
 import { buildComparePageMetadata } from "@/lib/metadata";
@@ -52,35 +49,35 @@ function CompareLoadingSkeleton() {
   );
 }
 
+const loadCompareProductCached = cache((normalizedBarcode: string) =>
+  loadProductForRoute(normalizedBarcode)
+);
+
 async function CompareContent({ searchParams }: ComparePageProps) {
   await connection();
   const rawParams = await searchParams;
   const { barcodeA, barcodeB } = parseCompareSearchParams(rawParams);
 
   const [leftView, rightView] = await Promise.all([
-    barcodeA ? loadProductForRoute(barcodeA) : Promise.resolve(null),
-    barcodeB ? loadProductForRoute(barcodeB) : Promise.resolve(null),
+    barcodeA ? loadCompareProductCached(barcodeA) : Promise.resolve(null),
+    barcodeB ? loadCompareProductCached(barcodeB) : Promise.resolve(null),
   ]);
 
-  return (
-    <>
-      <Card>
-        <CardHeader className="pb-4">
-          <CardTitle className="text-base">Enter two product barcodes</CardTitle>
-          <CardDescription>
-            Compare any two packaged food products side by side.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CompareClientForm
-            initialBarcodeA={barcodeA}
-            initialBarcodeB={barcodeB}
-          />
-        </CardContent>
-      </Card>
+  const ssrInstanceKey = [
+    barcodeA ?? "",
+    barcodeB ?? "",
+    leftView?.kind === "ok" ? leftView.product.provenance.retrieved_at : leftView?.kind ?? "",
+    rightView?.kind === "ok" ? rightView.product.provenance.retrieved_at : rightView?.kind ?? "",
+  ].join("|");
 
-      <ProductComparisonView left={leftView} right={rightView} />
-    </>
+  return (
+    <CompareWorkspace
+      key={ssrInstanceKey}
+      initialBarcodeA={barcodeA}
+      initialBarcodeB={barcodeB}
+      initialLeft={leftView}
+      initialRight={rightView}
+    />
   );
 }
 
