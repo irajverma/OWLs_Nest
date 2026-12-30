@@ -1,82 +1,37 @@
-"use client";
-
 import { Suspense } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { cn } from "cn";
+import { HeaderNav } from "@/components/layout/HeaderNav";
+import {
+  HeaderNavList,
+  type HeaderNavItem,
+} from "@/components/layout/HeaderNavList";
 import { OwlsNestHorizontalLogo } from "@/components/ui/owl-mark";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-interface NavItem {
-  href: string;
-  label: string;
-  shortLabel?: string;
-  isActive: (pathname: string) => boolean;
-}
-
-const NAV_ITEMS: readonly NavItem[] = [
+const HEADER_NAV_ITEMS: readonly HeaderNavItem[] = [
   {
     href: "/",
     label: "Home",
-    isActive: (p) => p === "/" || p.startsWith("/product"),
+    matchExact: true,
+    matchPrefixes: ["/product"],
   },
   {
     href: "/scan",
     label: "Scan",
-    isActive: (p) => p.startsWith("/scan"),
+    matchPrefixes: ["/scan"],
   },
   {
     href: "/compare",
     label: "Compare",
-    isActive: (p) => p.startsWith("/compare"),
+    matchPrefixes: ["/compare"],
   },
   {
     href: "/about/scoring",
     label: "How it works",
     shortLabel: "Guide",
-    isActive: (p) => p.startsWith("/about/scoring"),
+    matchPrefixes: ["/about/scoring"],
   },
 ];
-
-function NavLinkList({ pathname }: { pathname: string | null }) {
-  return (
-    <nav
-      aria-label="Primary navigation"
-      className="flex items-center gap-0.5 sm:gap-1.5"
-    >
-      {NAV_ITEMS.map((item) => {
-        const active = pathname !== null && item.isActive(pathname);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "whitespace-nowrap rounded-full px-1.5 py-1 text-[11px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5 sm:py-1.5 sm:text-sm",
-              active
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:bg-card/80 hover:text-foreground"
-            )}
-          >
-            {item.shortLabel ? (
-              <>
-                <span className="sm:hidden">{item.shortLabel}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-              </>
-            ) : (
-              item.label
-            )}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function ActiveNavLinks() {
-  const pathname = usePathname() || "/";
-  return <NavLinkList pathname={pathname} />;
-}
 
 export function Header() {
   return (
@@ -91,8 +46,10 @@ export function Header() {
         </Link>
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-          <Suspense fallback={<NavLinkList pathname={null} />}>
-            <ActiveNavLinks />
+          <Suspense
+            fallback={<HeaderNavList items={HEADER_NAV_ITEMS} pathname={null} />}
+          >
+            <HeaderNav items={HEADER_NAV_ITEMS} />
           </Suspense>
 
           <ThemeToggle className="ml-0.5 rounded-full" />
