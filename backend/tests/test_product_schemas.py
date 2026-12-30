@@ -16,6 +16,7 @@ from app.schemas import (
     DEFAULT_SCORING_DISCLAIMER,
     AllergenConflictResponse,
     AllergenItemResponse,
+    CategoryEvidenceCitationResponse,
     DataQualityResponse,
     ErrorDetail,
     ErrorResponse,
@@ -792,6 +793,10 @@ def test_scoring_response_point_interval_withheld_and_validation() -> None:
         "score_floor": None,
         "score_ceiling": None,
         "explanation_summary": None,
+        "evaluation_pathway": "deterministic",
+        "ai_methodology_version": None,
+        "category_resolution_explanation": None,
+        "category_evidence_citations": [],
         "computed_at": "2026-12-22T12:30:00Z",
         "disclaimer": DEFAULT_SCORING_DISCLAIMER,
     }
@@ -1091,4 +1096,128 @@ def test_dynamic_v3_governed_profile_and_three_state_contract() -> None:
             score=Decimal("70.00"),
             grade="B",
             computed_at=computed_at,
+        )
+
+
+def test_unified_ai_assisted_scoring_schema_and_validation() -> None:
+    """Unified ProductScoringResponse supports ai_assisted evidence without leaking internals."""
+    computed_at = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+    ai_scoring = ProductLookupScoring(
+        engine_version="v3.0.0",
+        scoreable=True,
+        profile="general_solid_foods_100g",
+        engine_family="solid_core",
+        scoreability_tier="partial",
+        profile_label="General solid foods (per 100 g)",
+        basis="100g",
+        sugar_basis="total_sugars_fallback",
+        is_interval=False,
+        score=Decimal("79.99"),
+        score_min=None,
+        score_max=None,
+        grade="B",
+        grade_min=None,
+        grade_max=None,
+        withholding_reason=None,
+        missing_inputs=("100g:added_sugars",),
+        warnings=("category_resolved_via_ai_evidence", "grade_capped_to_b_ai_category_recovery"),
+        negative_points=2,
+        positive_points_min=4,
+        positive_points_max=4,
+        protein_capped=False,
+        classification_domain="human_edible",
+        category_id="provisional_noodles_and_pasta_100g",
+        policy_status="provisional_launch",
+        direct_coverage_percent=Decimal("83.33"),
+        effective_coverage_percent=Decimal("100.00"),
+        coverage_tier="proxy_complete",
+        available_dimensions_count=6,
+        total_dimensions_count=6,
+        score_floor=Decimal("79.99"),
+        score_ceiling=Decimal("79.99"),
+        explanation_summary="Pasta profile evaluated cleanly.",
+        evaluation_pathway="ai_assisted",
+        ai_methodology_version="ai-fallback-v1.0.0",
+        category_resolution_explanation=(
+            "Category resolved from verified product metadata evidence because Open Food Facts "
+            "category tags were incomplete; nutrition values and scoring limits were unchanged."
+        ),
+        category_evidence_citations=(("product_name", "Fusilli Pasta"),),
+        computed_at=computed_at,
+    )
+    dumped = ProductResponse.from_lookup_result(
+        _build_lookup_result(scoring=ai_scoring)
+    ).model_dump(mode="json")
+    scoring_out = dumped["scoring"]
+    assert scoring_out["evaluation_pathway"] == "ai_assisted"
+    assert scoring_out["ai_methodology_version"] == "ai-fallback-v1.0.0"
+    assert "verified product metadata" in scoring_out["category_resolution_explanation"]
+    assert scoring_out["category_evidence_citations"] == [
+        {"field": "product_name", "quote": "Fusilli Pasta"}
+    ]
+
+    # Deterministic responses must reject AI methodology/explanation/citations metadata
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v3.0.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            is_interval=False,
+            score=Decimal("75.00"),
+            grade="B",
+            evaluation_pathway="deterministic",
+            ai_methodology_version="ai-fallback-v1.0.0",
+            computed_at=computed_at,
+        )
+
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v3.0.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            is_interval=False,
+            score=Decimal("75.00"),
+            grade="B",
+            evaluation_pathway="deterministic",
+            category_evidence_citations=[
+                CategoryEvidenceCitationResponse(field="product_name", quote="Pasta")
+            ],
+            computed_at=computed_at,
+        )
+
+    # AI-assisted pathway cannot be withheld or lack methodology version
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v3.0.0",
+            scoreable=False,
+            withholding_reason="missing_required_negative_nutrient",
+            evaluation_pathway="ai_assisted",
+            ai_methodology_version="ai-fallback-v1.0.0",
+            computed_at=computed_at,
+        )
+
+    with pytest.raises(ValidationError):
+        ProductScoringResponse(
+            engine_version="v3.0.0",
+            scoreable=True,
+            profile="general_solid_foods_100g",
+            basis="100g",
+            is_interval=False,
+            score=Decimal("75.00"),
+            grade="B",
+            evaluation_pathway="ai_assisted",
+            computed_at=computed_at,
+        )
+
+    # Disallowed field or unexpected extra key on citation rejected strictly
+    with pytest.raises(ValidationError):
+        CategoryEvidenceCitationResponse(field="raw_prompt", quote="System")  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError):
+        CategoryEvidenceCitationResponse(
+            field="product_name",
+            quote="Fusilli Pasta",
+            estimated_cost_usd="0.001",  # type: ignore[call-arg]
         )

@@ -28,6 +28,7 @@ from app.services.http_rate_limit import (
 )
 from app.services.observability import emit_operational_event
 from app.services.product_lookup import KeyedLockRegistry, ProductLookupService
+from app.services.scoring.ai_client import GeminiAIFallbackClient, PostgresAIBudgetGuard
 
 logger = logging.getLogger(__name__)
 
@@ -45,16 +46,45 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         max_clients=settings.http_rate_limit_max_clients,
     )
     off_client = OFFClient(rate_limiter=rate_limiter)
+    ai_budget_guard: PostgresAIBudgetGuard | None = None
+    ai_client: GeminiAIFallbackClient | None = None
+    if settings.ai_scoring_enabled:
+        provider = settings.ai_scoring_provider.strip().lower()
+        if provider != "gemini":
+            raise ValueError(f"Unsupported AI scoring provider: {settings.ai_scoring_provider!r}")
+        raw_api_key = settings.ai_scoring_api_key
+        api_key = raw_api_key.get_secret_value().strip() if raw_api_key is not None else ""
+        if not api_key:
+            raise ValueError("ai_scoring_api_key is required when ai_scoring_enabled=True.")
+        ai_budget_guard = PostgresAIBudgetGuard(
+            session_factory=async_session_factory,
+            provider=provider,
+            max_per_minute=settings.ai_scoring_max_requests_per_minute,
+            max_per_day=settings.ai_scoring_daily_max_calls,
+        )
+        ai_client = GeminiAIFallbackClient(
+            api_key=api_key,
+            model_id=settings.ai_scoring_model_id,
+            base_url=settings.ai_scoring_base_url,
+            timeout_seconds=settings.ai_scoring_timeout_seconds,
+            max_requests_per_minute=settings.ai_scoring_max_requests_per_minute,
+            daily_max_calls=settings.ai_scoring_daily_max_calls,
+            budget_guard=ai_budget_guard,
+        )
     lock_registry = KeyedLockRegistry(max_entries=settings.lookup_lock_max_entries)
     product_lookup_service = ProductLookupService(
         session_factory=async_session_factory,
         off_client=off_client,
         lock_registry=lock_registry,
         v36_scoring_engine_version=settings.scoring_v36_engine_version,
+        ai_client=ai_client,
+        ai_scoring_enabled=settings.ai_scoring_enabled,
     )
     app.state.rate_limiter = rate_limiter
     app.state.http_rate_limiter = http_rate_limiter
     app.state.off_client = off_client
+    app.state.ai_budget_guard = ai_budget_guard
+    app.state.ai_client = ai_client
     app.state.lock_registry = lock_registry
     app.state.product_lookup_service = product_lookup_service
     try:
@@ -65,14 +95,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await off_client.aclose()
         except Exception as exc:
             cleanup_errors.append(exc)
-        finally:
+        if ai_client is not None:
             try:
-                await engine.dispose()
+                await ai_client.aclose()
             except Exception as exc:
                 cleanup_errors.append(exc)
+        try:
+            await engine.dispose()
+        except Exception as exc:
+            cleanup_errors.append(exc)
         for attr in (
             "product_lookup_service",
             "lock_registry",
+            "ai_client",
+            "ai_budget_guard",
             "off_client",
             "http_rate_limiter",
             "rate_limiter",

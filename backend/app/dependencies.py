@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import async_session_factory
 from app.integrations.open_food_facts.client import OFFClient
 from app.services.product_lookup import ProductLookupService
+from app.services.scoring.ai_client import AIFallbackClient
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -38,3 +39,8 @@ def get_product_lookup_service(request: Request) -> ProductLookupService:
             "refusing unclosed per-request fallback."
         )
     return service
+
+
+def get_ai_fallback_client(request: Request) -> AIFallbackClient | None:
+    """Return the optional app-scoped AI fallback client when enabled in lifespan."""
+    return getattr(request.app.state, "ai_client", None)

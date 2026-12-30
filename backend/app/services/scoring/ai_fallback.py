@@ -48,6 +48,10 @@ AI_MIN_CONFIDENCE_THRESHOLD = Decimal("0.700")
 AI_MIN_CITATION_CHARS = 4
 AI_WARNING_CATEGORY_RESOLVED = "category_resolved_via_ai_evidence"
 AI_WARNING_GRADE_CAPPED = "grade_capped_to_b_ai_category_recovery"
+AI_CATEGORY_RESOLUTION_PUBLIC_EXPLANATION = (
+    "Category resolved from verified product metadata evidence because Open Food Facts "
+    "category tags were incomplete; nutrition values and scoring limits were unchanged."
+)
 
 RECOVERABLE_WITHHOLDING_REASONS_V3: frozenset[str] = frozenset(
     {
@@ -808,17 +812,19 @@ async def evaluate_with_ai_fallback(
     cached_proposal: AICategoryProposal | None = None,
     cached_provider: str | None = None,
     cached_model_id: str | None = None,
+    deterministic_eval: SourceScoringEvaluationV3 | None = None,
     prompt_version: str = AI_PROMPT_VERSION_V1,
     ai_methodology_version: str = AI_METHODOLOGY_VERSION_V1,
 ) -> AIFallbackEvaluationOutcome:
     """Evaluate deterministic v3.0.0 scoring first, falling back to guarded AI category recovery."""
-    deterministic_eval = evaluate_v3_score(
-        normalized_product,
-        raw_payload=raw_payload,
-        db_observations=db_observations,
-        source_host=source_host,
-        registry=registry,
-    )
+    if deterministic_eval is None:
+        deterministic_eval = evaluate_v3_score(
+            normalized_product,
+            raw_payload=raw_payload,
+            db_observations=db_observations,
+            source_host=source_host,
+            registry=registry,
+        )
     det_res = deterministic_eval.result
     sanitized_input = sanitize_product_input_for_ai(
         normalized_product,

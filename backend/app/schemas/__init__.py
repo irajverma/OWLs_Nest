@@ -7,6 +7,7 @@ from app.schemas.product import (
     DEFAULT_SCORING_DISCLAIMER,
     AllergenConflictResponse,
     AllergenItemResponse,
+    CategoryEvidenceCitationResponse,
     DataQualityResponse,
     IngredientNodeResponse,
     NutritionValueResponse,
@@ -22,6 +23,7 @@ from app.schemas.product import (
 __all__ = [
     "AllergenConflictResponse",
     "AllergenItemResponse",
+    "CategoryEvidenceCitationResponse",
     "DEFAULT_LEGAL_DISCLAIMER",
     "DEFAULT_OFF_ATTRIBUTION",
     "DEFAULT_SCORING_DISCLAIMER",

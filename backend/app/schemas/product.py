@@ -83,6 +83,14 @@ PolicyStatusLiteral = Literal[
     "approved",
     "deprecated",
 ]
+EvaluationPathwayLiteral = Literal["deterministic", "ai_assisted"]
+CategoryEvidenceFieldLiteral = Literal[
+    "product_name",
+    "generic_name",
+    "ingredients_text",
+    "categories_tags",
+    "tags_sources_tags",
+]
 GradeBandLiteral = Literal["A", "B", "C", "D", "E"]
 SourceRefreshStatusLiteral = Literal[
     "in_progress",
@@ -429,6 +437,13 @@ class ProvenanceResponse(_StrictResponseSchema):
     disclaimer: str = DEFAULT_LEGAL_DISCLAIMER
 
 
+class CategoryEvidenceCitationResponse(_StrictResponseSchema):
+    """Verified verbatim product-metadata snippet justifying recovered food category."""
+
+    field: CategoryEvidenceFieldLiteral
+    quote: str = Field(..., min_length=1, max_length=300)
+
+
 class ProductScoringResponse(_StrictResponseSchema):
     """Public Stage 4 nutrition scoring summary projected from persisted scoring_results."""
 
@@ -470,11 +485,35 @@ class ProductScoringResponse(_StrictResponseSchema):
     score_floor: ScoreDecimal | None = None
     score_ceiling: ScoreDecimal | None = None
     explanation_summary: str | None = None
+    evaluation_pathway: EvaluationPathwayLiteral = "deterministic"
+    ai_methodology_version: str | None = None
+    category_resolution_explanation: str | None = None
+    category_evidence_citations: list[CategoryEvidenceCitationResponse] = Field(
+        default_factory=list
+    )
     computed_at: datetime
     disclaimer: str = DEFAULT_SCORING_DISCLAIMER
 
     @model_validator(mode="after")
     def _validate_scoreable_consistency(self) -> Self:
+        if self.evaluation_pathway == "deterministic":
+            if self.ai_methodology_version is not None:
+                raise ValueError(
+                    "Deterministic scoring response must not set ai_methodology_version."
+                )
+            if self.category_resolution_explanation is not None:
+                raise ValueError(
+                    "Deterministic scoring response must not set category_resolution_explanation."
+                )
+            if self.category_evidence_citations:
+                raise ValueError(
+                    "Deterministic scoring response must not include category_evidence_citations."
+                )
+        else:
+            if not self.scoreable:
+                raise ValueError("AI-assisted scoring response must be scoreable.")
+            if self.ai_methodology_version is None or not self.ai_methodology_version.strip():
+                raise ValueError("AI-assisted scoring response must define ai_methodology_version.")
         if self.profile is not None:
             if self.engine_version == "v3.0.0":
                 if (
@@ -695,6 +734,13 @@ class ProductResponse(_StrictResponseSchema):
                     score_floor=result.scoring.score_floor,
                     score_ceiling=result.scoring.score_ceiling,
                     explanation_summary=result.scoring.explanation_summary,
+                    evaluation_pathway=result.scoring.evaluation_pathway,
+                    ai_methodology_version=result.scoring.ai_methodology_version,
+                    category_resolution_explanation=result.scoring.category_resolution_explanation,
+                    category_evidence_citations=[
+                        CategoryEvidenceCitationResponse(field=field, quote=quote)  # type: ignore[arg-type]
+                        for field, quote in result.scoring.category_evidence_citations
+                    ],
                     computed_at=result.scoring.computed_at,
                 )
             ),

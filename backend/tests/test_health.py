@@ -215,3 +215,77 @@ async def test_baseline_security_headers_present_and_docs_disabled_in_production
         )
         assert cors_post.status_code == 400
         assert "POST" not in cors_post.headers.get("access-control-allow-methods", "")
+
+
+async def test_lifespan_wires_ai_fallback_client_and_guard_safely(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lifespan leaves AI client unset when disabled and wires PostgresAIBudgetGuard when enabled."""
+    from fastapi import Request
+    from pydantic import SecretStr
+
+    import app.main as main_module
+    from app.dependencies import get_ai_fallback_client
+    from app.main import create_app, lifespan
+    from app.services.scoring.ai_client import GeminiAIFallbackClient, PostgresAIBudgetGuard
+
+    # 1. Default disabled state: zero AI client/guard initialized
+    monkeypatch.setattr(main_module.settings, "ai_scoring_enabled", False)
+    test_app_off = create_app(app_env="development")
+    async with lifespan(test_app_off):
+        assert test_app_off.state.ai_client is None
+        assert test_app_off.state.ai_budget_guard is None
+        assert test_app_off.state.product_lookup_service._ai_scoring_enabled is False
+    assert not hasattr(test_app_off.state, "ai_client")
+    assert not hasattr(test_app_off.state, "ai_budget_guard")
+
+    # 2. Enabled state (including production guard enforcement) wires & closes cleanly
+    monkeypatch.setattr(main_module.settings, "app_env", "production")
+    monkeypatch.setattr(main_module.settings, "ai_scoring_enabled", True)
+    monkeypatch.setattr(main_module.settings, "ai_scoring_provider", "gemini")
+    monkeypatch.setattr(main_module.settings, "ai_scoring_api_key", SecretStr("test-gemini-key"))
+    monkeypatch.setattr(main_module.settings, "scoring_compute_enabled", True)
+
+    closed_called = False
+    orig_aclose = GeminiAIFallbackClient.aclose
+
+    async def tracked_aclose(self: GeminiAIFallbackClient) -> None:
+        nonlocal closed_called
+        closed_called = True
+        await orig_aclose(self)
+
+    monkeypatch.setattr(GeminiAIFallbackClient, "aclose", tracked_aclose)
+
+    test_app_on = create_app(app_env="production")
+    async with lifespan(test_app_on):
+        assert isinstance(test_app_on.state.ai_budget_guard, PostgresAIBudgetGuard)
+        assert isinstance(test_app_on.state.ai_client, GeminiAIFallbackClient)
+        assert test_app_on.state.product_lookup_service._ai_scoring_enabled is True
+        assert test_app_on.state.product_lookup_service._ai_client is test_app_on.state.ai_client
+
+        req = Request({"type": "http", "app": test_app_on, "headers": []})
+        assert get_ai_fallback_client(req) is test_app_on.state.ai_client
+
+    assert closed_called is True
+    assert not hasattr(test_app_on.state, "ai_client")
+    assert not hasattr(test_app_on.state, "ai_budget_guard")
+    assert not hasattr(test_app_on.state, "product_lookup_service")
+
+
+async def test_lifespan_rejects_unsupported_ai_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Enabling an unsupported AI provider fails closed at lifespan startup."""
+    from pydantic import SecretStr
+
+    import app.main as main_module
+    from app.main import create_app, lifespan
+
+    monkeypatch.setattr(main_module.settings, "ai_scoring_enabled", True)
+    monkeypatch.setattr(main_module.settings, "ai_scoring_provider", "unknown-llm")
+    monkeypatch.setattr(main_module.settings, "ai_scoring_api_key", SecretStr("test-gemini-key"))
+
+    bad_app = create_app(app_env="development")
+    with pytest.raises(ValueError, match="Unsupported AI scoring provider"):
+        async with lifespan(bad_app):
+            pass

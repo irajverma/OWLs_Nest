@@ -99,12 +99,12 @@ class AiScoringEvaluation(Base):
     )
     source_record_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("product_source_records.id", ondelete="SET NULL"),
+        ForeignKey("product_source_records.id", ondelete="NO ACTION"),
         nullable=True,
     )
     deterministic_scoring_result_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("scoring_results.id", ondelete="SET NULL"),
+        ForeignKey("scoring_results.id", ondelete="NO ACTION"),
         nullable=True,
     )
     ai_methodology_version: Mapped[str] = mapped_column(String(32), nullable=False)

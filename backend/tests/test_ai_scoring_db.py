@@ -728,13 +728,253 @@ async def test_live_db_audit_immutability_triggers_restrict_fk_and_cache_invalid
                     {"pid": product.id},
                 )
 
-        # ...and succeeds cleanly with transaction-scoped purge opt-in via ordered cascade trigger
+        # ...and succeeds cleanly with transaction-scoped purge opt-in even when
+        # products.current_scoring_result_id points directly to the ai_assisted row
+        await session.execute(
+            text("UPDATE products SET current_scoring_result_id = :sid WHERE id = :pid"),
+            {"sid": res1.scoring_result_id, "pid": product.id},
+        )
         async with session.begin_nested():
             await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
             await session.execute(
                 text("DELETE FROM products WHERE id = :pid"),
                 {"pid": product.id},
             )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(Product).where(Product.id == product.id)
+            )
+            == 0
+        )
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(AiScoringEvaluation)
+                .where(AiScoringEvaluation.product_id == product.id)
+            )
+            == 0
+        )
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(ScoringResultRecord)
+                .where(ScoringResultRecord.product_id == product.id)
+            )
+            == 0
+        )
+
+
+async def test_live_db_product_deletion_matrix_and_immutability_guarantees() -> None:
+    """Verify PG-safe product deletion matrix alongside intact AI audit immutability guards."""
+    # 1. Product with no AI records (and deterministic current_scoring_result_id set) deletes without opt-in
+    async for session in _get_ai_live_session():
+        det_code = _ean13("890999888781")
+        det_prod = Product(
+            gtin14=det_code.zfill(14),
+            barcode=det_code,
+            barcode_format="EAN_13",
+            product_type="food",
+        )
+        session.add(det_prod)
+        await session.flush()
+        det_sid = (
+            await session.execute(
+                pg_insert(ScoringResultRecord)
+                .values(
+                    product_id=det_prod.id,
+                    engine_version="v3.0.0",
+                    classification_domain="human_edible",
+                    registry_hash="a" * 64,
+                    classifier_rule_hash="b" * 64,
+                    input_hash="8" * 64,
+                    scoreable=False,
+                    withholding_reason="missing_categories_tags",
+                    evaluation_pathway="deterministic",
+                    input_snapshot={},
+                )
+                .returning(ScoringResultRecord.id)
+            )
+        ).scalar_one()
+        await session.execute(
+            text("UPDATE products SET current_scoring_result_id = :sid WHERE id = :pid"),
+            {"sid": det_sid, "pid": det_prod.id},
+        )
+        await session.execute(
+            text("DELETE FROM products WHERE id = :pid"),
+            {"pid": det_prod.id},
+        )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(Product).where(Product.id == det_prod.id)
+            )
+            == 0
+        )
+
+    # 2. Product with AI audit records (current_scoring_result_id=NULL) rejects without opt-in,
+    #    still forbids UPDATE even under opt-in, and deletes cleanly with opt-in.
+    async for session in _get_ai_live_session():
+        audit_code = _ean13("890999888782")
+        audit_prod = Product(
+            gtin14=audit_code.zfill(14),
+            barcode=audit_code,
+            barcode_format="EAN_13",
+            product_type="food",
+        )
+        session.add(audit_prod)
+        await session.flush()
+        audit_ev = AiScoringEvaluation(
+            product_id=audit_prod.id,
+            ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+            prompt_version=AI_PROMPT_VERSION_V1,
+            provider="gemini",
+            model_id="gemini-3.5-flash-lite",
+            input_payload_hash="7" * 64,
+            deterministic_withholding_reason="missing_categories_tags",
+            status="abstained_insufficient",
+            sanitized_input_snapshot={},
+            evidence_citations=[],
+            guardrail_checks={"guardrail_passed": True},
+        )
+        session.add(audit_ev)
+        await session.flush()
+
+        with pytest.raises(DBAPIError, match="Cannot delete product"):
+            async with session.begin_nested():
+                await session.execute(
+                    text("DELETE FROM products WHERE id = :pid"),
+                    {"pid": audit_prod.id},
+                )
+
+        # Even with purge opt-in active, UPDATE on ai_scoring_evaluations MUST remain forbidden
+        with pytest.raises(DBAPIError, match="forbids UPDATE"):
+            async with session.begin_nested():
+                await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+                await session.execute(
+                    text("UPDATE ai_scoring_evaluations SET status = 'disabled' WHERE id = :aid"),
+                    {"aid": audit_ev.id},
+                )
+
+        async with session.begin_nested():
+            await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+            await session.execute(
+                text("DELETE FROM products WHERE id = :pid"),
+                {"pid": audit_prod.id},
+            )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(Product).where(Product.id == audit_prod.id)
+            )
+            == 0
+        )
+
+    # 3. Product whose current_scoring_result_id points to an ai_assisted row:
+    #    rejects without opt-in, forbids UPDATE/orphan delete even with opt-in, deletes cleanly with opt-in.
+    async for session in _get_ai_live_session():
+        ai_code = _ean13("890999888783")
+        ai_prod = Product(
+            gtin14=ai_code.zfill(14),
+            barcode=ai_code,
+            barcode_format="EAN_13",
+            product_type="food",
+        )
+        session.add(ai_prod)
+        await session.flush()
+        ai_ev = AiScoringEvaluation(
+            product_id=ai_prod.id,
+            ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+            prompt_version=AI_PROMPT_VERSION_V1,
+            provider="gemini",
+            model_id="gemini-3.5-flash-lite",
+            input_payload_hash="6" * 64,
+            deterministic_withholding_reason="missing_categories_tags",
+            status="recovered_scored",
+            recovered_category_id="provisional_noodles_and_pasta_100g",
+            sanitized_input_snapshot={},
+            evidence_citations=[{"field": "product_name", "quote": "Pasta"}],
+            guardrail_checks={"guardrail_passed": True},
+        )
+        session.add(ai_ev)
+        await session.flush()
+        ai_sid = (
+            await session.execute(
+                pg_insert(ScoringResultRecord)
+                .values(
+                    product_id=ai_prod.id,
+                    engine_version="v3.0.0",
+                    classification_domain="human_edible",
+                    category_id="provisional_noodles_and_pasta_100g",
+                    policy_status="provisional_launch",
+                    registry_hash="a" * 64,
+                    classifier_rule_hash="b" * 64,
+                    input_hash="5" * 64,
+                    profile="general_solid_foods_100g",
+                    engine_family="solid_core",
+                    scoreability_tier="partial",
+                    basis="100g",
+                    sugar_basis="total_sugars_fallback",
+                    scoreable=True,
+                    is_interval=False,
+                    score=Decimal("78.00"),
+                    grade="B",
+                    evaluation_pathway="ai_assisted",
+                    ai_evaluation_id=ai_ev.id,
+                    ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+                    input_snapshot={},
+                )
+                .returning(ScoringResultRecord.id)
+            )
+        ).scalar_one()
+        await session.execute(
+            text("UPDATE products SET current_scoring_result_id = :sid WHERE id = :pid"),
+            {"sid": ai_sid, "pid": ai_prod.id},
+        )
+
+        with pytest.raises(DBAPIError, match="Cannot delete product"):
+            async with session.begin_nested():
+                await session.execute(
+                    text("DELETE FROM products WHERE id = :pid"),
+                    {"pid": ai_prod.id},
+                )
+
+        # Even with opt-in, UPDATE on ai_assisted scoring_results remains forbidden
+        with pytest.raises(DBAPIError, match="forbids UPDATE"):
+            async with session.begin_nested():
+                await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+                await session.execute(
+                    text("UPDATE scoring_results SET score = 95.00 WHERE id = :sid"),
+                    {"sid": ai_sid},
+                )
+
+        # Deleting product clears ai_assisted scoring_results & ai_scoring_evaluations with ZERO
+        # TriggeredDataChangeViolationError
+        async with session.begin_nested():
+            await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+            await session.execute(
+                text("DELETE FROM products WHERE id = :pid"),
+                {"pid": ai_prod.id},
+            )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(Product).where(Product.id == ai_prod.id)
+            )
+            == 0
+        )
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(AiScoringEvaluation)
+                .where(AiScoringEvaluation.product_id == ai_prod.id)
+            )
+            == 0
+        )
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(ScoringResultRecord)
+                .where(ScoringResultRecord.product_id == ai_prod.id)
+            )
+            == 0
+        )
 
 
 async def test_live_db_postgres_budget_guard_concurrency_and_restart_persistence() -> None:

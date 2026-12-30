@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import httpx
 from sqlalchemy import DateTime, Text, cast, delete, func, literal, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError
@@ -73,14 +74,29 @@ from app.services.normalization_types import (
     resolve_normalization_contract,
 )
 from app.services.observability import emit_operational_event
+from app.services.scoring.ai_evaluation_store import (
+    _extract_cached_proposal,
+    lookup_cached_ai_evaluation,
+    persist_ai_fallback_outcome,
+)
+from app.services.scoring.ai_fallback import (
+    AI_CATEGORY_RESOLUTION_PUBLIC_EXPLANATION,
+    AI_METHODOLOGY_VERSION_V1,
+    AI_PROMPT_VERSION_V1,
+    check_pre_ai_eligibility,
+    evaluate_with_ai_fallback,
+    sanitize_product_input_for_ai,
+)
 from app.services.scoring.dispatcher import (
     SourceScoringEvaluation,
+    SourceScoringEvaluationV3,
     evaluate_score_for_source,
     normalized_from_persisted_models,
     verify_persisted_scoring_snapshot,
 )
 from app.services.scoring.types import (
     ScoringObservationIntegrityError,
+    ScoringResultV3,
     ScoringSerializationError,
     UnsupportedScoringSourceError,
 )
@@ -93,6 +109,7 @@ if TYPE_CHECKING:
     from app.integrations.open_food_facts.client import OFFClient
     from app.integrations.open_food_facts.schemas import OFFFetchedProduct
     from app.services.barcode import BarcodeFormat
+    from app.services.scoring.ai_client import AIFallbackClient
 
 logger = logging.getLogger(__name__)
 
@@ -441,6 +458,10 @@ class ProductLookupScoring:
     score_floor: Decimal | None = None
     score_ceiling: Decimal | None = None
     explanation_summary: str | None = None
+    evaluation_pathway: Literal["deterministic", "ai_assisted"] = "deterministic"
+    ai_methodology_version: str | None = None
+    category_resolution_explanation: str | None = None
+    category_evidence_citations: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -686,6 +707,37 @@ def _resolve_profile_label(profile_id: str | None) -> str | None:
     return profile_id.replace("_", " ")
 
 
+_ALLOWED_PUBLIC_CITATION_FIELDS: frozenset[str] = frozenset(
+    {
+        "product_name",
+        "generic_name",
+        "ingredients_text",
+        "categories_tags",
+        "tags_sources_tags",
+    }
+)
+
+
+def _extract_safe_category_citations(raw_citations: Any) -> tuple[tuple[str, str], ...]:
+    """Filter persisted AI citations to public metadata field/quote snippets only."""
+    if not isinstance(raw_citations, (list, tuple)):
+        return ()
+    cleaned: list[tuple[str, str]] = []
+    for item in raw_citations:
+        if not isinstance(item, Mapping):
+            continue
+        field = item.get("field")
+        quote = item.get("quote")
+        if (
+            isinstance(field, str)
+            and field in _ALLOWED_PUBLIC_CITATION_FIELDS
+            and isinstance(quote, str)
+            and quote.strip()
+        ):
+            cleaned.append((field, quote.strip()[:300]))
+    return tuple(cleaned)
+
+
 def _scoring_summary_from_record(
     record: ScoringResultRecord | None,
     *,
@@ -693,6 +745,28 @@ def _scoring_summary_from_record(
 ) -> ProductLookupScoring | None:
     if not exposed or record is None:
         return None
+    pathway: Literal["deterministic", "ai_assisted"] = (
+        "ai_assisted"
+        if getattr(record, "evaluation_pathway", "deterministic") == "ai_assisted"
+        else "deterministic"
+    )
+    ai_methodology_version: str | None = None
+    category_resolution_explanation: str | None = None
+    category_evidence_citations: tuple[tuple[str, str], ...] = ()
+    if pathway == "ai_assisted":
+        ai_methodology_version = getattr(record, "ai_methodology_version", None)
+        category_resolution_explanation = AI_CATEGORY_RESOLUTION_PUBLIC_EXPLANATION
+        ai_eval = None
+        try:
+            state = sa_inspect(record)
+            if "ai_evaluation" not in state.unloaded:
+                ai_eval = record.ai_evaluation
+        except Exception:
+            ai_eval = getattr(record, "ai_evaluation", None)
+        if ai_eval is not None:
+            category_evidence_citations = _extract_safe_category_citations(
+                getattr(ai_eval, "evidence_citations", None)
+            )
     return ProductLookupScoring(
         engine_version=record.engine_version,  # type: ignore[arg-type]
         scoreable=bool(record.scoreable),
@@ -733,6 +807,10 @@ def _scoring_summary_from_record(
         score_floor=record.score_floor,
         score_ceiling=record.score_ceiling,
         explanation_summary=record.explanation_summary,
+        evaluation_pathway=pathway,
+        ai_methodology_version=ai_methodology_version,
+        category_resolution_explanation=category_resolution_explanation,
+        category_evidence_citations=category_evidence_citations,
     )
 
 
@@ -1166,6 +1244,20 @@ def classify_p2_conflict(
     return "p2_c_cas_replace"
 
 
+@dataclass(frozen=True, slots=True)
+class _CommittedDeterministicContext:
+    """In-memory snapshot carried from Tx 1 commit to optional post-commit AI fallback."""
+
+    product_id: uuid.UUID
+    source_record_id: uuid.UUID
+    deterministic_scoring_result_id: uuid.UUID
+    normalized_product: NormalizedProduct
+    raw_payload: Mapping[str, Any]
+    db_observations: Sequence[Any]
+    eval_res: SourceScoringEvaluation
+    scoring_summary: ProductLookupScoring | None
+
+
 class ProductLookupService:
     """Cache-first, single-process and multi-worker concurrency-safe product lookup service."""
 
@@ -1183,6 +1275,8 @@ class ProductLookupService:
         scoring_compute_enabled: bool | None = None,
         scoring_public_exposure_enabled: bool | None = None,
         v36_scoring_engine_version: Literal["v1.1.0", "v2.0.0", "v3.0.0"] | None = None,
+        ai_client: AIFallbackClient | None = None,
+        ai_scoring_enabled: bool | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._off_client = off_client
@@ -1218,6 +1312,27 @@ class ProductLookupService:
             )
         self._scoring_public_exposure_enabled = bool(
             requested_exposure and self._scoring_compute_enabled
+        )
+        self._ai_client = ai_client
+        requested_ai = (
+            settings.ai_scoring_enabled if ai_scoring_enabled is None else bool(ai_scoring_enabled)
+        )
+        if requested_ai and ai_client is None:
+            logger.warning(
+                "ai_scoring_enabled=True suppressed because ai_client is None (fail-closed)."
+            )
+            emit_operational_event(
+                logger,
+                event="ai_scoring_suppressed_missing_client",
+                level=logging.WARNING,
+                requested_ai=True,
+            )
+        if requested_ai and not self._scoring_compute_enabled:
+            logger.warning(
+                "ai_scoring_enabled=True suppressed because scoring_compute_enabled=False (fail-closed)."
+            )
+        self._ai_scoring_enabled = bool(
+            requested_ai and ai_client is not None and self._scoring_compute_enabled
         )
         self._cache_ttl = (
             timedelta(days=settings.product_cache_ttl_days) if cache_ttl is None else cache_ttl
@@ -1308,7 +1423,9 @@ class ProductLookupService:
                 selectinload(Product.nutrition_facts),
                 selectinload(Product.ingredients),
                 selectinload(Product.allergens),
-                selectinload(Product.current_scoring_result),
+                selectinload(Product.current_scoring_result).selectinload(
+                    ScoringResultRecord.ai_evaluation
+                ),
             )
         if lock_for_claim:
             stmt = stmt.with_for_update(key_share=True)
@@ -1338,8 +1455,27 @@ class ProductLookupService:
         raw_payload_override: Mapping[str, Any] | None = None,
     ) -> ProductLookupScoring | None:
         """Evaluate scoring under held product->source locks, persist, and set pointer."""
+        summary, _ = await self._evaluate_and_persist_scoring_with_context(
+            session,
+            product_id=product_id,
+            source_record_id=source_record_id,
+            now_expr=now_expr,
+            raw_payload_override=raw_payload_override,
+        )
+        return summary
+
+    async def _evaluate_and_persist_scoring_with_context(
+        self,
+        session: AsyncSession,
+        *,
+        product_id: uuid.UUID,
+        source_record_id: uuid.UUID,
+        now_expr: Any,
+        raw_payload_override: Mapping[str, Any] | None = None,
+    ) -> tuple[ProductLookupScoring | None, _CommittedDeterministicContext | None]:
+        """Persist deterministic scoring in Tx 1 and capture context for post-commit AI fallback."""
         if not self._scoring_compute_enabled:
-            return None
+            return None, None
 
         await session.flush()
 
@@ -1562,6 +1698,7 @@ class ProductLookupService:
                     ScoringResultRecord.engine_version == res.engine_version,
                     ScoringResultRecord.input_hash == res.input_hash,
                 )
+                .options(selectinload(ScoringResultRecord.ai_evaluation))
                 .execution_options(populate_existing=True)
             )
             if existing_score is None:
@@ -1592,7 +1729,232 @@ class ProductLookupService:
                 updated_at=now_expr,
             )
         )
-        return scoring_summary
+        return scoring_summary, _CommittedDeterministicContext(
+            product_id=product_id,
+            source_record_id=source_record_id,
+            deterministic_scoring_result_id=score_id,
+            normalized_product=hydrated_norm,
+            raw_payload=effective_raw_payload,
+            db_observations=obs_rows,
+            eval_res=eval_res,
+            scoring_summary=scoring_summary,
+        )
+
+    async def _maybe_run_ai_fallback_after_tx1(
+        self,
+        *,
+        ctx: _CommittedDeterministicContext | None,
+        expected_source_write_version: int,
+        validated: ValidatedBarcode,
+        now_override: datetime | None = None,
+    ) -> tuple[ProductLookupScoring | None, bool]:
+        """Run lock-free AI category recovery after Tx 1 commit, then fenced Tx 2 persistence."""
+        if ctx is None:
+            return None, False
+        if not self._ai_scoring_enabled or self._ai_client is None:
+            return ctx.scoring_summary, False
+        if self._v36_scoring_engine_version != "v3.0.0":
+            return ctx.scoring_summary, False
+        det_result = ctx.eval_res.result
+        if not isinstance(det_result, ScoringResultV3) or det_result.scoreable:
+            return ctx.scoring_summary, False
+        if ctx.eval_res.registry_hash is None or ctx.eval_res.classifier_rule_hash is None:
+            return ctx.scoring_summary, False
+
+        det_v3_eval = SourceScoringEvaluationV3(
+            result=det_result,
+            registry_hash=ctx.eval_res.registry_hash,
+            classifier_rule_hash=ctx.eval_res.classifier_rule_hash,
+            input_snapshot=ctx.eval_res.input_snapshot,
+        )
+        sanitized_input = sanitize_product_input_for_ai(
+            ctx.normalized_product,
+            raw_payload=ctx.raw_payload,
+            deterministic_result_hash=det_result.input_hash,
+            prompt_version=AI_PROMPT_VERSION_V1,
+            ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+        )
+        eligible, _, _ = check_pre_ai_eligibility(
+            deterministic_result=det_result,
+            sanitized_input=sanitized_input,
+        )
+        if not eligible:
+            return ctx.scoring_summary, False
+
+        # Step 1: Short read-only cache lookup outside product/source write locks.
+        async with self._session_factory() as read_session:
+            cached_row = await lookup_cached_ai_evaluation(
+                read_session,
+                source_record_id=ctx.source_record_id,
+                input_payload_hash=sanitized_input.input_payload_hash,
+                ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+                provider=self._ai_client.provider_name,
+                model_id=self._ai_client.model_id,
+            )
+        cached_proposal = _extract_cached_proposal(cached_row) if cached_row is not None else None
+
+        # Step 2: External Gemini call + Python guardrails + re-evaluation with ZERO DB locks held.
+        try:
+            outcome = await evaluate_with_ai_fallback(
+                ctx.normalized_product,
+                raw_payload=ctx.raw_payload,
+                db_observations=ctx.db_observations,
+                ai_enabled=True,
+                ai_client=self._ai_client,
+                cached_proposal=cached_proposal,
+                cached_provider=cached_row.provider if cached_row is not None else None,
+                cached_model_id=cached_row.model_id if cached_row is not None else None,
+                deterministic_eval=det_v3_eval,
+                prompt_version=AI_PROMPT_VERSION_V1,
+                ai_methodology_version=AI_METHODOLOGY_VERSION_V1,
+            )
+        except Exception as exc:
+            emit_operational_event(
+                logger,
+                event="ai_fallback_execution_failed",
+                level=logging.WARNING,
+                gtin14=validated.gtin14,
+                error_type=type(exc).__name__,
+            )
+            return ctx.scoring_summary, False
+
+        # Step 3: Short fenced persistence transaction verifying state did not change mid-flight.
+        now_expr = self._sql_now(now_override)
+        async with self._session_factory() as session:
+            tx = await session.begin()
+            try:
+                locked_product = await session.scalar(
+                    select(Product)
+                    .where(Product.id == ctx.product_id)
+                    .with_for_update(key_share=True)
+                    .execution_options(populate_existing=True)
+                )
+                locked_source = await session.scalar(
+                    select(ProductSourceRecord)
+                    .where(ProductSourceRecord.id == ctx.source_record_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                if (
+                    locked_product is None
+                    or locked_source is None
+                    or locked_source.source_status != "active"
+                    or locked_source.write_version != expected_source_write_version
+                    or locked_product.current_scoring_result_id
+                    != ctx.deterministic_scoring_result_id
+                ):
+                    actual_wv = None if locked_source is None else int(locked_source.write_version)
+                    await tx.rollback()
+                    emit_operational_event(
+                        logger,
+                        event="ai_fallback_fenced_stale_discarded",
+                        level=logging.WARNING,
+                        gtin14=validated.gtin14,
+                        expected_write_version=expected_source_write_version,
+                        actual_write_version=actual_wv,
+                    )
+                    return ctx.scoring_summary, True
+
+                persisted = await persist_ai_fallback_outcome(
+                    session,
+                    product_id=ctx.product_id,
+                    source_record_id=ctx.source_record_id,
+                    deterministic_scoring_result_id=ctx.deterministic_scoring_result_id,
+                    sanitized_input=sanitized_input,
+                    outcome=outcome,
+                    cached_row=(cached_row if cached_proposal is not None else None),
+                    eff_provider=self._ai_client.provider_name,
+                    eff_model=self._ai_client.model_id,
+                    now_expr=now_expr,
+                )
+                final_summary = ctx.scoring_summary
+                if (
+                    outcome.evaluation_pathway == "ai_assisted"
+                    and persisted.scoring_result_id is not None
+                ):
+                    await session.execute(
+                        update(Product)
+                        .where(Product.id == ctx.product_id)
+                        .values(
+                            current_scoring_result_id=persisted.scoring_result_id,
+                            updated_at=now_expr,
+                        )
+                    )
+                    persisted_record = await session.scalar(
+                        select(ScoringResultRecord)
+                        .where(ScoringResultRecord.id == persisted.scoring_result_id)
+                        .options(selectinload(ScoringResultRecord.ai_evaluation))
+                        .execution_options(populate_existing=True)
+                    )
+                    if persisted_record is None:
+                        raise ObservationIntegrityError(
+                            f"Missing persisted AI scoring row {persisted.scoring_result_id}."
+                        )
+                    final_summary = _scoring_summary_from_record(
+                        persisted_record,
+                        exposed=self._scoring_public_exposure_enabled,
+                    )
+
+                await tx.commit()
+                emit_operational_event(
+                    logger,
+                    event="ai_fallback_evaluated",
+                    gtin14=validated.gtin14,
+                    ai_status=outcome.ai_status,
+                    evaluation_pathway=outcome.evaluation_pathway,
+                    used_cache=outcome.used_cache,
+                )
+                return final_summary, False
+            except Exception:
+                if tx.is_active:
+                    await tx.rollback()
+                raise
+
+    async def _finalize_after_tx1_commit(
+        self,
+        *,
+        normalized: NormalizedProduct,
+        validated: ValidatedBarcode,
+        retrieved_at: datetime,
+        normalized_at: datetime,
+        expires_at: datetime,
+        expected_source_write_version: int,
+        det_ctx: _CommittedDeterministicContext | None,
+        cache_status: Literal["cache_miss_fetched", "refreshed"],
+        event_name: Literal["product_lookup_cache_miss_fetched", "product_lookup_refreshed"],
+        cas_replace: bool = False,
+        now_override: datetime | None = None,
+    ) -> ProductLookupResult:
+        """Execute post-commit AI fallback outside DB locks and build final ProductLookupResult."""
+        scoring_summary, ai_fenced_loss = await self._maybe_run_ai_fallback_after_tx1(
+            ctx=det_ctx,
+            expected_source_write_version=expected_source_write_version,
+            validated=validated,
+            now_override=now_override,
+        )
+        if ai_fenced_loss:
+            fence_ts = await self._standalone_effective_now(now_override)
+            return await self._serve_after_fenced_loss(validated=validated, now=fence_ts)
+
+        event_kwargs: dict[str, Any] = {
+            "gtin14": validated.gtin14,
+            "source_api_version": normalized.source_api_version,
+            "score_band": scoring_summary.grade if scoring_summary else None,
+        }
+        if cas_replace:
+            event_kwargs["cas_replace"] = True
+        emit_operational_event(logger, event=event_name, **event_kwargs)
+        return build_lookup_result_from_normalized(
+            normalized,
+            retrieved_at=retrieved_at,
+            normalized_at=normalized_at,
+            expires_at=expires_at,
+            source_status="active",
+            last_refresh_status="success",
+            freshness_warning=False,
+            cache_status=cache_status,
+            scoring=scoring_summary,
+        )
 
     async def evaluate_persisted_product(self, gtin14: str) -> SourceScoringEvaluation:
         """Hydrate persisted models + JSONB snapshot and evaluate strictly without writes."""
@@ -2294,6 +2656,10 @@ class ProductLookupService:
         raw_payload_value = self._raw_payload_sql_value(normalized)
         fenced_loss = False
 
+        committed_result_meta: (
+            tuple[datetime, datetime, datetime, int, _CommittedDeterministicContext | None, bool]
+            | None
+        ) = None
         async with self._session_factory() as session:
             tx = await session.begin()
             try:
@@ -2377,6 +2743,7 @@ class ProductLookupService:
                             ProductSourceRecord.retrieved_at,
                             ProductSourceRecord.normalized_at,
                             ProductSourceRecord.expires_at,
+                            ProductSourceRecord.write_version,
                         )
                     )
                 ).first()
@@ -2411,7 +2778,10 @@ class ProductLookupService:
                         expected_hash_version=normalized.observation_hash_version,
                         expected_hash=normalized.observation_set_hash,
                     )
-                    scoring_summary = await self._evaluate_and_persist_scoring(
+                    (
+                        scoring_summary,
+                        det_ctx,
+                    ) = await self._evaluate_and_persist_scoring_with_context(
                         session,
                         product_id=product_id,
                         source_record_id=inserted_row.id,
@@ -2430,255 +2800,257 @@ class ProductLookupService:
                         fetched_at=now_expr,
                     )
                     await tx.commit()
-                    emit_operational_event(
-                        logger,
-                        event="product_lookup_cache_miss_fetched",
-                        gtin14=validated.gtin14,
-                        source_api_version=normalized.source_api_version,
-                        score_band=scoring_summary.grade if scoring_summary else None,
+                    committed_result_meta = (
+                        _ensure_utc(inserted_row.retrieved_at),
+                        _ensure_utc(inserted_row.normalized_at),
+                        _ensure_utc(inserted_row.expires_at),
+                        int(inserted_row.write_version),
+                        det_ctx,
+                        False,
                     )
-                    return build_lookup_result_from_normalized(
-                        normalized,
-                        retrieved_at=_ensure_utc(inserted_row.retrieved_at),
-                        normalized_at=_ensure_utc(inserted_row.normalized_at),
-                        expires_at=_ensure_utc(inserted_row.expires_at),
-                        source_status="active",
-                        last_refresh_status="success",
-                        freshness_warning=False,
-                        cache_status="cache_miss_fetched",
-                        scoring=scoring_summary,
-                    )
-
-                # Step 4: Conflict -> acquire global lock 2 (product_source_records FOR UPDATE)
-                existing = (
-                    await session.scalars(
-                        select(ProductSourceRecord)
-                        .where(
-                            ProductSourceRecord.product_id == product_id,
-                            ProductSourceRecord.source_name == _SOURCE_NAME,
+                else:
+                    # Step 4: Conflict -> acquire global lock 2 (product_source_records FOR UPDATE)
+                    existing = (
+                        await session.scalars(
+                            select(ProductSourceRecord)
+                            .where(
+                                ProductSourceRecord.product_id == product_id,
+                                ProductSourceRecord.source_name == _SOURCE_NAME,
+                            )
+                            .with_for_update()
+                            .execution_options(populate_existing=True)
                         )
-                        .with_for_update()
-                        .execution_options(populate_existing=True)
-                    )
-                ).one()
-                current_db_now = await self._effective_now(session, now_override)
+                    ).one()
+                    current_db_now = await self._effective_now(session, now_override)
 
-                # Step 5: Mutually exclusive P2 conflict classification
-                p2_outcome = classify_p2_conflict(
-                    existing,
-                    normalized=normalized,
-                    now=current_db_now,
-                )
-
-                if p2_outcome == "p2_malformed":
-                    raise MalformedClaimStateError(
-                        f"Malformed claim state or normalization metadata on conflicted "
-                        f"source record {existing.id}.",
-                        gtin14=validated.gtin14,
-                        record_id=existing.id,
+                    # Step 5: Mutually exclusive P2 conflict classification
+                    p2_outcome = classify_p2_conflict(
+                        existing,
+                        normalized=normalized,
+                        now=current_db_now,
                     )
 
-                if p2_outcome == "p2_b_replay_verified":
-                    if existing.observation_hash_version is not None:
-                        await self._verify_three_way_observation_hash(
+                    if p2_outcome == "p2_malformed":
+                        raise MalformedClaimStateError(
+                            f"Malformed claim state or normalization metadata on conflicted "
+                            f"source record {existing.id}.",
+                            gtin14=validated.gtin14,
+                            record_id=existing.id,
+                        )
+
+                    if p2_outcome == "p2_b_replay_verified":
+                        if existing.observation_hash_version is not None:
+                            await self._verify_three_way_observation_hash(
+                                session,
+                                source_record_id=existing.id,
+                                expected_hash_version=existing.observation_hash_version,
+                                expected_hash=existing.observation_set_hash,
+                            )
+                        loaded_product, loaded_source = await self._load_product_with_source(
                             session,
-                            source_record_id=existing.id,
-                            expected_hash_version=existing.observation_hash_version,
-                            expected_hash=existing.observation_set_hash,
+                            validated.gtin14,
+                            include_children=True,
                         )
-                    loaded_product, loaded_source = await self._load_product_with_source(
-                        session,
-                        validated.gtin14,
-                        include_children=True,
-                    )
-                    assert loaded_product is not None and loaded_source is not None
-                    materialized = build_lookup_result_from_models(
-                        loaded_product,
-                        loaded_source,
-                        freshness_warning=False,
-                        cache_status="fresh_hit",
-                        scoring_exposed=self._scoring_public_exposure_enabled,
-                    )
-                    await tx.rollback()
-                    return materialized
-
-                if p2_outcome == "p2_d_blocked":
-                    loaded_product, loaded_source = await self._load_product_with_source(
-                        session,
-                        validated.gtin14,
-                        include_children=True,
-                    )
-                    assert loaded_product is not None and loaded_source is not None
-                    emit_operational_event(
-                        logger,
-                        event="product_refresh_cooldown_skipped",
-                        gtin14=validated.gtin14,
-                        source_status=loaded_source.source_status,
-                        conflict_path=True,
-                    )
-                    if loaded_source.source_status == "active":
-                        materialized = self._result_from_loaded_bundle(
-                            product=loaded_product,
-                            source_record=loaded_source,
-                            validated=validated,
-                            now=current_db_now,
+                        assert loaded_product is not None and loaded_source is not None
+                        materialized = build_lookup_result_from_models(
+                            loaded_product,
+                            loaded_source,
+                            freshness_warning=False,
+                            cache_status="fresh_hit",
+                            scoring_exposed=self._scoring_public_exposure_enabled,
                         )
                         await tx.rollback()
                         return materialized
-                    reason: NotFoundReason = (
-                        "non_food"
-                        if loaded_source.source_status == "invalidated_non_food"
-                        else "not_found"
-                    )
-                    await tx.rollback()
-                    raise ProductNotFoundError(
-                        f"Cached product for GTIN-14 {validated.gtin14} is "
-                        f"{loaded_source.source_status}.",
-                        gtin14=validated.gtin14,
-                        submitted_barcode=validated.submitted,
-                        reason=reason,
-                    )
 
-                # p2_outcome == "p2_c_cas_replace": safe conditional CAS replacement
-                snapshot_changed = (
-                    existing.source_api_version != normalized.source_api_version
-                    or existing.source_snapshot_hash is None
-                    or normalized.source_snapshot_hash is None
-                    or existing.source_snapshot_hash != normalized.source_snapshot_hash
-                )
-                next_source_revision = (
-                    existing.source_revision + 1 if snapshot_changed else existing.source_revision
-                )
-                cas_row = (
-                    await session.execute(
-                        update(ProductSourceRecord)
-                        .where(
-                            ProductSourceRecord.id == existing.id,
-                            ProductSourceRecord.write_version == existing.write_version,
-                            ProductSourceRecord.normalization_generation
-                            <= normalized.normalization_generation,
-                            (ProductSourceRecord.source_status != "active")
-                            | (ProductSourceRecord.expires_at <= now_expr),
-                            (ProductSourceRecord.last_refresh_status != "in_progress")
-                            | (
-                                ProductSourceRecord.refresh_lease_expires_at.is_not(None)
-                                & (ProductSourceRecord.refresh_lease_expires_at <= now_expr)
-                            ),
-                            ProductSourceRecord.last_refresh_status.in_(("success", "in_progress"))
-                            | ProductSourceRecord.cooldown_until.is_(None)
-                            | (ProductSourceRecord.cooldown_until <= now_expr),
+                    if p2_outcome == "p2_d_blocked":
+                        loaded_product, loaded_source = await self._load_product_with_source(
+                            session,
+                            validated.gtin14,
+                            include_children=True,
                         )
-                        .values(
-                            source_product_id=normalized.source_product_id,
-                            source_api_version=normalized.source_api_version,
-                            source_schema_version=normalized.source_schema_version,
-                            source_language=normalized.source_language,
-                            source_last_modified_at=normalized.source_last_modified_at,
-                            source_status="active",
-                            source_warnings=source_warnings_list,
-                            retrieved_at=now_expr,
-                            normalized_at=now_expr,
-                            expires_at=expires_expr,
-                            last_refresh_attempt_at=miss_attempt_started_at,
-                            last_refresh_status="success",
-                            refresh_claim_id=None,
-                            refresh_lease_expires_at=None,
-                            cooldown_until=None,
-                            write_version=ProductSourceRecord.write_version + 1,
-                            source_revision=next_source_revision,
-                            source_snapshot_hash=normalized.source_snapshot_hash,
-                            source_envelope_hash=normalized.source_envelope_hash,
-                            normalization_contract_version=normalized.normalization_contract_version,
-                            normalization_generation=normalized.normalization_generation,
-                            observation_hash_version=normalized.observation_hash_version,
-                            observation_set_hash=normalized.observation_set_hash,
-                            raw_payload=raw_payload_value,
-                            updated_at=now_expr,
+                        assert loaded_product is not None and loaded_source is not None
+                        emit_operational_event(
+                            logger,
+                            event="product_refresh_cooldown_skipped",
+                            gtin14=validated.gtin14,
+                            source_status=loaded_source.source_status,
+                            conflict_path=True,
                         )
-                        .returning(
-                            ProductSourceRecord.id,
-                            ProductSourceRecord.retrieved_at,
-                            ProductSourceRecord.normalized_at,
-                            ProductSourceRecord.expires_at,
+                        if loaded_source.source_status == "active":
+                            materialized = self._result_from_loaded_bundle(
+                                product=loaded_product,
+                                source_record=loaded_source,
+                                validated=validated,
+                                now=current_db_now,
+                            )
+                            await tx.rollback()
+                            return materialized
+                        reason: NotFoundReason = (
+                            "non_food"
+                            if loaded_source.source_status == "invalidated_non_food"
+                            else "not_found"
                         )
-                    )
-                ).first()
+                        await tx.rollback()
+                        raise ProductNotFoundError(
+                            f"Cached product for GTIN-14 {validated.gtin14} is "
+                            f"{loaded_source.source_status}.",
+                            gtin14=validated.gtin14,
+                            submitted_barcode=validated.submitted,
+                            reason=reason,
+                        )
 
-                if cas_row is None:
-                    fenced_loss = True
-                    await tx.rollback()
-                else:
-                    await session.execute(
-                        update(Product)
-                        .where(Product.id == product_id)
-                        .values(
-                            **self._product_update_values(
-                                normalized,
-                                field_states_dict=field_states_dict,
-                                now_expr=now_expr,
+                    # p2_outcome == "p2_c_cas_replace": safe conditional CAS replacement
+                    snapshot_changed = (
+                        existing.source_api_version != normalized.source_api_version
+                        or existing.source_snapshot_hash is None
+                        or normalized.source_snapshot_hash is None
+                        or existing.source_snapshot_hash != normalized.source_snapshot_hash
+                    )
+                    next_source_revision = (
+                        existing.source_revision + 1
+                        if snapshot_changed
+                        else existing.source_revision
+                    )
+                    cas_row = (
+                        await session.execute(
+                            update(ProductSourceRecord)
+                            .where(
+                                ProductSourceRecord.id == existing.id,
+                                ProductSourceRecord.write_version == existing.write_version,
+                                ProductSourceRecord.normalization_generation
+                                <= normalized.normalization_generation,
+                                (ProductSourceRecord.source_status != "active")
+                                | (ProductSourceRecord.expires_at <= now_expr),
+                                (ProductSourceRecord.last_refresh_status != "in_progress")
+                                | (
+                                    ProductSourceRecord.refresh_lease_expires_at.is_not(None)
+                                    & (ProductSourceRecord.refresh_lease_expires_at <= now_expr)
+                                ),
+                                ProductSourceRecord.last_refresh_status.in_(
+                                    ("success", "in_progress")
+                                )
+                                | ProductSourceRecord.cooldown_until.is_(None)
+                                | (ProductSourceRecord.cooldown_until <= now_expr),
+                            )
+                            .values(
+                                source_product_id=normalized.source_product_id,
+                                source_api_version=normalized.source_api_version,
+                                source_schema_version=normalized.source_schema_version,
+                                source_language=normalized.source_language,
+                                source_last_modified_at=normalized.source_last_modified_at,
+                                source_status="active",
+                                source_warnings=source_warnings_list,
+                                retrieved_at=now_expr,
+                                normalized_at=now_expr,
+                                expires_at=expires_expr,
+                                last_refresh_attempt_at=miss_attempt_started_at,
+                                last_refresh_status="success",
+                                refresh_claim_id=None,
+                                refresh_lease_expires_at=None,
+                                cooldown_until=None,
+                                write_version=ProductSourceRecord.write_version + 1,
+                                source_revision=next_source_revision,
+                                source_snapshot_hash=normalized.source_snapshot_hash,
+                                source_envelope_hash=normalized.source_envelope_hash,
+                                normalization_contract_version=(
+                                    normalized.normalization_contract_version
+                                ),
+                                normalization_generation=normalized.normalization_generation,
+                                observation_hash_version=normalized.observation_hash_version,
+                                observation_set_hash=normalized.observation_set_hash,
+                                raw_payload=raw_payload_value,
+                                updated_at=now_expr,
+                            )
+                            .returning(
+                                ProductSourceRecord.id,
+                                ProductSourceRecord.retrieved_at,
+                                ProductSourceRecord.normalized_at,
+                                ProductSourceRecord.expires_at,
+                                ProductSourceRecord.write_version,
                             )
                         )
-                    )
-                    await self._replace_product_children(
-                        session,
-                        product_id=product_id,
-                        normalized=normalized,
-                        now=now_expr,
-                    )
-                    await self._replace_source_observations(
-                        session,
-                        source_record_id=cas_row.id,
-                        normalized=normalized,
-                        now_expr=now_expr,
-                    )
-                    await self._verify_three_way_observation_hash(
-                        session,
-                        source_record_id=cas_row.id,
-                        expected_hash_version=normalized.observation_hash_version,
-                        expected_hash=normalized.observation_set_hash,
-                    )
-                    scoring_summary = await self._evaluate_and_persist_scoring(
-                        session,
-                        product_id=product_id,
-                        source_record_id=cas_row.id,
-                        now_expr=now_expr,
-                        raw_payload_override=fetched.raw_payload,
-                    )
-                    await self._append_provenance_log(
-                        session,
-                        product_id=product_id,
-                        submitted_barcode=validated.submitted,
-                        gtin14=validated.gtin14,
-                        outcome=outcome,
-                        http_status=fetched.http_status,
-                        response_ms=fetched.elapsed_ms,
-                        error_detail=None,
-                        fetched_at=now_expr,
-                    )
-                    await tx.commit()
-                    emit_operational_event(
-                        logger,
-                        event="product_lookup_cache_miss_fetched",
-                        gtin14=validated.gtin14,
-                        source_api_version=normalized.source_api_version,
-                        score_band=scoring_summary.grade if scoring_summary else None,
-                        cas_replace=True,
-                    )
-                    return build_lookup_result_from_normalized(
-                        normalized,
-                        retrieved_at=_ensure_utc(cas_row.retrieved_at),
-                        normalized_at=_ensure_utc(cas_row.normalized_at),
-                        expires_at=_ensure_utc(cas_row.expires_at),
-                        source_status="active",
-                        last_refresh_status="success",
-                        freshness_warning=False,
-                        cache_status="cache_miss_fetched",
-                        scoring=scoring_summary,
-                    )
+                    ).first()
+
+                    if cas_row is None:
+                        fenced_loss = True
+                        await tx.rollback()
+                    else:
+                        await session.execute(
+                            update(Product)
+                            .where(Product.id == product_id)
+                            .values(
+                                **self._product_update_values(
+                                    normalized,
+                                    field_states_dict=field_states_dict,
+                                    now_expr=now_expr,
+                                )
+                            )
+                        )
+                        await self._replace_product_children(
+                            session,
+                            product_id=product_id,
+                            normalized=normalized,
+                            now=now_expr,
+                        )
+                        await self._replace_source_observations(
+                            session,
+                            source_record_id=cas_row.id,
+                            normalized=normalized,
+                            now_expr=now_expr,
+                        )
+                        await self._verify_three_way_observation_hash(
+                            session,
+                            source_record_id=cas_row.id,
+                            expected_hash_version=normalized.observation_hash_version,
+                            expected_hash=normalized.observation_set_hash,
+                        )
+                        _, det_ctx = await self._evaluate_and_persist_scoring_with_context(
+                            session,
+                            product_id=product_id,
+                            source_record_id=cas_row.id,
+                            now_expr=now_expr,
+                            raw_payload_override=fetched.raw_payload,
+                        )
+                        await self._append_provenance_log(
+                            session,
+                            product_id=product_id,
+                            submitted_barcode=validated.submitted,
+                            gtin14=validated.gtin14,
+                            outcome=outcome,
+                            http_status=fetched.http_status,
+                            response_ms=fetched.elapsed_ms,
+                            error_detail=None,
+                            fetched_at=now_expr,
+                        )
+                        await tx.commit()
+                        committed_result_meta = (
+                            _ensure_utc(cas_row.retrieved_at),
+                            _ensure_utc(cas_row.normalized_at),
+                            _ensure_utc(cas_row.expires_at),
+                            int(cas_row.write_version),
+                            det_ctx,
+                            True,
+                        )
             except Exception:
                 if tx.is_active:
                     await tx.rollback()
                 raise
+
+        if committed_result_meta is not None:
+            ret_at, norm_at, exp_at, src_wv, det_ctx, was_cas = committed_result_meta
+            return await self._finalize_after_tx1_commit(
+                normalized=normalized,
+                validated=validated,
+                retrieved_at=ret_at,
+                normalized_at=norm_at,
+                expires_at=exp_at,
+                expected_source_write_version=src_wv,
+                det_ctx=det_ctx,
+                cache_status="cache_miss_fetched",
+                event_name="product_lookup_cache_miss_fetched",
+                cas_replace=was_cas,
+                now_override=now_override,
+            )
 
         assert fenced_loss is True
         fence_ts = await self._standalone_effective_now(now_override)
@@ -2737,7 +3109,9 @@ class ProductLookupService:
         source_warnings_list = normalized.source_warnings_list()
         raw_payload_value = self._raw_payload_sql_value(normalized)
         fenced_out = False
-
+        committed_refresh_meta: (
+            tuple[datetime, datetime, datetime, int, _CommittedDeterministicContext | None] | None
+        ) = None
         async with self._session_factory() as session:
             tx = await session.begin()
             try:
@@ -2883,6 +3257,7 @@ class ProductLookupService:
                                 ProductSourceRecord.retrieved_at,
                                 ProductSourceRecord.normalized_at,
                                 ProductSourceRecord.expires_at,
+                                ProductSourceRecord.write_version,
                             )
                         )
                     ).first()
@@ -2921,7 +3296,7 @@ class ProductLookupService:
                                 expected_hash_version=normalized.observation_hash_version,
                                 expected_hash=normalized.observation_set_hash,
                             )
-                        scoring_summary = await self._evaluate_and_persist_scoring(
+                        _, det_ctx = await self._evaluate_and_persist_scoring_with_context(
                             session,
                             product_id=fenced_row.product_id,
                             source_record_id=identity.record_id,
@@ -2940,28 +3315,33 @@ class ProductLookupService:
                             fetched_at=now_expr,
                         )
                         await tx.commit()
-                        emit_operational_event(
-                            logger,
-                            event="product_lookup_refreshed",
-                            gtin14=validated.gtin14,
-                            source_api_version=normalized.source_api_version,
-                            score_band=scoring_summary.grade if scoring_summary else None,
-                        )
-                        return build_lookup_result_from_normalized(
-                            normalized,
-                            retrieved_at=_ensure_utc(fenced_row.retrieved_at),
-                            normalized_at=_ensure_utc(fenced_row.normalized_at),
-                            expires_at=_ensure_utc(fenced_row.expires_at),
-                            source_status="active",
-                            last_refresh_status="success",
-                            freshness_warning=False,
-                            cache_status="refreshed",
-                            scoring=scoring_summary,
+                        committed_refresh_meta = (
+                            _ensure_utc(fenced_row.retrieved_at),
+                            _ensure_utc(fenced_row.normalized_at),
+                            _ensure_utc(fenced_row.expires_at),
+                            int(fenced_row.write_version),
+                            det_ctx,
                         )
             except Exception:
                 if tx.is_active:
                     await tx.rollback()
                 raise
+
+        if committed_refresh_meta is not None:
+            ret_at, norm_at, exp_at, src_wv, det_ctx = committed_refresh_meta
+            return await self._finalize_after_tx1_commit(
+                normalized=normalized,
+                validated=validated,
+                retrieved_at=ret_at,
+                normalized_at=norm_at,
+                expires_at=exp_at,
+                expected_source_write_version=src_wv,
+                det_ctx=det_ctx,
+                cache_status="refreshed",
+                event_name="product_lookup_refreshed",
+                cas_replace=False,
+                now_override=now_override,
+            )
 
         assert fenced_out is True
         fence_ts = await self._standalone_effective_now(now_override)

@@ -285,7 +285,7 @@ class ScoringResultRecord(Base):
         PG_UUID(as_uuid=True),
         ForeignKey(
             "ai_scoring_evaluations.id",
-            ondelete="RESTRICT",
+            ondelete="NO ACTION",
             name="fk_scoring_results_ai_evaluation_id",
             use_alter=True,
         ),

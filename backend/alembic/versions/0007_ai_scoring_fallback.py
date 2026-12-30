@@ -143,12 +143,12 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["product_id"], ["products.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(
-            ["source_record_id"], ["product_source_records.id"], ondelete="SET NULL"
+            ["source_record_id"], ["product_source_records.id"], ondelete="NO ACTION"
         ),
         sa.ForeignKeyConstraint(
             ["deterministic_scoring_result_id"],
             ["scoring_results.id"],
-            ondelete="SET NULL",
+            ondelete="NO ACTION",
         ),
         sa.PrimaryKeyConstraint("id"),
     )
@@ -197,7 +197,7 @@ def upgrade() -> None:
         "ai_scoring_evaluations",
         ["ai_evaluation_id"],
         ["id"],
-        ondelete="RESTRICT",
+        ondelete="NO ACTION",
     )
     op.create_index(
         "ix_scoring_results_ai_evaluation_id",
@@ -255,16 +255,11 @@ def upgrade() -> None:
                 SELECT 1 FROM scoring_results
                 WHERE product_id = OLD.id AND evaluation_pathway = 'ai_assisted'
             ) THEN
-                IF current_setting('owls.allow_ai_audit_purge', true) <> 'on' THEN
+                IF COALESCE(current_setting('owls.allow_ai_audit_purge', true), '') <> 'on' THEN
                     RAISE EXCEPTION
                         'Cannot delete product % with immutable AI audit records without owls.allow_ai_audit_purge=on.',
                         OLD.id;
                 END IF;
-                -- Delete ai_assisted scoring_results before ai_scoring_evaluations so ON DELETE RESTRICT is ordered safely.
-                DELETE FROM scoring_results
-                WHERE product_id = OLD.id AND evaluation_pathway = 'ai_assisted';
-                DELETE FROM ai_scoring_evaluations
-                WHERE product_id = OLD.id;
             END IF;
             RETURN OLD;
         END;

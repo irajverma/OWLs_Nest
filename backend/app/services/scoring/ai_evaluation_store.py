@@ -21,11 +21,12 @@ from app.services.scoring.ai_fallback import (
     AI_PROMPT_VERSION_V1,
     AIEvaluationOutcomeStatus,
     AIFallbackEvaluationOutcome,
+    AISanitizedProductInput,
     check_pre_ai_eligibility,
     evaluate_with_ai_fallback,
     sanitize_product_input_for_ai,
 )
-from app.services.scoring.dispatcher import evaluate_v3_score
+from app.services.scoring.dispatcher import evaluate_v3_score, verify_persisted_scoring_snapshot
 from app.services.scoring.registry_v3 import (
     DEFAULT_CATEGORY_REGISTRY_V3,
     CategoryRegistrySnapshotV3,
@@ -145,105 +146,25 @@ async def lookup_cached_ai_evaluation(
     return await session.scalar(stmt)
 
 
-async def evaluate_and_persist_ai_fallback(
+async def persist_ai_fallback_outcome(
     session: AsyncSession,
     *,
     product_id: uuid.UUID,
     source_record_id: uuid.UUID | None,
-    normalized_product: NormalizedProduct,
-    raw_payload: Mapping[str, Any],
-    db_observations: Sequence[Any] | None = None,
-    deterministic_scoring_result_id: uuid.UUID | None = None,
-    source_host: str | None = None,
-    registry: CategoryRegistrySnapshotV3 = DEFAULT_CATEGORY_REGISTRY_V3,
-    ai_enabled: bool = False,
-    ai_client: AIFallbackClient | None = None,
-    provider_override: str | None = None,
-    model_id_override: str | None = None,
-    prompt_version: str = AI_PROMPT_VERSION_V1,
-    ai_methodology_version: str = AI_METHODOLOGY_VERSION_V1,
+    deterministic_scoring_result_id: uuid.UUID | None,
+    sanitized_input: AISanitizedProductInput,
+    outcome: AIFallbackEvaluationOutcome,
+    cached_row: AiScoringEvaluation | None = None,
+    eff_provider: str = "gemini",
+    eff_model: str = "gemini-3.5-flash-lite",
+    now_expr: Any | None = None,
 ) -> PersistedAIFallbackResult:
-    """Execute cache-aware AI category fallback and append immutable audit/scoring records."""
-    det_eval = evaluate_v3_score(
-        normalized_product,
-        raw_payload=raw_payload,
-        db_observations=db_observations,
-        source_host=source_host,
-        registry=registry,
-    )
-    sanitized_input = sanitize_product_input_for_ai(
-        normalized_product,
-        raw_payload=raw_payload,
-        registry=registry,
-        deterministic_result_hash=det_eval.result.input_hash,
-        prompt_version=prompt_version,
-        ai_methodology_version=ai_methodology_version,
-    )
-
-    eligible, _, _ = check_pre_ai_eligibility(
-        deterministic_result=det_eval.result,
-        sanitized_input=sanitized_input,
-        registry=registry,
-    )
-    if not eligible:
-        outcome = await evaluate_with_ai_fallback(
-            normalized_product,
-            raw_payload=raw_payload,
-            db_observations=db_observations,
-            source_host=source_host,
-            registry=registry,
-            ai_enabled=ai_enabled,
-            ai_client=ai_client,
-            prompt_version=prompt_version,
-            ai_methodology_version=ai_methodology_version,
-        )
-        return PersistedAIFallbackResult(
-            outcome=outcome,
-            ai_evaluation_id=None,
-            scoring_result_id=None,
-            reused_existing_ai_record=False,
-        )
-
-    eff_provider = (
-        ai_client.provider_name if ai_client is not None else (provider_override or "gemini")
-    )
-    eff_model = (
-        ai_client.model_id
-        if ai_client is not None
-        else (model_id_override or "gemini-3.5-flash-lite")
-    )
-
-    cached_row = await lookup_cached_ai_evaluation(
-        session,
-        source_record_id=source_record_id,
-        input_payload_hash=sanitized_input.input_payload_hash,
-        ai_methodology_version=ai_methodology_version,
-        provider=eff_provider,
-        model_id=eff_model,
-    )
-    cached_proposal = _extract_cached_proposal(cached_row) if cached_row is not None else None
-
-    outcome = await evaluate_with_ai_fallback(
-        normalized_product,
-        raw_payload=raw_payload,
-        db_observations=db_observations,
-        source_host=source_host,
-        registry=registry,
-        ai_enabled=ai_enabled,
-        ai_client=ai_client,
-        cached_proposal=cached_proposal,
-        cached_provider=cached_row.provider if cached_row is not None else None,
-        cached_model_id=cached_row.model_id if cached_row is not None else None,
-        prompt_version=prompt_version,
-        ai_methodology_version=ai_methodology_version,
-    )
-
+    """Persist immutable AI audit trace and append-only AI-assisted scoring row in an active tx."""
     ai_eval_id: uuid.UUID | None = None
     reused_ai = False
     db_status = _OUTCOME_TO_DB_STATUS.get(outcome.ai_status)
     if (
         cached_row is not None
-        and cached_proposal is not None
         and outcome.used_cache
         and db_status is not None
         and cached_row.status == db_status
@@ -297,68 +218,88 @@ async def evaluate_and_persist_ai_fallback(
             if res.dimension_breakdown
             else None
         )
+        insert_values: dict[str, Any] = {
+            "product_id": product_id,
+            "source_record_id": source_record_id,
+            "engine_version": res.engine_version,
+            "taxonomy_hash": None,
+            "tag_source_rule_hash": None,
+            "classification_domain": res.classification_domain,
+            "category_id": res.category_id,
+            "policy_status": res.policy_status,
+            "registry_hash": final_eval.registry_hash,
+            "classifier_rule_hash": final_eval.classifier_rule_hash,
+            "input_hash": res.input_hash,
+            "profile": res.profile,
+            "engine_family": res.engine_family,
+            "scoreability_tier": res.scoreability_tier,
+            "basis": res.basis,
+            "sugar_basis": res.sugar_basis,
+            "scoreable": res.scoreable,
+            "is_interval": res.is_interval,
+            "score": res.score,
+            "score_min": res.score_min,
+            "score_max": res.score_max,
+            "grade": res.grade,
+            "grade_min": res.grade_min,
+            "grade_max": res.grade_max,
+            "withholding_reason": res.withholding_reason,
+            "missing_inputs": list(res.missing_inputs),
+            "warnings": list(res.warnings),
+            "negative_points": res.negative_points,
+            "positive_points_min": res.positive_points_min,
+            "positive_points_max": res.positive_points_max,
+            "protein_capped": res.protein_capped,
+            "direct_coverage_percent": res.direct_coverage_percent,
+            "effective_coverage_percent": res.effective_coverage_percent,
+            "coverage_tier": res.coverage_tier,
+            "available_dimensions_count": res.available_dimensions_count,
+            "total_dimensions_count": res.total_dimensions_count,
+            "dimension_breakdown": breakdown_dict,
+            "score_floor": res.score_floor,
+            "score_ceiling": res.score_ceiling,
+            "explanation_summary": res.explanation_summary or None,
+            "evaluation_pathway": "ai_assisted",
+            "ai_evaluation_id": ai_eval_id,
+            "ai_methodology_version": outcome.ai_methodology_version,
+            "input_snapshot": final_eval.input_snapshot,
+        }
+        if now_expr is not None:
+            insert_values["computed_at"] = now_expr
+
         inserted = (
             await session.execute(
                 pg_insert(ScoringResultRecord)
-                .values(
-                    product_id=product_id,
-                    source_record_id=source_record_id,
-                    engine_version=res.engine_version,
-                    taxonomy_hash=None,
-                    tag_source_rule_hash=None,
-                    classification_domain=res.classification_domain,
-                    category_id=res.category_id,
-                    policy_status=res.policy_status,
-                    registry_hash=final_eval.registry_hash,
-                    classifier_rule_hash=final_eval.classifier_rule_hash,
-                    input_hash=res.input_hash,
-                    profile=res.profile,
-                    engine_family=res.engine_family,
-                    scoreability_tier=res.scoreability_tier,
-                    basis=res.basis,
-                    sugar_basis=res.sugar_basis,
-                    scoreable=res.scoreable,
-                    is_interval=res.is_interval,
-                    score=res.score,
-                    score_min=res.score_min,
-                    score_max=res.score_max,
-                    grade=res.grade,
-                    grade_min=res.grade_min,
-                    grade_max=res.grade_max,
-                    withholding_reason=res.withholding_reason,
-                    missing_inputs=list(res.missing_inputs),
-                    warnings=list(res.warnings),
-                    negative_points=res.negative_points,
-                    positive_points_min=res.positive_points_min,
-                    positive_points_max=res.positive_points_max,
-                    protein_capped=res.protein_capped,
-                    direct_coverage_percent=res.direct_coverage_percent,
-                    effective_coverage_percent=res.effective_coverage_percent,
-                    coverage_tier=res.coverage_tier,
-                    available_dimensions_count=res.available_dimensions_count,
-                    total_dimensions_count=res.total_dimensions_count,
-                    dimension_breakdown=breakdown_dict,
-                    score_floor=res.score_floor,
-                    score_ceiling=res.score_ceiling,
-                    explanation_summary=res.explanation_summary or None,
-                    evaluation_pathway="ai_assisted",
-                    ai_evaluation_id=ai_eval_id,
-                    ai_methodology_version=outcome.ai_methodology_version,
-                    input_snapshot=final_eval.input_snapshot,
-                )
+                .values(**insert_values)
                 .on_conflict_do_nothing(constraint="uq_scoring_results_product_engine_hash")
-                .returning(ScoringResultRecord.id)
+                .returning(ScoringResultRecord.id, ScoringResultRecord.input_snapshot)
             )
         ).first()
         if inserted is not None:
             scoring_result_id = inserted.id
+            persisted_snapshot = inserted.input_snapshot
         else:
-            scoring_result_id = await session.scalar(
-                select(ScoringResultRecord.id).where(
-                    ScoringResultRecord.product_id == product_id,
-                    ScoringResultRecord.engine_version == res.engine_version,
-                    ScoringResultRecord.input_hash == res.input_hash,
+            existing_row = (
+                await session.execute(
+                    select(ScoringResultRecord.id, ScoringResultRecord.input_snapshot).where(
+                        ScoringResultRecord.product_id == product_id,
+                        ScoringResultRecord.engine_version == res.engine_version,
+                        ScoringResultRecord.input_hash == res.input_hash,
+                    )
                 )
+            ).first()
+            if existing_row is None:
+                raise RuntimeError(
+                    f"Missing conflicted AI-assisted scoring_results row for product {product_id}."
+                )
+            scoring_result_id = existing_row.id
+            persisted_snapshot = existing_row.input_snapshot
+
+        if not verify_persisted_scoring_snapshot(
+            res.engine_version, persisted_snapshot, res.input_hash
+        ):
+            raise RuntimeError(
+                f"Persisted AI scoring_results JSONB snapshot hash mismatch for row {scoring_result_id}."
             )
 
     return PersistedAIFallbackResult(
@@ -366,4 +307,112 @@ async def evaluate_and_persist_ai_fallback(
         ai_evaluation_id=ai_eval_id,
         scoring_result_id=scoring_result_id,
         reused_existing_ai_record=reused_ai,
+    )
+
+
+async def evaluate_and_persist_ai_fallback(
+    session: AsyncSession,
+    *,
+    product_id: uuid.UUID,
+    source_record_id: uuid.UUID | None,
+    normalized_product: NormalizedProduct,
+    raw_payload: Mapping[str, Any],
+    db_observations: Sequence[Any] | None = None,
+    deterministic_scoring_result_id: uuid.UUID | None = None,
+    source_host: str | None = None,
+    registry: CategoryRegistrySnapshotV3 = DEFAULT_CATEGORY_REGISTRY_V3,
+    ai_enabled: bool = False,
+    ai_client: AIFallbackClient | None = None,
+    provider_override: str | None = None,
+    model_id_override: str | None = None,
+    prompt_version: str = AI_PROMPT_VERSION_V1,
+    ai_methodology_version: str = AI_METHODOLOGY_VERSION_V1,
+) -> PersistedAIFallbackResult:
+    """Execute cache-aware AI category fallback and append immutable audit/scoring records."""
+    det_eval = evaluate_v3_score(
+        normalized_product,
+        raw_payload=raw_payload,
+        db_observations=db_observations,
+        source_host=source_host,
+        registry=registry,
+    )
+    sanitized_input = sanitize_product_input_for_ai(
+        normalized_product,
+        raw_payload=raw_payload,
+        registry=registry,
+        deterministic_result_hash=det_eval.result.input_hash,
+        prompt_version=prompt_version,
+        ai_methodology_version=ai_methodology_version,
+    )
+
+    eligible, _, _ = check_pre_ai_eligibility(
+        deterministic_result=det_eval.result,
+        sanitized_input=sanitized_input,
+        registry=registry,
+    )
+    if not eligible:
+        outcome = await evaluate_with_ai_fallback(
+            normalized_product,
+            raw_payload=raw_payload,
+            db_observations=db_observations,
+            source_host=source_host,
+            registry=registry,
+            ai_enabled=ai_enabled,
+            ai_client=ai_client,
+            deterministic_eval=det_eval,
+            prompt_version=prompt_version,
+            ai_methodology_version=ai_methodology_version,
+        )
+        return PersistedAIFallbackResult(
+            outcome=outcome,
+            ai_evaluation_id=None,
+            scoring_result_id=None,
+            reused_existing_ai_record=False,
+        )
+
+    eff_provider = (
+        ai_client.provider_name if ai_client is not None else (provider_override or "gemini")
+    )
+    eff_model = (
+        ai_client.model_id
+        if ai_client is not None
+        else (model_id_override or "gemini-3.5-flash-lite")
+    )
+
+    cached_row = await lookup_cached_ai_evaluation(
+        session,
+        source_record_id=source_record_id,
+        input_payload_hash=sanitized_input.input_payload_hash,
+        ai_methodology_version=ai_methodology_version,
+        provider=eff_provider,
+        model_id=eff_model,
+    )
+    cached_proposal = _extract_cached_proposal(cached_row) if cached_row is not None else None
+
+    outcome = await evaluate_with_ai_fallback(
+        normalized_product,
+        raw_payload=raw_payload,
+        db_observations=db_observations,
+        source_host=source_host,
+        registry=registry,
+        ai_enabled=ai_enabled,
+        ai_client=ai_client,
+        cached_proposal=cached_proposal,
+        cached_provider=cached_row.provider if cached_row is not None else None,
+        cached_model_id=cached_row.model_id if cached_row is not None else None,
+        deterministic_eval=det_eval,
+        prompt_version=prompt_version,
+        ai_methodology_version=ai_methodology_version,
+    )
+
+    return await persist_ai_fallback_outcome(
+        session,
+        product_id=product_id,
+        source_record_id=source_record_id,
+        deterministic_scoring_result_id=deterministic_scoring_result_id,
+        sanitized_input=sanitized_input,
+        outcome=outcome,
+        cached_row=(cached_row if cached_proposal is not None else None),
+        eff_provider=eff_provider,
+        eff_model=eff_model,
     )
