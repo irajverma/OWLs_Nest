@@ -108,7 +108,6 @@ export function SampleProductCards() {
                     thumbUrl={item.thumbUrl}
                     alt={item.name}
                     size="sm"
-                    priority
                     className="size-20 rounded-2xl bg-surface-subtle p-1.5"
                   />
                   <div className="min-w-0 flex-1 space-y-1">

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { cn } from "cn";
 import {
@@ -50,12 +51,18 @@ export default function HomePage() {
         className="relative w-full overflow-hidden border-b border-border bg-[#F5F7EF] dark:bg-[#101A16]"
       >
         {/* Full-bleed edge-to-edge food photography backdrop */}
-        {/* eslint-disable-next-line @next/next/no-img-element -- Bundled static full-width hero food photograph. */}
-        <img
-          src="/images/hero-food-backdrop.jpg"
-          alt="Sunlit kitchen table arranged with vine tomatoes, lemons, fresh herbs, sweet corn, roasted almonds, olive oil, oats, lentils, and unbranded pantry cartons"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[320px] w-full object-cover object-[74%_24%] sm:inset-0 sm:h-full sm:object-[68%_45%]"
-        />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[320px] sm:inset-0 sm:h-full">
+          <Image
+            src="/images/hero-food-backdrop.jpg"
+            alt="Sunlit kitchen table arranged with vine tomatoes, lemons, fresh herbs, sweet corn, roasted almonds, olive oil, oats, lentils, and unbranded pantry cartons"
+            fill
+            quality={80}
+            sizes="100vw"
+            loading="eager"
+            fetchPriority="high"
+            className="object-cover object-[74%_24%] sm:object-[68%_45%]"
+          />
+        </div>
 
         {/* Mobile vertical food-to-ivory/deep-jade fade */}
         <div
