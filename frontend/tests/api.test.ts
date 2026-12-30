@@ -1124,4 +1124,137 @@ test("parseProductResponse parses v3.0.0 coverage, engine_family, scoreability_t
   assert.equal(parsedV3.scoring?.available_dimensions_count, 5);
   assert.equal(parsedV3.scoring?.score_floor, "82.00");
   assert.equal(parsedV3.scoring?.score_ceiling, "82.00");
+  assert.equal(parsedV3.scoring?.evaluation_pathway, "deterministic");
+  assert.equal(parsedV3.scoring?.ai_methodology_version, null);
+  assert.equal(parsedV3.scoring?.category_resolution_explanation, null);
+  assert.deepEqual(parsedV3.scoring?.category_evidence_citations, []);
+});
+
+test("parseProductResponse parses ai_assisted scoring fields and rejects invalid combinations", () => {
+  const base = makeSampleProduct();
+  const parsedAi = parseProductResponse({
+    ...base,
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "chips_savoury_snacks_100g",
+      engine_family: "solid_core",
+      scoreability_tier: "reliable",
+      profile_label: "Chips & savoury snacks (per 100 g)",
+      basis: "100g",
+      sugar_basis: "added_sugars",
+      is_interval: false,
+      score: "64.00",
+      score_min: null,
+      score_max: null,
+      grade: "C",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: [],
+      warnings: [
+        "category_resolved_via_ai_evidence",
+        "grade_capped_to_b_ai_category_recovery",
+      ],
+      negative_points: 18,
+      positive_points_min: 0,
+      positive_points_max: 0,
+      protein_capped: true,
+      classification_domain: "human_edible",
+      category_id: "provisional_chips_savoury_snacks_100g",
+      policy_status: "provisional_launch",
+      direct_coverage_percent: "100.00",
+      effective_coverage_percent: "100.00",
+      coverage_tier: "complete_direct",
+      available_dimensions_count: 6,
+      total_dimensions_count: 6,
+      dimension_breakdown: {
+        energy: "direct_label",
+        saturated_fat: "direct_label",
+        sugars_metric: "direct_label",
+        sodium: "direct_label",
+        fiber: "direct_label",
+        proteins: "direct_label",
+      },
+      score_floor: "64.00",
+      score_ceiling: "64.00",
+      explanation_summary:
+        "Scored using all 6 label metrics. Category resolved using verified metadata evidence.",
+      evaluation_pathway: "ai_assisted",
+      ai_methodology_version: "ai-fallback-v1.0.0",
+      category_resolution_explanation:
+        "Identified as extruded fried potato/gram-flour namkeen snack from product name and ingredients.",
+      category_evidence_citations: [
+        { field: "product_name", quote: "Aloo Bhujia" },
+        { field: "ingredients_text", quote: "Potato (42%), Gram Flour, Edible Vegetable Oil" },
+      ],
+      computed_at: "2026-12-30T12:00:00Z",
+      disclaimer: "Provisional OWL v3 disclaimer.",
+    },
+  });
+
+  assert.equal(parsedAi.scoring?.evaluation_pathway, "ai_assisted");
+  assert.equal(parsedAi.scoring?.ai_methodology_version, "ai-fallback-v1.0.0");
+  assert.match(
+    parsedAi.scoring?.category_resolution_explanation ?? "",
+    /Aloo Bhujia|namkeen/i
+  );
+  assert.deepEqual(parsedAi.scoring?.category_evidence_citations, [
+    { field: "product_name", quote: "Aloo Bhujia" },
+    {
+      field: "ingredients_text",
+      quote: "Potato (42%), Gram Flour, Edible Vegetable Oil",
+    },
+  ]);
+
+  assert.throws(
+    () =>
+      parseProductResponse({
+        ...base,
+        scoring: {
+          ...parsedAi.scoring,
+          evaluation_pathway: "deterministic",
+        },
+      }),
+    /must not set scoring\.ai_methodology_version/
+  );
+
+  assert.throws(
+    () =>
+      parseProductResponse({
+        ...base,
+        scoring: {
+          ...parsedAi.scoring,
+          ai_methodology_version: null,
+        },
+      }),
+    /must define scoring\.ai_methodology_version/
+  );
+
+  assert.throws(
+    () =>
+      parseProductResponse({
+        ...base,
+        scoring: {
+          ...parsedAi.scoring,
+          category_evidence_citations: [{ field: "prompt_text", quote: "bad" }],
+        },
+      }),
+    /Invalid scoring\.category_evidence_citations\[0\]\.field/
+  );
+
+  assert.throws(
+    () =>
+      parseProductResponse({
+        ...base,
+        scoring: {
+          ...parsedAi.scoring,
+          scoreable: false,
+          withholding_reason: "insufficient_available_nutrients",
+          score: null,
+          grade: null,
+        },
+      }),
+    /AI-assisted scoring response must be scoreable/
+  );
 });

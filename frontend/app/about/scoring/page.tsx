@@ -89,9 +89,9 @@ const QUALITY_GATES = [
   },
   {
     step: 3,
-    gate: "Category & Source Provenance",
+    gate: "Category & Source Provenance (with AI Fallback)",
     summary:
-      "Accepts contributor, manufacturer, and packaging category tags (with guarded OFF v3 fallback only when v3.6 nutrition is empty) while blocking unverified automated rules or ML-guessed categories.",
+      "Prefers structured contributor, manufacturer, and packaging Open Food Facts category tags (with guarded OFF v3 fallback when v3.6 nutrition is empty). When structured tags are missing or incomplete, an optional AI-assisted fallback may classify the food category using verified metadata evidence (product name, ingredients text, and existing tags) — without ever inventing nutrition values — and caps AI-recovered ratings at 79.99/100 (Grade B).",
   },
   {
     step: 4,
@@ -336,8 +336,10 @@ export default function ScoringMethodologyPage() {
                 <span className="font-mono text-foreground">n_max = 24, p_max = 0, span = 30</span>{" "}
                 (maximum score 80.00 / 8.0 out of 10). Missing negative weight uses
                 conservative shrinkage without assuming zero, and incomplete negative
-                labels, carb-estimated dairy lactose proxies, or NNS drinks are capped
-                below the top tier (&le; 79.99 / 8.0 out of 10).
+                labels, carb-estimated dairy lactose proxies, NNS drinks, and
+                AI-assisted category recoveries (where product metadata resolved
+                missing category tags while nutrition rules stayed deterministic) are
+                capped at 79.99/100 maximum (Grade B / 7.9 out of 10).
               </p>
               <p>
                 Existing cached ratings computed under prior OWL v2.0.0 launch rules

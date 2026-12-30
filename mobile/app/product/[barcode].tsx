@@ -413,6 +413,17 @@ export default function ProductDetailScreen() {
             <Text style={[styles.interpBody, { color: colors.mutedForeground }]}>
               {interpretation.body}
             </Text>
+            {scoringSummary.isAiAssisted &&
+            scoringSummary.aiEvaluationDisclosure ? (
+              <Text
+                style={[
+                  styles.provisionalNote,
+                  { color: colors.mutedForeground, marginTop: 4 },
+                ]}
+              >
+                {scoringSummary.aiEvaluationDisclosure}
+              </Text>
+            ) : null}
           </View>
 
           <Text style={[styles.provisionalNote, { color: colors.mutedForeground }]}>
@@ -844,6 +855,52 @@ export default function ProductDetailScreen() {
               <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
                 Completeness: {dataQuality.sourceCompletenessPercentLabel ?? "Not reported"}
               </Text>
+              {scoringSummary.engineLabel ? (
+                <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
+                  Engine: {scoringSummary.engineLabel}
+                </Text>
+              ) : null}
+              {scoringSummary.profileLabel ? (
+                <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
+                  Category profile: {scoringSummary.profileLabel}
+                </Text>
+              ) : null}
+              {scoringSummary.engineLabel ? (
+                <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
+                  Evaluation pathway:{" "}
+                  {scoringSummary.isAiAssisted
+                    ? "AI-assisted category recovery (deterministic nutrition scoring)"
+                    : "Deterministic"}
+                </Text>
+              ) : null}
+              {scoringSummary.isAiAssisted && scoringSummary.aiMethodologyVersion ? (
+                <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
+                  AI methodology: {scoringSummary.aiMethodologyVersion}
+                </Text>
+              ) : null}
+              {scoringSummary.isAiAssisted &&
+              scoringSummary.categoryResolutionExplanation ? (
+                <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
+                  Category resolution:{" "}
+                  {scoringSummary.categoryResolutionExplanation}
+                </Text>
+              ) : null}
+              {scoringSummary.isAiAssisted &&
+              scoringSummary.categoryEvidenceCitations.length > 0 ? (
+                <>
+                  <Text style={[styles.diagLine, { color: colors.foreground, fontWeight: "600" }]}>
+                    Verified metadata evidence:
+                  </Text>
+                  {scoringSummary.categoryEvidenceCitations.map((citation, idx) => (
+                    <Text
+                      key={`${citation.field}-${idx}`}
+                      style={[styles.diagLine, { color: colors.mutedForeground }]}
+                    >
+                      • {citation.fieldLabel}: &ldquo;{citation.quote}&rdquo;
+                    </Text>
+                  ))}
+                </>
+              ) : null}
               {interpretation.withholdingCode ? (
                 <Text style={[styles.diagLine, { color: colors.mutedForeground }]}>
                   Withholding code: {interpretation.withholdingCode}

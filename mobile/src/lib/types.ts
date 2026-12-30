@@ -94,6 +94,20 @@ export type PolicyStatus =
 
 export type GradeBand = "A" | "B" | "C" | "D" | "E";
 
+export type EvaluationPathway = "deterministic" | "ai_assisted";
+
+export type CategoryEvidenceField =
+  | "product_name"
+  | "generic_name"
+  | "ingredients_text"
+  | "categories_tags"
+  | "tags_sources_tags";
+
+export interface CategoryEvidenceCitationResponse {
+  field: CategoryEvidenceField;
+  quote: string;
+}
+
 export interface ProductScoringResponse {
   engine_version: ScoringEngineVersion;
   scoreable: boolean;
@@ -129,6 +143,10 @@ export interface ProductScoringResponse {
   score_floor?: DecimalString | null;
   score_ceiling?: DecimalString | null;
   explanation_summary?: string | null;
+  evaluation_pathway?: EvaluationPathway;
+  ai_methodology_version?: string | null;
+  category_resolution_explanation?: string | null;
+  category_evidence_citations?: CategoryEvidenceCitationResponse[];
   computed_at: string;
   disclaimer: string;
 }

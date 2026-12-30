@@ -225,3 +225,93 @@ test("buildPairwiseComparison detects 100g vs 100ml basis mismatch and handles w
   };
   assert.equal(buildPairwiseComparison(solid, errorRight), null);
 });
+
+test("buildPairwiseComparison preserves AI-assisted pathway and Grade B cap disclosures cleanly", () => {
+  const deterministicItem: ProductRouteViewModel = {
+    kind: "ok",
+    submittedBarcode: "3017620422003",
+    product: makeBaseProduct({
+      barcode: "3017620422003",
+      scoring: {
+        engine_version: "v3.0.0",
+        scoreable: true,
+        profile: "biscuits_cookies_100g",
+        engine_family: "solid_core",
+        scoreability_tier: "reliable",
+        basis: "100g",
+        sugar_basis: "added_sugars",
+        is_interval: false,
+        score: "62.00",
+        score_min: null,
+        score_max: null,
+        grade: "C",
+        grade_min: null,
+        grade_max: null,
+        withholding_reason: null,
+        missing_inputs: [],
+        warnings: [],
+        negative_points: 19,
+        positive_points_min: 0,
+        positive_points_max: 0,
+        protein_capped: true,
+        computed_at: "2026-12-30T12:00:00Z",
+        disclaimer: "Provisional",
+      },
+    }),
+  };
+  const aiItem: ProductRouteViewModel = {
+    kind: "ok",
+    submittedBarcode: "8901414000056",
+    product: makeBaseProduct({
+      barcode: "8901414000056",
+      scoring: {
+        engine_version: "v3.0.0",
+        scoreable: true,
+        profile: "chips_savoury_snacks_100g",
+        engine_family: "solid_core",
+        scoreability_tier: "reliable",
+        basis: "100g",
+        sugar_basis: "added_sugars",
+        is_interval: false,
+        score: "79.99",
+        score_min: null,
+        score_max: null,
+        grade: "B",
+        grade_min: null,
+        grade_max: null,
+        withholding_reason: null,
+        missing_inputs: [],
+        warnings: [
+          "category_resolved_via_ai_evidence",
+          "grade_capped_to_b_ai_category_recovery",
+        ],
+        negative_points: 10,
+        positive_points_min: 0,
+        positive_points_max: 0,
+        protein_capped: false,
+        evaluation_pathway: "ai_assisted",
+        ai_methodology_version: "ai-fallback-v1.0.0",
+        category_resolution_explanation:
+          "Classified as savoury snack from product name and ingredients.",
+        category_evidence_citations: [
+          { field: "product_name", quote: "Aloo Bhujia" },
+        ],
+        computed_at: "2026-12-30T12:00:00Z",
+        disclaimer: "Provisional",
+      },
+    }),
+  };
+
+  const summary = buildPairwiseComparison(deterministicItem, aiItem);
+  assert.ok(summary !== null);
+  assert.equal(summary.scoresDirectlyComparable, true);
+  assert.equal(summary.left.scoring.isAiAssisted, false);
+  assert.equal(summary.left.scoring.policyCapNotice, null);
+  assert.equal(summary.right.scoring.isAiAssisted, true);
+  assert.equal(summary.right.scoring.isPolicyCappedBelowTopTier, true);
+  assert.match(summary.right.scoring.policyCapNotice ?? "", /79\.99\/100 maximum \(Grade B\)/);
+  assert.match(
+    summary.right.scoring.aiEvaluationDisclosure ?? "",
+    /AI-assisted/
+  );
+});

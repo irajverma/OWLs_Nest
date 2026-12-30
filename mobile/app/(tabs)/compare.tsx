@@ -408,6 +408,17 @@ export default function CompareScreen() {
                             {side.scoring.policyCapNotice}
                           </Text>
                         ) : null}
+                        {side.scoring.isAiAssisted &&
+                        side.scoring.aiEvaluationDisclosure ? (
+                          <Text
+                            style={[
+                              styles.sideMetaNote,
+                              { color: colors.mutedForeground },
+                            ]}
+                          >
+                            {side.scoring.aiEvaluationDisclosure}
+                          </Text>
+                        ) : null}
                       </>
                     ) : null}
                   </Pressable>

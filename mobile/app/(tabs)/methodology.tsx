@@ -158,10 +158,12 @@ export default function MethodologyScreen() {
           </Text>
           <Text style={[styles.mutedBody, { color: colors.mutedForeground }]}>
             Drinks with non-nutritive sweeteners receive a score penalty and stay
-            below the top tier. Incomplete negative nutrition data and
-            carb-estimated dairy lactose proxies stay capped below 8.0 / 10 without
-            treating missing nutrients as zero, while baby food, medical items,
-            alcohol, single spices, and dry-only mixes remain unrated.
+            below the top tier. Incomplete negative nutrition data,
+            carb-estimated dairy lactose proxies, and AI-assisted category
+            recoveries (when product metadata resolves missing category tags
+            without altering nutrition facts or scoring rules) stay capped at
+            79.99/100 (Grade B), while baby food, medical items, alcohol, single
+            spices, and dry-only mixes remain unrated.
           </Text>
         </View>
 

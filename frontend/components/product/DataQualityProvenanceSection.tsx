@@ -167,7 +167,8 @@ export function DataQualityProvenanceSection({
 
               {(scoringSummary.engineLabel ||
                 scoringSummary.withholding?.code ||
-                scoringSummary.negativePoints !== null) && (
+                scoringSummary.negativePoints !== null ||
+                scoringSummary.isAiAssisted) && (
                 <div className="space-y-2 rounded-xl border border-border bg-card p-3">
                   <p className="font-semibold text-foreground">
                     Scoring engine metadata
@@ -182,6 +183,47 @@ export function DataQualityProvenanceSection({
                       Category profile: {scoringSummary.profileLabel}
                     </p>
                   )}
+                  {scoringSummary.engineLabel && (
+                    <p className="text-muted-foreground">
+                      Evaluation pathway:{" "}
+                      {scoringSummary.isAiAssisted
+                        ? "AI-assisted category recovery (deterministic nutrition scoring)"
+                        : "Deterministic"}
+                    </p>
+                  )}
+                  {scoringSummary.isAiAssisted &&
+                    scoringSummary.aiMethodologyVersion && (
+                      <p className="font-mono text-muted-foreground">
+                        AI methodology: {scoringSummary.aiMethodologyVersion}
+                      </p>
+                    )}
+                  {scoringSummary.isAiAssisted &&
+                    scoringSummary.categoryResolutionExplanation && (
+                      <p className="text-muted-foreground wrap-anywhere">
+                        Category resolution:{" "}
+                        {scoringSummary.categoryResolutionExplanation}
+                      </p>
+                    )}
+                  {scoringSummary.isAiAssisted &&
+                    scoringSummary.categoryEvidenceCitations.length > 0 && (
+                      <div className="space-y-1 pt-0.5">
+                        <p className="font-medium text-foreground">
+                          Verified metadata evidence
+                        </p>
+                        <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground wrap-anywhere">
+                          {scoringSummary.categoryEvidenceCitations.map(
+                            (citation, idx) => (
+                              <li key={`${citation.field}-${idx}`}>
+                                <span className="font-medium text-foreground">
+                                  {citation.fieldLabel}:
+                                </span>{" "}
+                                &ldquo;{citation.quote}&rdquo;
+                              </li>
+                            )
+                          )}
+                        </ul>
+                      </div>
+                    )}
                   {scoringSummary.withholding?.code && (
                     <p className="font-mono text-muted-foreground">
                       Withholding code: {scoringSummary.withholding.code}

@@ -8,10 +8,13 @@ import type {
   AllergenSource,
   AllergenStatus,
   BarcodeFormat,
+  CategoryEvidenceCitationResponse,
+  CategoryEvidenceField,
   ClassificationDomain,
   CoverageTier,
   EngineFamily,
   ErrorResponse,
+  EvaluationPathway,
   GradeBand,
   IngredientNodeResponse,
   IngredientParseStatus,
@@ -179,6 +182,46 @@ const POLICY_STATUSES = new Set<PolicyStatus>([
   "deprecated",
 ]);
 const GRADE_BANDS = new Set<GradeBand>(["A", "B", "C", "D", "E"]);
+const EVALUATION_PATHWAYS = new Set<EvaluationPathway>([
+  "deterministic",
+  "ai_assisted",
+]);
+const CATEGORY_EVIDENCE_FIELDS = new Set<CategoryEvidenceField>([
+  "product_name",
+  "generic_name",
+  "ingredients_text",
+  "categories_tags",
+  "tags_sources_tags",
+]);
+
+function parseCategoryEvidenceCitations(
+  raw: unknown,
+  fieldName: string
+): CategoryEvidenceCitationResponse[] {
+  if (!Array.isArray(raw)) {
+    throw new Error(`Expected array for '${fieldName}'`);
+  }
+  return raw.map((item, idx) => {
+    const itemPath = `${fieldName}[${idx}]`;
+    if (!isPlainObject(item)) {
+      throw new Error(`Expected object for '${itemPath}'`);
+    }
+    const rawField = asString(item.field, `${itemPath}.field`);
+    if (!CATEGORY_EVIDENCE_FIELDS.has(rawField as CategoryEvidenceField)) {
+      throw new Error(`Invalid ${itemPath}.field '${rawField}'`);
+    }
+    const quote = asString(item.quote, `${itemPath}.quote`);
+    if (quote.trim().length === 0 || quote.length > 300) {
+      throw new Error(
+        `Invalid ${itemPath}.quote: expected non-empty string up to 300 chars`
+      );
+    }
+    return {
+      field: rawField as CategoryEvidenceField,
+      quote,
+    };
+  });
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -977,6 +1020,70 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
     coverageTier = rawTier as CoverageTier;
   }
 
+  let evaluationPathway: EvaluationPathway = "deterministic";
+  if (raw.evaluation_pathway !== undefined) {
+    const rawPathway = asString(
+      raw.evaluation_pathway,
+      "scoring.evaluation_pathway"
+    );
+    if (!EVALUATION_PATHWAYS.has(rawPathway as EvaluationPathway)) {
+      throw new Error(`Invalid scoring.evaluation_pathway '${rawPathway}'`);
+    }
+    evaluationPathway = rawPathway as EvaluationPathway;
+  }
+
+  const aiMethodologyVersion =
+    raw.ai_methodology_version === undefined
+      ? null
+      : asNullableString(
+          raw.ai_methodology_version,
+          "scoring.ai_methodology_version"
+        );
+  const categoryResolutionExplanation =
+    raw.category_resolution_explanation === undefined
+      ? null
+      : asNullableString(
+          raw.category_resolution_explanation,
+          "scoring.category_resolution_explanation"
+        );
+  const categoryEvidenceCitations =
+    raw.category_evidence_citations === undefined
+      ? []
+      : parseCategoryEvidenceCitations(
+          raw.category_evidence_citations,
+          "scoring.category_evidence_citations"
+        );
+
+  if (evaluationPathway === "deterministic") {
+    if (aiMethodologyVersion !== null) {
+      throw new Error(
+        "Deterministic scoring response must not set scoring.ai_methodology_version"
+      );
+    }
+    if (categoryResolutionExplanation !== null) {
+      throw new Error(
+        "Deterministic scoring response must not set scoring.category_resolution_explanation"
+      );
+    }
+    if (categoryEvidenceCitations.length > 0) {
+      throw new Error(
+        "Deterministic scoring response must not include scoring.category_evidence_citations"
+      );
+    }
+  } else {
+    if (!raw.scoreable) {
+      throw new Error("AI-assisted scoring response must be scoreable");
+    }
+    if (
+      aiMethodologyVersion === null ||
+      aiMethodologyVersion.trim().length === 0
+    ) {
+      throw new Error(
+        "AI-assisted scoring response must define scoring.ai_methodology_version"
+      );
+    }
+  }
+
   return {
     engine_version: engineVersion as ScoringEngineVersion,
     scoreable: raw.scoreable,
@@ -1060,6 +1167,10 @@ function parseProductScoring(raw: unknown): ProductScoringResponse {
             raw.explanation_summary,
             "scoring.explanation_summary"
           ),
+    evaluation_pathway: evaluationPathway,
+    ai_methodology_version: aiMethodologyVersion,
+    category_resolution_explanation: categoryResolutionExplanation,
+    category_evidence_citations: categoryEvidenceCitations,
     computed_at: asString(raw.computed_at, "scoring.computed_at"),
     disclaimer: asString(raw.disclaimer, "scoring.disclaimer"),
   };

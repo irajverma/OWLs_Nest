@@ -497,6 +497,12 @@ export function ProductComparisonView({ left, right }: ProductComparisonViewProp
                         {side.scoring.policyCapNotice}
                       </p>
                     )}
+                    {side.scoring.isAiAssisted &&
+                      side.scoring.aiEvaluationDisclosure && (
+                        <p className="wrap-anywhere text-[11px] leading-relaxed text-muted-foreground">
+                          {side.scoring.aiEvaluationDisclosure}
+                        </p>
+                      )}
                     <DisclosureSection
                       title={`Warnings & cautions (${buildConsumerWarnings(side.product).length})`}
                       defaultOpen={buildConsumerWarnings(side.product).length > 0 && buildConsumerWarnings(side.product).length <= 3}

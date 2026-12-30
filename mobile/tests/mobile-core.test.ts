@@ -5,6 +5,8 @@ import { fetchProductByBarcode, parseProductResponse } from "../src/lib/api";
 import { safeValidateBarcode } from "../src/lib/barcode";
 import { buildPairwiseComparison } from "../src/lib/compare";
 import {
+  AI_CATEGORY_POLICY_CAP_DISCLOSURE,
+  COMBINED_POLICY_CAP_DISCLOSURE,
   formatCategoryTagsForDisplay,
   formatIngredients,
   formatNutrientLabel,
@@ -341,6 +343,23 @@ test("personalization reorders top 4 insights without ever mutating nutrition sc
   assert.equal(gauge.centerUnitText, "/ 10");
   assert.equal(gauge.activeGrade, "B");
   assert.equal(formatScoreOutOf10("60.00"), "6.0");
+  assert.equal(formatScoreOutOf10("79.99"), "7.9");
+  assert.equal(formatScoreOutOf10("79.95"), "7.9");
+  assert.equal(formatScoreOutOf10("79.90"), "7.9");
+  assert.equal(formatScoreOutOf10("79.50"), "7.9");
+  assert.equal(formatScoreOutOf10("79.49"), "7.9");
+  assert.equal(formatScoreOutOf10("80.00"), "8.0");
+  assert.equal(formatScoreOutOf10("59.99"), "5.9");
+  assert.equal(formatScoreOutOf10("39.99"), "3.9");
+  assert.equal(formatScoreOutOf10("40.00"), "4.0");
+  assert.equal(formatScoreOutOf10("19.99"), "1.9");
+  assert.equal(formatScoreOutOf10("20.00"), "2.0");
+  assert.equal(formatScoreOutOf10("69.99"), "7.0");
+  assert.equal(formatScoreOutOf10("71.00"), "7.1");
+  assert.equal(formatScoreOutOf10("89.00"), "8.9");
+  assert.equal(formatScoreOutOf10("81.00"), "8.1");
+  assert.equal(formatScoreOutOf10("90.00"), "9.0");
+  assert.equal(formatScoreOutOf10("45.00"), "4.5");
 
   const fitnessTop4 = buildPersonalizedInsights(product, scoringSummary, {
     onboardingCompleted: true,
@@ -779,8 +798,9 @@ test("mobile policy-cap disclosure, point explanationSummary, and generic fallba
   assert.equal(cappedPointSummary.isPolicyCappedBelowTopTier, true);
   assert.equal(cappedPointSummary.policyCapBadgeLabel, "Capped below top tier");
   const cappedInterp = buildScoreInterpretation(cappedPointSummary);
+  assert.equal(cappedInterp.headline, "7.9 / 10 — Balanced overall");
   assert.ok(cappedInterp.body.includes("Calculated from 5 of 6 core nutrients"));
-  assert.ok(cappedInterp.body.includes("Estimated range with missing items: 6.4–8.0 / 10."));
+  assert.ok(cappedInterp.body.includes("Estimated range with missing items: 6.4–7.9 / 10."));
   assert.ok(cappedInterp.body.includes(PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE));
 
   // 2. Partial point score WITHOUT policy-cap warning
@@ -1049,5 +1069,95 @@ test("GRADE_SCALE_BANDS_E_TO_A matches synchronized cohesive gradient palette", 
       ["B", "#9BCB35"],
       ["A", "#279447"],
     ]
+  );
+});
+
+test("mobile API and formatters support ai_assisted scoring fields, caps, citations, and legacy compatibility", () => {
+  const base = makeSampleProduct();
+  const parsedAi = parseProductResponse({
+    ...base,
+    scoring: {
+      engine_version: "v3.0.0",
+      scoreable: true,
+      profile: "chips_savoury_snacks_100g",
+      engine_family: "solid_core",
+      scoreability_tier: "partial",
+      basis: "100g",
+      sugar_basis: "added_sugars",
+      is_interval: false,
+      score: "79.99",
+      score_min: null,
+      score_max: null,
+      grade: "B",
+      grade_min: null,
+      grade_max: null,
+      withholding_reason: null,
+      missing_inputs: ["100g:saturated_fat"],
+      warnings: [
+        "grade_capped_to_b_partial_negative_coverage",
+        "category_resolved_via_ai_evidence",
+        "grade_capped_to_b_ai_category_recovery",
+      ],
+      negative_points: 5,
+      positive_points_min: 1,
+      positive_points_max: 1,
+      protein_capped: false,
+      evaluation_pathway: "ai_assisted",
+      ai_methodology_version: "ai-fallback-v1.0.0",
+      category_resolution_explanation:
+        "Resolved as savoury snack from ingredients text.",
+      category_evidence_citations: [
+        { field: "ingredients_text", quote: "Potato, Gram Flour" },
+      ],
+      explanation_summary:
+        "Scored from available metrics. Category resolved using verified metadata evidence.",
+      computed_at: "2026-12-30T12:00:00Z",
+      disclaimer: "Provisional",
+    },
+  });
+
+  assert.equal(parsedAi.scoring?.evaluation_pathway, "ai_assisted");
+  assert.equal(parsedAi.scoring?.ai_methodology_version, "ai-fallback-v1.0.0");
+  assert.deepEqual(parsedAi.scoring?.category_evidence_citations, [
+    { field: "ingredients_text", quote: "Potato, Gram Flour" },
+  ]);
+
+  const combinedSummary = formatScoringSummary(parsedAi.scoring);
+  assert.equal(combinedSummary.isAiAssisted, true);
+  assert.equal(combinedSummary.isPolicyCappedBelowTopTier, true);
+  assert.equal(combinedSummary.policyCapNotice, COMBINED_POLICY_CAP_DISCLOSURE);
+  assert.deepEqual(combinedSummary.categoryEvidenceCitations, [
+    {
+      field: "ingredients_text",
+      fieldLabel: "Ingredients text",
+      quote: "Potato, Gram Flour",
+    },
+  ]);
+  const interp = buildScoreInterpretation(combinedSummary);
+  assert.ok(interp.body.includes(COMBINED_POLICY_CAP_DISCLOSURE));
+
+  // AI cap alone (without missing negative nutrients)
+  const aiCapOnlySummary = formatScoringSummary({
+    ...parsedAi.scoring!,
+    scoreability_tier: "reliable",
+    missing_inputs: [],
+    warnings: [
+      "category_resolved_via_ai_evidence",
+      "grade_capped_to_b_ai_category_recovery",
+    ],
+  });
+  assert.equal(aiCapOnlySummary.policyCapNotice, AI_CATEGORY_POLICY_CAP_DISCLOSURE);
+
+  // Reject invalid ai_assisted without ai_methodology_version
+  assert.throws(
+    () =>
+      parseProductResponse({
+        ...base,
+        scoring: {
+          ...parsedAi.scoring,
+          ai_methodology_version: null,
+        },
+      }),
+    /must define scoring\.ai_methodology_version/
   );
 });

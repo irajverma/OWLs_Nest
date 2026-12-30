@@ -9,11 +9,13 @@ import type {
   AllergenItemResponse,
   AllergenSource,
   AllergenStatus,
+  CategoryEvidenceField,
   ClassificationDomain,
   CoverageTier,
   DataQualityResponse,
   DecimalString,
   EngineFamily,
+  EvaluationPathway,
   GradeBand,
   IngredientNodeResponse,
   IngredientParseStatus,
@@ -1041,7 +1043,27 @@ export function formatScoreOutOf10(rawScore: string | null): string | null {
     return null;
   }
   const clamped = Math.min(10, Math.max(0, n / 10));
-  return clamped.toFixed(1);
+  const defaultDisplay = clamped.toFixed(1);
+
+  if (n > 0 && n < 100) {
+    const dotIdx = trimmed.indexOf(".");
+    const rawInt = (dotIdx === -1 ? trimmed : trimmed.slice(0, dotIdx)).replace(
+      /^0+(?=[0-9])/,
+      ""
+    );
+    const whole10 = rawInt.length <= 1 ? "0" : rawInt.slice(0, -1);
+    const wholeNum = Number(whole10);
+
+    // Grade boundaries on 0–10 scale are 2.0 (E->D), 4.0 (D->C), 6.0 (C->B), 8.0 (B->A).
+    if (wholeNum === 1 || wholeNum === 3 || wholeNum === 5 || wholeNum === 7) {
+      const nextThreshold = wholeNum + 1;
+      if (Number(defaultDisplay) >= nextThreshold) {
+        return `${wholeNum}.9`;
+      }
+    }
+  }
+
+  return defaultDisplay;
 }
 
 export interface WithholdingReasonExplanation {
@@ -1410,15 +1432,60 @@ export interface FormattedScoringSummary {
   isPolicyCappedBelowTopTier: boolean;
   policyCapBadgeLabel: string | null;
   policyCapNotice: string | null;
+  evaluationPathway: EvaluationPathway;
+  isAiAssisted: boolean;
+  aiMethodologyVersion: string | null;
+  aiEvaluationDisclosure: string | null;
+  categoryResolutionExplanation: string | null;
+  categoryEvidenceCitations: FormattedCategoryEvidenceCitation[];
+  isPartialNegativeCapped: boolean;
+  isAiCategoryCapped: boolean;
+}
+
+export interface FormattedCategoryEvidenceCitation {
+  field: CategoryEvidenceField;
+  fieldLabel: string;
+  quote: string;
+}
+
+const CATEGORY_EVIDENCE_FIELD_LABELS: Readonly<
+  Record<CategoryEvidenceField, string>
+> = {
+  product_name: "Product name",
+  generic_name: "Generic name",
+  ingredients_text: "Ingredients text",
+  categories_tags: "Category tags",
+  tags_sources_tags: "Tag sources",
+};
+
+export function formatCategoryEvidenceFieldLabel(
+  field: CategoryEvidenceField
+): string {
+  return CATEGORY_EVIDENCE_FIELD_LABELS[field];
 }
 
 export const PARTIAL_NEGATIVE_POLICY_CAP_WARNING =
   "grade_capped_to_b_partial_negative_coverage";
 
+export const AI_CATEGORY_RESOLUTION_WARNING =
+  "category_resolved_via_ai_evidence";
+
+export const AI_CATEGORY_POLICY_CAP_WARNING =
+  "grade_capped_to_b_ai_category_recovery";
+
 export const PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL = "Capped below top tier";
 
 export const PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE =
   "Capped below top tier (Grade B) because key negative label nutrients are missing (missing values are not treated as zero).";
+
+export const AI_CATEGORY_POLICY_CAP_DISCLOSURE =
+  "Capped at 79.99/100 maximum (Grade B) because the food category was resolved using AI-assisted evidence rather than structured label tags.";
+
+export const COMBINED_POLICY_CAP_DISCLOSURE =
+  "Capped at 79.99/100 maximum (Grade B) because key negative label nutrients are missing and the food category was resolved using AI-assisted evidence.";
+
+export const AI_CATEGORY_EVALUATION_DISCLOSURE =
+  "Category resolution used AI-assisted review of product metadata; nutrition facts and scoring rules remain deterministic.";
 
 const SCOREABILITY_LABELS: Readonly<Record<ScoreabilityTier, string>> = {
   reliable: "Reliable Score",
@@ -1477,9 +1544,33 @@ function buildCoverageFields(scoring: ProductScoringResponse) {
     }
   }
 
-  const isPolicyCappedBelowTopTier =
+  const hasPartialNegativeCap =
     scoring.scoreable &&
     scoring.warnings.includes(PARTIAL_NEGATIVE_POLICY_CAP_WARNING);
+  const hasAiCategoryCap =
+    scoring.scoreable &&
+    scoring.warnings.includes(AI_CATEGORY_POLICY_CAP_WARNING);
+  const isPolicyCappedBelowTopTier = hasPartialNegativeCap || hasAiCategoryCap;
+
+  let policyCapNotice: string | null = null;
+  if (hasPartialNegativeCap && hasAiCategoryCap) {
+    policyCapNotice = COMBINED_POLICY_CAP_DISCLOSURE;
+  } else if (hasAiCategoryCap) {
+    policyCapNotice = AI_CATEGORY_POLICY_CAP_DISCLOSURE;
+  } else if (hasPartialNegativeCap) {
+    policyCapNotice = PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE;
+  }
+
+  const evaluationPathway: EvaluationPathway =
+    scoring.evaluation_pathway ?? "deterministic";
+  const isAiAssisted = evaluationPathway === "ai_assisted";
+  const formattedCitations: FormattedCategoryEvidenceCitation[] = (
+    scoring.category_evidence_citations ?? []
+  ).map((citation) => ({
+    field: citation.field,
+    fieldLabel: formatCategoryEvidenceFieldLabel(citation.field),
+    quote: citation.quote,
+  }));
 
   return {
     directCoveragePercent: scoring.direct_coverage_percent ?? null,
@@ -1502,9 +1593,15 @@ function buildCoverageFields(scoring: ProductScoringResponse) {
     policyCapBadgeLabel: isPolicyCappedBelowTopTier
       ? PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL
       : null,
-    policyCapNotice: isPolicyCappedBelowTopTier
-      ? PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE
-      : null,
+    policyCapNotice,
+    evaluationPathway,
+    isAiAssisted,
+    aiMethodologyVersion: scoring.ai_methodology_version ?? null,
+    aiEvaluationDisclosure: isAiAssisted ? AI_CATEGORY_EVALUATION_DISCLOSURE : null,
+    categoryResolutionExplanation: scoring.category_resolution_explanation ?? null,
+    categoryEvidenceCitations: formattedCitations,
+    isPartialNegativeCapped: hasPartialNegativeCap,
+    isAiCategoryCapped: hasAiCategoryCap,
   };
 }
 
@@ -1567,6 +1664,14 @@ export function formatScoringSummary(
       isPolicyCappedBelowTopTier: false,
       policyCapBadgeLabel: null,
       policyCapNotice: null,
+      evaluationPathway: "deterministic",
+      isAiAssisted: false,
+      aiMethodologyVersion: null,
+      aiEvaluationDisclosure: null,
+      categoryResolutionExplanation: null,
+      categoryEvidenceCitations: [],
+      isPartialNegativeCapped: false,
+      isAiCategoryCapped: false,
     };
   }
 

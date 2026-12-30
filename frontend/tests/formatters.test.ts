@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  AI_CATEGORY_EVALUATION_DISCLOSURE,
+  AI_CATEGORY_POLICY_CAP_DISCLOSURE,
+  AI_CATEGORY_POLICY_CAP_WARNING,
+  AI_CATEGORY_RESOLUTION_WARNING,
+  COMBINED_POLICY_CAP_DISCLOSURE,
+  PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL,
+  PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE,
+  PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
   PROVISIONAL_SCORING_DISCLOSURE,
   WITHHOLDING_REASON_EXPLANATIONS,
   formatAllergensSummary,
@@ -13,6 +21,7 @@ import {
   formatNutritionRawSourceLabel,
   formatNutritionRow,
   formatProvenanceSummary,
+  formatScoreOutOf10,
   formatScoringSummary,
   getWithholdingReasonExplanation,
   groupMissingFieldsByBasis,
@@ -1494,4 +1503,157 @@ test("resolveComparisonScoreBadgeClass maps point and interval scores without ha
   assert.equal(v3DeferredSummary.score10, null);
   assert.equal(v3DeferredSummary.scoreHeadline, "Not rated");
   assert.equal(v3DeferredSummary.scoreabilityTier, "insufficient");
+});
+
+test("formatScoringSummary formats AI-assisted category disclosures, citations, and Grade B cap combinations", () => {
+  const aiCappedOnly = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "chips_savoury_snacks_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "reliable",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [AI_CATEGORY_RESOLUTION_WARNING, AI_CATEGORY_POLICY_CAP_WARNING],
+    negative_points: 8,
+    positive_points_min: 3,
+    positive_points_max: 3,
+    protein_capped: false,
+    evaluation_pathway: "ai_assisted",
+    ai_methodology_version: "ai-fallback-v1.0.0",
+    category_resolution_explanation: "Matched savoury snack from ingredients.",
+    category_evidence_citations: [
+      { field: "product_name", quote: "Masala Peanuts" },
+      { field: "tags_sources_tags", quote: "en:snacks" },
+    ],
+    computed_at: "2026-12-30T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+
+  assert.equal(aiCappedOnly.evaluationPathway, "ai_assisted");
+  assert.equal(aiCappedOnly.isAiAssisted, true);
+  assert.equal(aiCappedOnly.aiMethodologyVersion, "ai-fallback-v1.0.0");
+  assert.equal(
+    aiCappedOnly.aiEvaluationDisclosure,
+    AI_CATEGORY_EVALUATION_DISCLOSURE
+  );
+  assert.equal(aiCappedOnly.isPolicyCappedBelowTopTier, true);
+  assert.equal(aiCappedOnly.isAiCategoryCapped, true);
+  assert.equal(aiCappedOnly.isPartialNegativeCapped, false);
+  assert.equal(
+    aiCappedOnly.policyCapBadgeLabel,
+    PARTIAL_NEGATIVE_POLICY_CAP_BADGE_LABEL
+  );
+  assert.equal(aiCappedOnly.policyCapNotice, AI_CATEGORY_POLICY_CAP_DISCLOSURE);
+  assert.match(aiCappedOnly.policyCapNotice ?? "", /79\.99\/100 maximum \(Grade B\)/);
+  assert.deepEqual(aiCappedOnly.categoryEvidenceCitations, [
+    { field: "product_name", fieldLabel: "Product name", quote: "Masala Peanuts" },
+    { field: "tags_sources_tags", fieldLabel: "Tag sources", quote: "en:snacks" },
+  ]);
+
+  const combinedCapped = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "chips_savoury_snacks_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "partial",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: ["100g:saturated_fat"],
+    warnings: [
+      PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
+      AI_CATEGORY_RESOLUTION_WARNING,
+      AI_CATEGORY_POLICY_CAP_WARNING,
+    ],
+    negative_points: 4,
+    positive_points_min: 1,
+    positive_points_max: 1,
+    protein_capped: false,
+    evaluation_pathway: "ai_assisted",
+    ai_methodology_version: "ai-fallback-v1.0.0",
+    category_resolution_explanation: null,
+    category_evidence_citations: [],
+    computed_at: "2026-12-30T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+
+  assert.equal(combinedCapped.isPolicyCappedBelowTopTier, true);
+  assert.equal(combinedCapped.isPartialNegativeCapped, true);
+  assert.equal(combinedCapped.isAiCategoryCapped, true);
+  assert.equal(combinedCapped.policyCapNotice, COMBINED_POLICY_CAP_DISCLOSURE);
+  assert.deepEqual(combinedCapped.categoryEvidenceCitations, []);
+
+  // Deterministic partial-negative cap stays verbatim unchanged
+  const deterministicPartialCap = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "general_solid_foods_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "partial",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: ["100g:saturated_fat"],
+    warnings: [PARTIAL_NEGATIVE_POLICY_CAP_WARNING],
+    negative_points: 4,
+    positive_points_min: 1,
+    positive_points_max: 1,
+    protein_capped: false,
+    computed_at: "2026-12-30T12:00:00Z",
+    disclaimer: PROVISIONAL_SCORING_DISCLOSURE,
+  });
+  assert.equal(deterministicPartialCap.evaluationPathway, "deterministic");
+  assert.equal(deterministicPartialCap.isAiAssisted, false);
+  assert.equal(
+    deterministicPartialCap.policyCapNotice,
+    PARTIAL_NEGATIVE_POLICY_CAP_DISCLOSURE
+  );
+});
+
+test("formatScoreOutOf10 always uses exactly one decimal place and never crosses grade boundaries", () => {
+  assert.equal(formatScoreOutOf10("79.99"), "7.9");
+  assert.equal(formatScoreOutOf10("79.999"), "7.9");
+  assert.equal(formatScoreOutOf10("79.95"), "7.9");
+  assert.equal(formatScoreOutOf10("79.90"), "7.9");
+  assert.equal(formatScoreOutOf10("79.50"), "7.9");
+  assert.equal(formatScoreOutOf10("79.49"), "7.9");
+  assert.equal(formatScoreOutOf10("80.00"), "8.0");
+  assert.equal(formatScoreOutOf10("59.99"), "5.9");
+  assert.equal(formatScoreOutOf10("59.50"), "5.9");
+  assert.equal(formatScoreOutOf10("60.00"), "6.0");
+  assert.equal(formatScoreOutOf10("39.99"), "3.9");
+  assert.equal(formatScoreOutOf10("40.00"), "4.0");
+  assert.equal(formatScoreOutOf10("19.99"), "1.9");
+  assert.equal(formatScoreOutOf10("20.00"), "2.0");
+  assert.equal(formatScoreOutOf10("69.99"), "7.0");
+  assert.equal(formatScoreOutOf10("71.00"), "7.1");
+  assert.equal(formatScoreOutOf10("89.00"), "8.9");
+  assert.equal(formatScoreOutOf10("81.00"), "8.1");
+  assert.equal(formatScoreOutOf10("90.00"), "9.0");
+  assert.equal(formatScoreOutOf10("45.00"), "4.5");
+  assert.equal(formatScoreOutOf10("99.99"), "10.0");
 });

@@ -153,6 +153,12 @@ export function LabelVerificationSummary({
                   <p className="text-xs leading-relaxed text-muted-foreground wrap-anywhere">
                     {interpretation.body}
                   </p>
+                  {scoringSummary.isAiAssisted &&
+                    scoringSummary.aiEvaluationDisclosure && (
+                      <p className="border-t border-border/60 pt-1.5 text-[11px] leading-relaxed text-muted-foreground wrap-anywhere">
+                        {scoringSummary.aiEvaluationDisclosure}
+                      </p>
+                    )}
                   {Object.keys(scoringSummary.dimensionBreakdown).length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1.5">
                       {Object.entries(scoringSummary.dimensionBreakdown).map(([dim, status]) => {

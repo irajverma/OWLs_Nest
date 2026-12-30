@@ -20,6 +20,10 @@ import {
   loadProductForRoute,
 } from "../lib/product-view";
 import {
+  AI_CATEGORY_POLICY_CAP_DISCLOSURE,
+  AI_CATEGORY_POLICY_CAP_WARNING,
+  AI_CATEGORY_RESOLUTION_WARNING,
+  COMBINED_POLICY_CAP_DISCLOSURE,
   formatCategoryTagsForDisplay,
   formatScoringSummary,
   formatScoreOutOf10,
@@ -1333,4 +1337,90 @@ test("buildNutritionAtAGlance and buildCalculatedServingTableSection integrate s
   assert.ok(tableSection);
   assert.equal(tableSection?.rows.length, 4);
   assert.equal(tableSection?.rows[2].valueText, "33\u00A0g");
+});
+
+test("buildScoreInterpretation and buildGaugeDisplayModel preserve unified OWL Score for ai_assisted payloads", () => {
+  const aiSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "chips_savoury_snacks_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "partial",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: ["100g:saturated_fat"],
+    warnings: [
+      PARTIAL_NEGATIVE_POLICY_CAP_WARNING,
+      AI_CATEGORY_RESOLUTION_WARNING,
+      AI_CATEGORY_POLICY_CAP_WARNING,
+    ],
+    negative_points: 5,
+    positive_points_min: 1,
+    positive_points_max: 1,
+    protein_capped: false,
+    explanation_summary:
+      "Scored using 5/6 available metrics. Category resolved using verified metadata evidence.",
+    evaluation_pathway: "ai_assisted",
+    ai_methodology_version: "ai-fallback-v1.0.0",
+    category_resolution_explanation: "Matched savoury snack from ingredients.",
+    category_evidence_citations: [
+      { field: "product_name", quote: "Aloo Bhujia" },
+    ],
+    computed_at: "2026-12-30T12:00:00Z",
+    disclaimer: "Provisional",
+  });
+
+  const gauge = buildGaugeDisplayModel(aiSummary);
+  assert.equal(gauge.mode, "point");
+  assert.equal(gauge.centerValueText, "7.9");
+  assert.equal(gauge.activeGrade, "B");
+
+  const interp = buildScoreInterpretation(aiSummary);
+  assert.equal(interp.headline, "7.9 / 10 — Balanced overall");
+  assert.match(interp.body, /verified metadata evidence/);
+  assert.ok(interp.body.includes(COMBINED_POLICY_CAP_DISCLOSURE));
+
+  const aiOnlyCapSummary = formatScoringSummary({
+    engine_version: "v3.0.0",
+    scoreable: true,
+    profile: "chips_savoury_snacks_100g",
+    engine_family: "solid_core",
+    scoreability_tier: "reliable",
+    basis: "100g",
+    sugar_basis: "added_sugars",
+    is_interval: false,
+    score: "79.99",
+    score_min: null,
+    score_max: null,
+    grade: "B",
+    grade_min: null,
+    grade_max: null,
+    withholding_reason: null,
+    missing_inputs: [],
+    warnings: [AI_CATEGORY_RESOLUTION_WARNING, AI_CATEGORY_POLICY_CAP_WARNING],
+    negative_points: 6,
+    positive_points_min: 1,
+    positive_points_max: 1,
+    protein_capped: false,
+    explanation_summary: "Scored using all 6 label metrics.",
+    evaluation_pathway: "ai_assisted",
+    ai_methodology_version: "ai-fallback-v1.0.0",
+    category_resolution_explanation: "Matched savoury snack from product name.",
+    category_evidence_citations: [
+      { field: "product_name", quote: "Aloo Bhujia" },
+    ],
+    computed_at: "2026-12-30T12:00:00Z",
+    disclaimer: "Provisional",
+  });
+
+  const aiOnlyInterp = buildScoreInterpretation(aiOnlyCapSummary);
+  assert.ok(aiOnlyInterp.body.includes(AI_CATEGORY_POLICY_CAP_DISCLOSURE));
 });
