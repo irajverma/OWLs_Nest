@@ -20,14 +20,17 @@ from app.dependencies import get_product_lookup_service
 from app.integrations.open_food_facts.client import OFFClient
 from app.main import app
 from app.models import (
+    AiScoringEvaluation,
     DataProvenanceLog,
     Product,
     ProductAllergen,
     ProductIngredient,
     ProductNutrition,
     ProductSourceRecord,
+    ScoringResultRecord,
 )
 from app.services.product_lookup import ProductLookupService
+from app.services.scoring.ai_fallback import AI_CATEGORY_RESOLUTION_PUBLIC_EXPLANATION
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -411,3 +414,287 @@ async def test_live_lifespan_disposes_real_engine_when_off_aclose_fails(
     assert app_engine.sync_engine.pool.checkedout() == 0  # type: ignore[attr-defined]
     assert not hasattr(app.state, "product_lookup_service")
     assert not hasattr(app.state, "off_client")
+
+
+async def test_fresh_cache_hit_consolidates_queries_defers_raw_payload_and_gzips_response(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Fresh cache hit runs <=4 SQL statements without loading raw_payload and compresses >=1KB."""
+    from sqlalchemy import event
+
+    payload = _food_payload()
+    payload["product"]["categories_tags"] = ["en:breakfasts", "en:spreads"]
+
+    async def _handler(_request: httpx.Request) -> httpx.Response:
+        return _json_response(payload)
+
+    upstream_http = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    off_client = OFFClient(
+        http_client=upstream_http,
+        v36_enabled=False,
+        dns_resolver=lambda _h, _p: asyncio.sleep(0, result=[(2, 1, 6, "", ("104.26.0.1", 443))]),
+    )
+    service = ProductLookupService(
+        session_factory=db_session_factory,
+        off_client=off_client,
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: service
+
+    sync_engine = db_session_factory.kw["bind"].sync_engine
+    sql_statements: list[str] = []
+
+    def _on_sql(
+        _conn: object,
+        _cursor: object,
+        statement: str,
+        _params: object,
+        _ctx: object,
+        _many: bool,
+    ) -> None:
+        sql_statements.append(" ".join(statement.split()))
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as api:
+            miss_resp = await api.get("/api/v1/products/3017620422003")
+            assert miss_resp.status_code == 200
+            assert miss_resp.json()["provenance"]["cache_status"] == "cache_miss_fetched"
+
+            sql_statements.clear()
+            event.listen(sync_engine, "before_cursor_execute", _on_sql)
+            try:
+                hit_resp = await api.get(
+                    "/api/v1/products/3017620422003",
+                    headers={"Accept-Encoding": "gzip"},
+                )
+            finally:
+                event.remove(sync_engine, "before_cursor_execute", _on_sql)
+
+            assert hit_resp.status_code == 200
+            assert hit_resp.headers.get("content-encoding") == "gzip"
+            assert hit_resp.headers["x-content-type-options"] == "nosniff"
+            body = hit_resp.json()
+            assert body["provenance"]["cache_status"] == "fresh_hit"
+            assert body["identity"]["categories_tags"] == ["en:breakfasts", "en:spreads"]
+            assert 1 <= len(sql_statements) <= 4
+            assert sql_statements[0].count("product_source_records.raw_payload") == 1
+            assert "jsonb_extract_path(product_source_records.raw_payload," in sql_statements[0]
+    finally:
+        app.dependency_overrides.clear()
+        await upstream_http.aclose()
+
+
+async def test_fresh_cache_hit_ai_assisted_preserves_fields_and_query_count(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """AI-assisted fresh hit uses <=4 SQL queries and preserves all 4 AI response fields."""
+    from decimal import Decimal
+
+    from sqlalchemy import event
+
+    async with db_session_factory() as session:
+        ver = await session.scalar(text("SELECT version_num FROM alembic_version"))
+        if ver != "0007":
+            pytest.skip(f"Migration 0007 not active on test DB (found {ver!r}).")
+
+    payload = _food_payload(code="012345678905")
+    payload["product"]["categories_tags"] = ["en:snacks"]
+
+    async def _handler(_request: httpx.Request) -> httpx.Response:
+        return _json_response(payload)
+
+    upstream_http = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    off_client = OFFClient(
+        http_client=upstream_http,
+        v36_enabled=False,
+        dns_resolver=lambda _h, _p: asyncio.sleep(0, result=[(2, 1, 6, "", ("104.26.0.1", 443))]),
+    )
+    service = ProductLookupService(
+        session_factory=db_session_factory,
+        off_client=off_client,
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: service
+
+    sync_engine = db_session_factory.kw["bind"].sync_engine
+    sql_statements: list[str] = []
+
+    def _on_sql(
+        _conn: object,
+        _cursor: object,
+        statement: str,
+        _params: object,
+        _ctx: object,
+        _many: bool,
+    ) -> None:
+        sql_statements.append(" ".join(statement.split()))
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as api:
+            miss_resp = await api.get("/api/v1/products/012345678905")
+            assert miss_resp.status_code == 200
+
+            async with db_session_factory() as session, session.begin():
+                prod = await session.scalar(
+                    select(Product).where(Product.gtin14 == "00012345678905")
+                )
+                src = await session.scalar(
+                    select(ProductSourceRecord).where(ProductSourceRecord.product_id == prod.id)
+                )
+                assert prod is not None and src is not None
+                ai_eval = AiScoringEvaluation(
+                    product_id=prod.id,
+                    source_record_id=src.id,
+                    deterministic_scoring_result_id=prod.current_scoring_result_id,
+                    ai_methodology_version="ai-fallback-v1.0.0",
+                    prompt_version="ai-prompt-v1",
+                    provider="gemini",
+                    model_id="gemini-3.5-flash-lite",
+                    input_payload_hash="a" * 64,
+                    deterministic_withholding_reason="missing_categories_tags",
+                    status="recovered_scored",
+                    recovered_category_id="provisional_chips_savoury_snacks_100g",
+                    sanitized_input_snapshot={"product_name": "Hazelnut Spread"},
+                    raw_structured_output={
+                        "reasoning_summary": "Verified snack metadata from label.",
+                    },
+                    evidence_citations=[
+                        {"field": "product_name", "quote": "Hazelnut Spread"},
+                        {"field": "categories_tags", "quote": "en:snacks"},
+                    ],
+                )
+                session.add(ai_eval)
+                await session.flush()
+
+                ai_scoring = ScoringResultRecord(
+                    product_id=prod.id,
+                    source_record_id=src.id,
+                    engine_version="v3.0.0",
+                    registry_hash="c" * 64,
+                    classifier_rule_hash="d" * 64,
+                    classification_domain="human_edible",
+                    category_id="provisional_chips_savoury_snacks_100g",
+                    policy_status="provisional_launch",
+                    input_hash="b" * 64,
+                    profile="general_solid_foods_100g",
+                    engine_family="solid_core",
+                    scoreability_tier="reliable",
+                    basis="100g",
+                    sugar_basis="added_sugars",
+                    scoreable=True,
+                    is_interval=False,
+                    score=Decimal("79.99"),
+                    grade="B",
+                    warnings=[
+                        "category_resolved_via_ai_evidence",
+                        "grade_capped_to_b_ai_category_recovery",
+                    ],
+                    negative_points=8,
+                    positive_points_min=2,
+                    positive_points_max=2,
+                    protein_capped=False,
+                    evaluation_pathway="ai_assisted",
+                    ai_evaluation_id=ai_eval.id,
+                    ai_methodology_version="ai-fallback-v1.0.0",
+                    input_snapshot={"profile": "general_solid_foods_100g"},
+                )
+                session.add(ai_scoring)
+                await session.flush()
+                prod.current_scoring_result_id = ai_scoring.id
+
+            sql_statements.clear()
+            event.listen(sync_engine, "before_cursor_execute", _on_sql)
+            try:
+                hit_resp = await api.get("/api/v1/products/012345678905")
+            finally:
+                event.remove(sync_engine, "before_cursor_execute", _on_sql)
+
+            assert hit_resp.status_code == 200
+            body = hit_resp.json()
+            assert body["provenance"]["cache_status"] == "fresh_hit"
+            scoring = body["scoring"]
+            assert scoring["evaluation_pathway"] == "ai_assisted"
+            assert scoring["ai_methodology_version"] == "ai-fallback-v1.0.0"
+            assert (
+                scoring["category_resolution_explanation"]
+                == AI_CATEGORY_RESOLUTION_PUBLIC_EXPLANATION
+            )
+            assert scoring["category_evidence_citations"] == [
+                {"field": "product_name", "quote": "Hazelnut Spread"},
+                {"field": "categories_tags", "quote": "en:snacks"},
+            ]
+            assert 1 <= len(sql_statements) <= 4
+            assert sql_statements[0].count("product_source_records.raw_payload") == 1
+    finally:
+        app.dependency_overrides.clear()
+        await upstream_http.aclose()
+        async with db_session_factory() as session, session.begin():
+            await session.execute(text("SET LOCAL owls.allow_ai_audit_purge = 'on'"))
+            await session.execute(
+                delete(DataProvenanceLog).where(DataProvenanceLog.gtin14 == "00012345678905")
+            )
+            await session.execute(delete(Product).where(Product.gtin14 == "00012345678905"))
+
+
+async def test_fresh_cache_hit_missing_or_null_categories_tags_safe_with_deferred_raw_payload(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Null categories_tags or missing product key inside raw_payload safely returns [] on fresh hit."""
+    payload = _food_payload(code="3017620422003")
+
+    async def _handler(_request: httpx.Request) -> httpx.Response:
+        return _json_response(payload)
+
+    upstream_http = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    off_client = OFFClient(
+        http_client=upstream_http,
+        v36_enabled=False,
+        dns_resolver=lambda _h, _p: asyncio.sleep(0, result=[(2, 1, 6, "", ("104.26.0.1", 443))]),
+    )
+    service = ProductLookupService(
+        session_factory=db_session_factory,
+        off_client=off_client,
+    )
+    app.dependency_overrides[get_product_lookup_service] = lambda: service
+
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as api:
+            miss_resp = await api.get("/api/v1/products/3017620422003")
+            assert miss_resp.status_code == 200
+
+            # Case 1: categories_tags explicitly set to null inside product
+            async with db_session_factory() as session, session.begin():
+                await session.execute(
+                    update(ProductSourceRecord)
+                    .where(ProductSourceRecord.source_product_id == "3017620422003")
+                    .values(
+                        raw_payload={
+                            "code": "3017620422003",
+                            "status": "success",
+                            "product": {"code": "3017620422003", "categories_tags": None},
+                        }
+                    )
+                )
+            hit_null = await api.get("/api/v1/products/3017620422003")
+            assert hit_null.status_code == 200
+            assert hit_null.json()["provenance"]["cache_status"] == "fresh_hit"
+            assert hit_null.json()["identity"]["categories_tags"] == []
+
+            # Case 2: missing product key inside raw_payload
+            async with db_session_factory() as session, session.begin():
+                await session.execute(
+                    update(ProductSourceRecord)
+                    .where(ProductSourceRecord.source_product_id == "3017620422003")
+                    .values(raw_payload={"code": "3017620422003", "status": "success"})
+                )
+            hit_missing = await api.get("/api/v1/products/3017620422003")
+            assert hit_missing.status_code == 200
+            assert hit_missing.json()["provenance"]["cache_status"] == "fresh_hit"
+            assert hit_missing.json()["identity"]["categories_tags"] == []
+    finally:
+        app.dependency_overrides.clear()
+        await upstream_http.aclose()

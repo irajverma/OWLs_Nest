@@ -284,3 +284,28 @@ def test_ai_scoring_defaults_and_validation(monkeypatch: pytest.MonkeyPatch) -> 
     assert s_ok.ai_scoring_enabled is True
     assert s_ok.ai_scoring_api_key is not None
     assert s_ok.ai_scoring_api_key.get_secret_value() == "test-key"
+
+
+def test_db_pool_defaults_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    s_default = _isolated_settings(monkeypatch)
+    assert s_default.db_pool_size == 5
+    assert s_default.db_max_overflow == 10
+    assert s_default.db_pool_timeout_seconds == 10.0
+    assert s_default.db_pool_recycle_seconds == 1800
+
+    with pytest.raises(ValueError, match="db_pool_size"):
+        _isolated_settings(monkeypatch, db_pool_size=0)
+    with pytest.raises(ValueError, match="db_max_overflow"):
+        _isolated_settings(monkeypatch, db_max_overflow=-1)
+    with pytest.raises(ValueError, match="db_pool_timeout_seconds"):
+        _isolated_settings(monkeypatch, db_pool_timeout_seconds=0)
+    with pytest.raises(ValueError, match="db_pool_recycle_seconds"):
+        _isolated_settings(monkeypatch, db_pool_recycle_seconds=-2)
+    with pytest.raises(ValueError, match="db_pool_recycle_seconds"):
+        _isolated_settings(monkeypatch, db_pool_recycle_seconds=0)
+
+    s_disabled_recycle = _isolated_settings(monkeypatch, db_pool_recycle_seconds=-1)
+    assert s_disabled_recycle.db_pool_recycle_seconds == -1
+
+    s_positive_recycle = _isolated_settings(monkeypatch, db_pool_recycle_seconds=3600)
+    assert s_positive_recycle.db_pool_recycle_seconds == 3600

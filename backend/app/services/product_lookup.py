@@ -16,12 +16,12 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import httpx
-from sqlalchemy import DateTime, Text, cast, delete, func, literal, select, update
+from sqlalchemy import DateTime, Text, and_, cast, delete, func, literal, select, update
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, joinedload, selectinload
 
 from app.config import settings
 from app.integrations.open_food_facts.bounded_json import (
@@ -943,6 +943,15 @@ def _deserialize_ingredient_nodes(
     return tuple(nodes)
 
 
+def _extract_categories_tags(raw_cats: Any) -> tuple[str, ...]:
+    """Normalize raw JSON categories_tags list into a deduplicated sorted tuple."""
+    if not isinstance(raw_cats, (list, tuple)):
+        return ()
+    return tuple(
+        sorted({item.strip() for item in raw_cats if isinstance(item, str) and item.strip()})
+    )
+
+
 def build_lookup_result_from_models(
     product: Product,
     source_record: ProductSourceRecord,
@@ -951,6 +960,7 @@ def build_lookup_result_from_models(
     cache_status: LookupCacheStatus,
     stale_reason: str | None = None,
     scoring_exposed: bool = False,
+    categories_tags_override: tuple[str, ...] | None = None,
 ) -> ProductLookupResult:
     """Reconstruct an immutable ProductLookupResult from persisted PostgreSQL ORM entities."""
     barcode_format: BarcodeFormat | None = None
@@ -1016,20 +1026,21 @@ def build_lookup_result_from_models(
     )
     field_states = tuple(sorted((str(k), str(v)) for k, v in product.field_states.items()))
 
-    raw_payload_obj = (
-        source_record.raw_payload if isinstance(source_record.raw_payload, Mapping) else {}
-    )
-    product_slice = (
-        raw_payload_obj.get("product")
-        if isinstance(raw_payload_obj.get("product"), Mapping)
-        else {}
-    )
-    raw_cats = product_slice.get("categories_tags") if isinstance(product_slice, Mapping) else None
-    extracted_categories: tuple[str, ...] = (
-        tuple(sorted({item.strip() for item in raw_cats if isinstance(item, str) and item.strip()}))
-        if isinstance(raw_cats, (list, tuple))
-        else ()
-    )
+    if categories_tags_override is not None:
+        extracted_categories = categories_tags_override
+    else:
+        raw_payload_obj = (
+            source_record.raw_payload if isinstance(source_record.raw_payload, Mapping) else {}
+        )
+        product_slice = (
+            raw_payload_obj.get("product")
+            if isinstance(raw_payload_obj.get("product"), Mapping)
+            else {}
+        )
+        raw_cats = (
+            product_slice.get("categories_tags") if isinstance(product_slice, Mapping) else None
+        )
+        extracted_categories = _extract_categories_tags(raw_cats)
 
     return ProductLookupResult(
         gtin14=product.gtin14,
@@ -1404,6 +1415,57 @@ class ProductLookupService:
         if normalized.source_api_version == "v3.6":
             return cast(literal(normalized.raw_payload_json, Text), JSONB)
         return normalized.raw_payload_dict()
+
+    async def _load_fresh_hit_bundle(
+        self,
+        session: AsyncSession,
+        gtin14: str,
+    ) -> tuple[Product | None, ProductSourceRecord | None, tuple[str, ...], datetime]:
+        """Single-pass unlocked read joining source metadata (without raw_payload JSONB) & DB clock."""
+        categories_expr = func.jsonb_extract_path(
+            ProductSourceRecord.raw_payload,
+            "product",
+            "categories_tags",
+        )
+        columns: list[Any] = [Product, ProductSourceRecord, categories_expr]
+        if self._use_db_clock:
+            columns.append(func.clock_timestamp(type_=DateTime(timezone=True)))
+
+        stmt = (
+            select(*columns)
+            .outerjoin(
+                ProductSourceRecord,
+                and_(
+                    ProductSourceRecord.product_id == Product.id,
+                    ProductSourceRecord.source_name == _SOURCE_NAME,
+                ),
+            )
+            .where(Product.gtin14 == gtin14)
+            .options(
+                defer(ProductSourceRecord.raw_payload),
+                joinedload(Product.current_scoring_result).joinedload(
+                    ScoringResultRecord.ai_evaluation
+                ),
+                selectinload(Product.nutrition_facts),
+                selectinload(Product.ingredients),
+                selectinload(Product.allergens),
+            )
+            .execution_options(populate_existing=True)
+        )
+        row = (await session.execute(stmt)).unique().first()
+        if row is None:
+            now = datetime.now(UTC) if self._use_db_clock else self._current_time()
+            return None, None, (), now
+
+        product = row[0]
+        source_record = row[1]
+        extracted_categories = _extract_categories_tags(row[2])
+        if self._use_db_clock:
+            db_now = row[3]
+            current_now = datetime.now(UTC) if db_now is None else _ensure_utc(db_now)
+        else:
+            current_now = self._current_time()
+        return product, source_record, extracted_categories, current_now
 
     async def _load_product_with_source(
         self,
@@ -3537,23 +3599,17 @@ class ProductLookupService:
         validated = validate_lookup_barcode(raw_barcode)
 
         async with self._session_factory() as session:
-            current_now = await self._effective_now(session, None)
-            product, source_record = await self._load_product_with_source(
-                session,
-                validated.gtin14,
-                include_children=False,
-            )
+            (
+                product,
+                source_record,
+                extracted_categories,
+                current_now,
+            ) = await self._load_fresh_hit_bundle(session, validated.gtin14)
             if product is not None and source_record is not None:
                 validate_claim_state_invariants(source_record, gtin14=validated.gtin14)
                 if source_record.source_status == "active" and current_now < _ensure_utc(
                     source_record.expires_at
                 ):
-                    loaded_product, loaded_source = await self._load_product_with_source(
-                        session,
-                        validated.gtin14,
-                        include_children=True,
-                    )
-                    assert loaded_product is not None and loaded_source is not None
                     emit_operational_event(
                         logger,
                         event="product_lookup_fresh_hit",
@@ -3561,11 +3617,12 @@ class ProductLookupService:
                         locked=False,
                     )
                     return build_lookup_result_from_models(
-                        loaded_product,
-                        loaded_source,
+                        product,
+                        source_record,
                         freshness_warning=False,
                         cache_status="fresh_hit",
                         scoring_exposed=self._scoring_public_exposure_enabled,
+                        categories_tags_override=extracted_categories,
                     )
 
         claim_identity: AttemptIdentity | None = None

@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     #              (Supabase direct connection string — no Supabase SDK)
     # ------------------------------------------------------------------
     database_url: str = "postgresql+asyncpg://owl:owl@localhost:5432/owls_nest"
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_timeout_seconds: float = 10.0
+    db_pool_recycle_seconds: int = 1800
 
     # ------------------------------------------------------------------
     # CORS — comma-separated list of allowed frontend origins.
@@ -113,6 +117,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_runtime_security_settings(self) -> Self:
+        if self.db_pool_size < 1:
+            raise ValueError("db_pool_size must be >= 1.")
+        if self.db_max_overflow < 0:
+            raise ValueError("db_max_overflow must be >= 0.")
+        if self.db_pool_timeout_seconds <= 0:
+            raise ValueError("db_pool_timeout_seconds must be > 0.")
+        if self.db_pool_recycle_seconds < -1 or self.db_pool_recycle_seconds == 0:
+            raise ValueError("db_pool_recycle_seconds must be -1 or >= 1.")
         if self.http_rate_limit_per_minute < 1:
             raise ValueError("http_rate_limit_per_minute must be >= 1.")
         if self.http_rate_limit_max_clients < 1:

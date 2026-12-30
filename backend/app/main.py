@@ -11,10 +11,13 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.router import router as v1_router
 from app.config import settings
@@ -138,6 +141,34 @@ class ReadinessResponse(BaseModel):
     database: Literal["reachable", "unreachable"]
 
 
+class _SecurityHeadersMiddleware:
+    """Attach hardened security headers via pure ASGI without BaseHTTPMiddleware overhead."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+                headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+                if path in {"/health", "/health/ready"} or message.get("status", 0) >= 400:
+                    headers.setdefault("Cache-Control", "no-store")
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 def create_app(*, app_env: str | None = None) -> FastAPI:
     """Create and configure the OWL's Nest FastAPI application instance."""
     resolved_env = (app_env if app_env is not None else settings.app_env).strip().lower()
@@ -153,24 +184,14 @@ def create_app(*, app_env: str | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
-    @application.middleware("http")
-    async def _attach_security_headers(request: Request, call_next: object) -> object:
-        response = await call_next(request)  # type: ignore[operator]
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault(
-            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
-        )
-        response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
-        if request.url.path in {"/health", "/health/ready"} or response.status_code >= 400:
-            response.headers.setdefault("Cache-Control", "no-store")
-        return response
+    # ---------------------------------------------------------------------------
+    # Compression, Security Headers & CORS
+    # Starlette executes add_middleware in LIFO order:
+    # CORSMiddleware -> _SecurityHeadersMiddleware -> GZipMiddleware -> Route
+    # ---------------------------------------------------------------------------
+    application.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    application.add_middleware(_SecurityHeadersMiddleware)
 
-    # ---------------------------------------------------------------------------
-    # CORS — during local development allow the Next.js dev server.
-    # In production this will be restricted to the deployed frontend domain.
-    # ---------------------------------------------------------------------------
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

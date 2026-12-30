@@ -289,3 +289,39 @@ async def test_lifespan_rejects_unsupported_ai_provider(
     with pytest.raises(ValueError, match="Unsupported AI scoring provider"):
         async with lifespan(bad_app):
             pass
+
+
+async def test_gzip_middleware_compresses_large_payloads_and_preserves_security_headers() -> None:
+    """GZipMiddleware skips small responses (<1KB), compresses >=1KB JSON, and keeps headers."""
+    from app.main import create_app
+
+    gzip_app = create_app(app_env="development")
+
+    @gzip_app.get("/_test_large_json")
+    async def _large_json() -> dict[str, str]:
+        return {"data": "x" * 4096}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=gzip_app),
+        base_url="http://gziptest",
+    ) as ac:
+        small_resp = await ac.get("/health", headers={"Accept-Encoding": "gzip"})
+        assert small_resp.status_code == 200
+        assert small_resp.headers.get("content-encoding") is None
+        assert small_resp.headers["x-content-type-options"] == "nosniff"
+        assert small_resp.headers["cache-control"] == "no-store"
+
+        err_resp = await ac.get("/missing_test_route", headers={"Accept-Encoding": "gzip"})
+        assert err_resp.status_code == 404
+        assert err_resp.headers.get("content-encoding") is None
+        assert err_resp.headers["x-content-type-options"] == "nosniff"
+        assert err_resp.headers["cache-control"] == "no-store"
+
+        large_raw = await ac.get("/_test_large_json", headers={"Accept-Encoding": "identity"})
+        large_gz = await ac.get("/_test_large_json", headers={"Accept-Encoding": "gzip"})
+        assert large_gz.status_code == 200
+        assert large_gz.headers.get("content-encoding") == "gzip"
+        assert int(large_gz.headers["content-length"]) < len(large_raw.content)
+        assert large_gz.headers["x-content-type-options"] == "nosniff"
+        assert large_gz.headers["x-frame-options"] == "DENY"
+        assert large_gz.json() == large_raw.json()
